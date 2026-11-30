@@ -2,6 +2,7 @@ import { KNOWLEDGE_ARTICLES } from '../../src/data/knowledgeBase';
 import { ASSISTANT_MODEL, buildContext } from '../../src/utils/assistantPrompt';
 import type { Env } from './env';
 import { readOpenArticles } from './firestore';
+import { handleIncomingEmail, type IncomingEmail } from './emailHandler';
 import { relevantArticles } from './relevance';
 import { postToWorkflow, questionFromTeamsText, teamsReply, verifyTeamsSignature } from './teams';
 
@@ -191,5 +192,16 @@ export default {
     }
 
     return new Response('Not found', { status: 404 });
+  },
+
+  /** Email Routing: mail to the ticket address becomes a ticket (see bot/README.md). */
+  async email(message: IncomingEmail, env: Env): Promise<void> {
+    try {
+      console.log('email-to-ticket', await handleIncomingEmail(message, env));
+    } catch (error) {
+      // Refusing tells the sender's mail server it was not delivered, instead of losing it quietly
+      console.error('email-to-ticket failed', error);
+      message.setReject('The ticket system could not take this email. Please try again later.');
+    }
   },
 };

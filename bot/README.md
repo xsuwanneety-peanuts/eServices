@@ -85,6 +85,48 @@ curl -X POST https://jmi-eservice-bot.<ชื่อบัญชี>.workers.dev/
 ```
 ตอบกลับเป็น `{"answer":"..."}`
 
+## Email-to-Ticket (เมลเข้า → เปิด Ticket ให้อัตโนมัติ)
+
+Worker ตัวเดียวกันนี้รับเมลผ่าน **Cloudflare Email Routing** (ฟรี) แล้วเปิด Ticket ใน E-Service ให้เอง
+
+```
+ลูกค้า / Broker ──เมล──► เมลบริษัทของพนักงาน A
+                              │ กฎ Outlook ของ A: "เปลี่ยนเส้นทาง (Redirect) ไปที่ ticket@<โดเมนของระบบ>"
+                              ▼
+               Cloudflare Email Routing ──► Worker (bot/src/emailHandler.ts)
+                                               │ อ่านเมล แยกหมวดจากหัวเรื่อง หาเจ้าของเมล
+                                               ▼
+                      Firestore: Ticket ใหม่ (TICKET-<ปี>-00001) มอบหมายให้ A
+```
+
+**ระบบทำอะไรกับเมลแต่ละฉบับ**
+- **เมลใหม่** → เปิด Ticket ตามเลขของแบบฟอร์ม Ticket Request หมวดมาจากหัวเรื่อง (เคลม / ต่ออายุ / ใบเสนอราคา / แก้ไขข้อมูล / อื่นๆ ดู `src/utils/emailTickets.ts`) และแจ้งเตือนผู้รับผิดชอบในระบบ
+- **ผู้รับผิดชอบ** = พนักงานที่อยู่ในช่อง To ของเมล → ถ้าไม่มี ดูช่อง Cc → ถ้าไม่มี ใช้คนที่ Redirect มา (กรณีได้รับแบบ Bcc) → ถ้าไม่มีเลย Ticket ขึ้นว่า "ยังไม่มีผู้รับผิดชอบ" ให้ผู้ดูแลระบบกด **ส่งต่อ / Assign**
+- **ตอบกลับในเธรดเดิม** (ดูจาก In-Reply-To / References) → ต่อท้าย Ticket เดิมที่ยังไม่ปิด ถ้า Ticket เดิมปิดแล้วจะเปิดใหม่
+- **เมลเดิมซ้ำ** (ส่งซ้ำ หรือสองคน Redirect มา) → ข้าม
+- **ตอบกลับอัตโนมัติ** (Out of office) → ข้าม
+- **ไฟล์แนบ** → เก็บแค่ชื่อและขนาด (เหมือนช่องแนบไฟล์ในฟอร์ม) ตัวไฟล์ยังอยู่ในเมลของพนักงาน
+- เมลใหญ่เกิน 20 MB หรือระบบบันทึกไม่ได้ → ตีกลับให้ผู้ส่ง (ไม่หายเงียบ)
+- ผู้รับผิดชอบเห็น Ticket ใน "รอฉันอนุมัติ" กด **ส่งต่อ / Assign** ให้คนอื่น หรือกดอนุมัติเพื่อปิดงาน และติดตามภาพรวมได้ที่ **แดชบอร์ด › Ticket จากอีเมล**
+
+### ตั้งค่า (ครั้งเดียว)
+1. **โดเมนของระบบ** (ไม่ใช่โดเมนบริษัท เพราะเมลบริษัทอยู่บน Microsoft 365): ซื้อโดเมนใหม่ เช่น `jmi-eservice.com` (ซื้อใน Cloudflare ได้ที่ Domain Registration หรือที่อื่นแล้วย้าย DNS มา Cloudflare) แล้วเพิ่มเข้าบัญชี Cloudflare เดียวกับ Worker
+2. **เปิด Email Routing**: Cloudflare Dashboard > เลือกโดเมน > **Email** > **Email Routing** > Get started / Onboard Domain (Cloudflare เพิ่ม MX, SPF, DKIM ให้เอง)
+3. **Deploy Worker** เวอร์ชันที่มีตัวรับเมล: `cd bot` แล้ว `npx wrangler deploy`
+4. **สร้างที่อยู่รับเมล**: Email Routing > **Routing rules** > Create address
+   - Custom address: `ticket`
+   - Action: **Send to a Worker** → เลือก `jmi-eservice-bot`
+5. **ทดสอบ**: ส่งเมลจากเมลบริษัทถึง `ticket@<โดเมน>` โดยใส่ชื่อตัวเองในช่อง To ด้วย แล้วดู Ticket ใหม่ในระบบ และ log ด้วย `npx wrangler tail`
+6. **ขอฝ่าย IT**: Microsoft 365 ปิดการส่งต่อเมลอัตโนมัติไปนอกบริษัทเป็นค่าเริ่มต้น (Outbound spam policy > Automatic forwarding) ขอให้อนุญาตเฉพาะโดเมนของระบบ
+7. **พนักงานตั้งกฎ Outlook** (ครั้งเดียว): Settings > Mail > Rules > Add new rule
+   - Condition: เช่น Subject includes `เคลม`, `ต่ออายุ`, `ใบเสนอราคา` หรือ From เป็น Broker ที่ดูแล
+   - Action: **Redirect to** `ticket@<โดเมน>` (ใช้ Redirect ไม่ใช่ Forward เพื่อให้ระบบเห็นผู้ส่งตัวจริง)
+
+**ข้อควรรู้**
+- Worker เขียน Ticket ด้วยบัญชีบอท (`BOT_EMAIL`) ไม่ต้องตั้ง secret เพิ่ม ใช้ Firebase project ใน `wrangler.toml` (ตอนนี้คือ UAT)
+- ใครรู้ที่อยู่ `ticket@` ก็ส่งเมลเข้าได้ อย่าประกาศที่อยู่นี้ภายนอก
+- ระบบยังไม่ตอบกลับผู้ส่ง (การส่งเมลหาที่อยู่ภายนอกต้องใช้ Workers Paid หรือ Microsoft 365)
+
 ## ข้อควรรู้
 - **โควตาฟรี:** Cloudflare Workers วันละ 100,000 ครั้ง ส่วน Gemini free tier จำกัดจำนวนครั้งต่อนาทีและต่อวัน ถ้าเกิน บอทจะบอกให้ลองใหม่
 - **5 วินาที:** ถ้าไม่ได้ตั้ง Workflow บอทต้องตอบในเธรดภายใน 4.5 วินาที ถ้าช้ากว่านั้นจะขอให้ถามใหม่ ถ้าตั้ง Workflow ไว้ คำตอบรอได้ถึงราว 27 วินาที

@@ -201,6 +201,8 @@ export interface EmailSource {
   category: string;
   /** Messages in the thread, including the first. */
   messageCount?: number;
+  /** Message-IDs of every email in the thread, so replies and repeats are matched to this ticket. */
+  messageIds?: string[];
 }
 
 /**
