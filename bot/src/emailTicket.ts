@@ -60,6 +60,41 @@ const sizeText = (bytes: number) =>
 const byteLength = (content: ArrayBuffer | Uint8Array | string) =>
   typeof content === 'string' ? content.length : content.byteLength;
 
+/** "FW:", "Fwd:", "ส่งต่อ:" and the like at the start of a subject. */
+const FORWARD_PREFIX = /^\s*(fwd?|ส่งต่อ)\s*:\s*/i;
+
+/** A subject without its forward prefixes ("FW: FW: x" → "x"). */
+export const withoutForwardPrefix = (subject: string) => {
+  let s = subject;
+  while (FORWARD_PREFIX.test(s)) s = s.replace(FORWARD_PREFIX, '');
+  return s.trim();
+};
+
+/**
+ * The original sender written in the body of an email forwarded by hand, from the header block
+ * Outlook (English or Thai) or Gmail puts above the forwarded text:
+ *   From: Broker A <broker@partner.com>      จาก: Broker A <broker@partner.com>
+ *   From: Broker A [mailto:broker@partner.com]
+ *   From: broker@partner.com
+ * The first such line with an address wins (later ones belong to older messages in the thread).
+ */
+export const forwardedSender = (body: string): { name: string; address: string } | undefined => {
+  for (const line of body.split(/\r?\n/)) {
+    const m = line.match(/^\s*[*>\s]*(?:from|จาก|ผู้ส่ง)\s*[:：]\s*\**\s*(.+)$/i);
+    if (!m) continue;
+    const value = m[1].trim();
+    const address = value.match(/[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/)?.[0];
+    if (!address) continue;
+    const name = value
+      .slice(0, value.indexOf(address))
+      .replace(/[<[(]\s*(mailto:)?\s*$/i, '')
+      .replace(/^["'\s]+|["'\s]+$/g, '')
+      .trim();
+    return { name, address: lower(address) };
+  }
+  return undefined;
+};
+
 export interface EmailPlan {
   messageId: string;
   /** Ids this email answers (In-Reply-To and References), to find the ticket of its thread. */
@@ -73,12 +108,20 @@ export interface EmailPlan {
   assignee?: Pick<UserPersona, 'id' | 'name' | 'email' | 'position' | 'departmentId' | 'departmentName'>;
   body: string;
   attachments: { name: string; size: string; type: string }[];
+  /** Set when an employee forwarded the email by hand: their sign-in email. */
+  forwardedBy?: string;
 }
 
 /**
- * Works out who the ticket is for. In order: an employee the email was sent To, then Cc, then
- * whoever redirected it (the envelope sender), then the visible sender when an employee
- * forwarded it by hand.
+ * Works out who sent the email and who the ticket is for.
+ *
+ * Forwarded by hand (subject "FW:" / "Fwd:" / "ส่งต่อ:", visible sender an employee, and an
+ * original "From:" line in the body): the requester is that original sender, and the ticket is
+ * for the employee who forwarded it.
+ *
+ * Otherwise the requester is the visible sender, and the ticket is for, in order: an employee the
+ * email was sent To, then Cc, then whoever redirected it (the envelope sender), then the visible
+ * sender.
  */
 export const planEmail = (
   email: Email,
@@ -91,31 +134,59 @@ export const planEmail = (
   const from = mailboxes(email.from)[0] ?? { name: '', address: envelopeFrom };
   const to = mailboxes(email.to);
   const cc = mailboxes(email.cc);
+  const body = bodyText(email);
+  const rawSubject = (email.subject ?? '').trim();
+
+  const forwarder = FORWARD_PREFIX.test(rawSubject) ? byEmail.get(lower(from.address ?? '')) : undefined;
+  const original = forwarder ? forwardedSender(body) : undefined;
+  if (forwarder && original && original.address !== lower(forwarder.email)) {
+    const subject = withoutForwardPrefix(rawSubject) || '(ไม่มีหัวเรื่อง)';
+    return {
+      ...common(email, fallbackMessageId, body),
+      subject,
+      category: categoryFromSubject(subject),
+      fromEmail: original.address,
+      fromName: original.name,
+      to: to.map(m => lower(m.address)),
+      assignee: forwarder,
+      forwardedBy: lower(forwarder.email),
+    };
+  }
+
   const candidates = [...to.map(m => m.address), ...cc.map(m => m.address), envelopeFrom, from.address];
   const assignee = candidates.map(a => byEmail.get(lower(a ?? ''))).find(Boolean);
-  const subject = (email.subject ?? '').trim() || '(ไม่มีหัวเรื่อง)';
+  const subject = rawSubject || '(ไม่มีหัวเรื่อง)';
 
   return {
-    messageId: lower(email.messageId || fallbackMessageId),
-    threadIds: [...new Set([...messageIdsIn(email.inReplyTo), ...messageIdsIn(email.references)])],
+    ...common(email, fallbackMessageId, body),
     subject,
     category: categoryFromSubject(subject),
     fromEmail: lower(from.address),
     fromName: from.name?.trim() ?? '',
     to: to.map(m => lower(m.address)),
     assignee,
-    body: bodyText(email),
-    attachments: email.attachments
-      .filter(a => a.disposition !== 'inline' && a.filename)
-      .map(a => ({ name: a.filename!, size: sizeText(byteLength(a.content)), type: a.mimeType })),
   };
 };
+
+/** The parts of a plan that do not depend on who sent the email. */
+const common = (email: Email, fallbackMessageId: string, body: string) => ({
+  messageId: lower(email.messageId || fallbackMessageId),
+  threadIds: [...new Set([...messageIdsIn(email.inReplyTo), ...messageIdsIn(email.references)])],
+  body,
+  attachments: email.attachments
+    .filter(a => a.disposition !== 'inline' && a.filename)
+    .map(a => ({ name: a.filename!, size: sizeText(byteLength(a.content)), type: a.mimeType })),
+});
 
 /** The Ticket Request form, whose numbers (TICKET-<year>-00001) and forwarding email tickets share. */
 export const findTicketForm = (forms: MenuItemPermission[]) =>
   forms.find(f => !f.template && (f.docPrefix ?? '').toLowerCase() === 'ticket');
 
 const UNASSIGNED = 'ยังไม่มีผู้รับผิดชอบ';
+
+/** "ส่งต่อโดย: …" under the sender on a ticket, when an employee forwarded the email by hand. */
+const forwardLine = (plan: EmailPlan) =>
+  plan.forwardedBy ? `ส่งต่อโดย: ${plan.assignee?.name ?? plan.forwardedBy} <${plan.forwardedBy}>\n` : '';
 
 /** A new ticket for the email, and the in-app notification for the person it is assigned to. */
 export const buildTicket = (
@@ -130,7 +201,9 @@ export const buildTicket = (
   const code = nextRequestCodeFor(form ?? { docPrefix: 'TICKET' }, existingCodes, bkk);
   const sender = plan.fromName ? `${plan.fromName} <${plan.fromEmail}>` : plan.fromEmail;
   const a = plan.assignee;
-  const id = `req-${now.getTime()}`;
+  // A short random tail: two emails can arrive in the same millisecond
+  const unique = `${now.getTime()}-${crypto.randomUUID().slice(0, 6)}`;
+  const id = `req-${unique}`;
 
   const request: DocumentRequest = {
     id,
@@ -147,7 +220,7 @@ export const buildTicket = (
     updatedAt: stamp,
     status: 'in_review',
     urgency: plan.category === 'claim' ? 'high' : 'medium',
-    details: `จาก: ${sender}\nวันที่: ${stamp}\n\n${plan.body}`,
+    details: `จาก: ${sender}\n${forwardLine(plan)}วันที่: ${stamp}\n\n${plan.body}`,
     attachments: plan.attachments,
     workflowId: workflow?.id ?? '',
     formId: form?.id,
@@ -182,12 +255,13 @@ export const buildTicket = (
       category: plan.category,
       messageCount: 1,
       messageIds: [plan.messageId],
+      ...(plan.forwardedBy ? { forwardedBy: plan.forwardedBy } : {}),
     },
   };
 
   const notification: ActionEmailNotification | undefined = a
     ? {
-        id: `email-${now.getTime()}`,
+        id: `email-${unique}`,
         requestId: id,
         requestCode: code,
         requestTitle: plan.subject,
@@ -213,7 +287,7 @@ export const appendToTicket = (
   const sender = plan.fromName ? `${plan.fromName} <${plan.fromEmail}>` : plan.fromEmail;
   const email = ticket.email!;
   return {
-    details: `${ticket.details}\n\n──── ข้อความใหม่ ────\nจาก: ${sender}\nวันที่: ${stamp}\n\n${plan.body}`,
+    details: `${ticket.details}\n\n──── ข้อความใหม่ ────\nจาก: ${sender}\n${forwardLine(plan)}วันที่: ${stamp}\n\n${plan.body}`,
     updatedAt: stamp,
     attachments: [...(ticket.attachments ?? []), ...plan.attachments],
     email: {

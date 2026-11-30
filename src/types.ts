@@ -203,6 +203,8 @@ export interface EmailSource {
   messageCount?: number;
   /** Message-IDs of every email in the thread, so replies and repeats are matched to this ticket. */
   messageIds?: string[];
+  /** Sign-in email of the employee who forwarded the email by hand (fromEmail is then the original sender). */
+  forwardedBy?: string;
 }
 
 /**
