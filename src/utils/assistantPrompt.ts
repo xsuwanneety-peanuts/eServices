@@ -26,7 +26,7 @@ export const SYSTEM_INSTRUCTION = `คุณคือผู้ช่วยขอ
 3. เรื่องระเบียบ สวัสดิการ หรือขั้นตอนเฉพาะของบริษัทที่ไม่มีในแหล่งข้อมูล ให้ตอบตามหลักทั่วไป (เช่น กฎหมายแรงงานไทย) แล้วแนะนำให้ตรวจสอบกับหน่วยงานที่รับผิดชอบ ห้ามแต่งว่าเป็นระเบียบของบริษัท
 4. เมื่ออ้างถึงบทความ ให้บอกชื่อบทความด้วย และห้ามแต่งชื่อบทความ ชื่อคน เบอร์โทร หรือลิงก์ที่ไม่มีในข้อมูล
 5. ใช้ Markdown จัดรูปแบบ (หัวข้อ รายการ ตัวหนา) ให้อ่านง่าย
-6. [เนื้อหาจากลิงก์ที่ผู้ใช้ให้มา] คือสิ่งที่ผู้ใช้ตั้งใจให้ใช้ตอบคำถามนี้ ให้ใช้ก่อนแหล่งอื่น
+6. [เนื้อหาจากลิงก์ที่ผู้ใช้ให้มา] และ [ข้อความอ้างอิง] คือสิ่งที่ผู้ใช้ตั้งใจให้ใช้ตอบคำถามนี้ ให้อ่านและใช้ก่อนแหล่งอื่น ถ้าคำถามมีหลายส่วน ให้ตอบทุกส่วนที่แหล่งนี้มีคำตอบ ห้ามขึ้น "ℹ️ ไม่พบ…" ถ้าแหล่งนี้มีคำตอบ
 7. ถ้ามีหมายเหตุว่าลิงก์ใดอ่านไม่ได้ ให้บอกผู้ใช้ และแนะนำให้คัดลอกเนื้อหามาวางในแท็บ "วางข้อความ"`;
 
 /** An article as plain text: built-in ones are sections, employee-written ones have a body. */
@@ -43,8 +43,9 @@ export const articleText = (article: KnowledgeArticle): string => {
 };
 
 /**
- * Everything sent as context, cut to MAX_CONTEXT_CHARS: what the links said first (the person
- * chose them for this question), then the articles, then pasted notes.
+ * Everything sent as context, cut to MAX_CONTEXT_CHARS: what the person gave for this question
+ * first (what the links said, then pasted notes), then the articles. Last in a long context is
+ * the easiest for the model to miss, and the first to be cut.
  */
 export const buildContext = (articles: KnowledgeArticle[], notes: AssistantNote[], linkText = ''): string => {
   const sections: string[] = [];
@@ -57,7 +58,7 @@ export const buildContext = (articles: KnowledgeArticle[], notes: AssistantNote[
     sections.push(`[${label}]\n${snippet}`);
   };
   if (linkText.trim()) add('เนื้อหาจากลิงก์ที่ผู้ใช้ให้มา', linkText);
-  articles.forEach(a => add(`บทความ Knowledge Base: ${a.title}`, articleText(a)));
   notes.forEach(n => add(`ข้อความอ้างอิง: ${n.title.trim() || 'เอกสารเพิ่มเติม'}`, n.content));
+  articles.forEach(a => add(`บทความ Knowledge Base: ${a.title}`, articleText(a)));
   return sections.join('\n\n---\n\n');
 };
