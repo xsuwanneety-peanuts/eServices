@@ -8,10 +8,10 @@ import {
   sampleEmailTickets,
   ticketsFromRequests,
 } from '../utils/emailTickets';
-import { AlertTriangle, CheckCircle2, Inbox, Mail, UserX } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Inbox, Ticket, UserX } from 'lucide-react';
 
-// Dashboard tab: tickets opened from email, for following up that nothing slips. Real tickets
-// appear once the shared ticket mailbox is connected; until then a sample can be shown.
+// Dashboard tab: Ticket Request tickets (and any opened from email), for following up that
+// nothing slips. Until the first real ticket exists, a sample can be shown.
 
 const card = 'bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs';
 
@@ -58,10 +58,10 @@ export const EmailTicketsPanel: React.FC<Props> = ({ periodStart, periodLabel })
     return (
       <div className={`${card} text-center py-10 space-y-3`}>
         <Inbox className="w-8 h-8 text-slate-300 mx-auto" />
-        <p className="text-sm font-bold text-slate-800">ยังไม่มี Ticket จากอีเมล</p>
+        <p className="text-sm font-bold text-slate-800">ยังไม่มี Ticket</p>
         <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-          Ticket จะเข้ามาเองเมื่อเชื่อมเมลกลางแล้ว (รอฝ่าย IT สร้างเมลกลางและอนุมัติสิทธิ์ให้ระบบอ่าน)
-          พนักงานตั้งกฎ Outlook ส่งเมลงานไปที่เมลกลาง ระบบเปิด Ticket แยกหมวดจากหัวเรื่อง และมอบหมายให้เจ้าของเมล
+          Ticket ที่เปิดจากเมนู แบบฟอร์ม › Ticket Request จะขึ้นที่นี่ ระบบแยกหมวดจากหัวเรื่อง (เช่น มีคำว่า
+          เคลม ต่ออายุ ใบเสนอราคา) และนับเวลาจนกว่าผู้ดำเนินการจะปิดงาน
         </p>
         <button
           type="button"
@@ -75,7 +75,7 @@ export const EmailTicketsPanel: React.FC<Props> = ({ periodStart, periodLabel })
   }
 
   const tiles = [
-    { label: `เมลเข้า${periodLabel}`, value: stats.receivedInPeriod, icon: Mail, tone: 'text-slate-900' },
+    { label: `เปิดใหม่${periodLabel}`, value: stats.receivedInPeriod, icon: Ticket, tone: 'text-slate-900' },
     { label: 'ยังไม่มีผู้รับผิดชอบ', value: stats.unassigned, icon: UserX, tone: stats.unassigned ? 'text-amber-700' : 'text-slate-900' },
     { label: 'เกินกำหนด', value: stats.overdue, icon: AlertTriangle, tone: stats.overdue ? 'text-red-700' : 'text-slate-900' },
     {
@@ -92,7 +92,7 @@ export const EmailTicketsPanel: React.FC<Props> = ({ periodStart, periodLabel })
       {usingSample && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5">
           <p className="text-xs text-amber-900">
-            <span className="font-bold">ข้อมูลตัวอย่าง</span> ไม่ใช่ Ticket จริง แสดงให้ดูหน้าตาก่อนเชื่อมเมลกลาง
+            <span className="font-bold">ข้อมูลตัวอย่าง</span> ไม่ใช่ Ticket จริง แสดงให้ดูหน้าตาก่อนมี Ticket จริง
           </p>
           <button
             type="button"

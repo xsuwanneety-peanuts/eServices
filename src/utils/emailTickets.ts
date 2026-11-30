@@ -1,9 +1,9 @@
 import type { DocumentRequest } from '../types';
 import { parseStamp } from './dashboardStats';
 
-// Email-to-ticket tracking for the dashboard. Tickets come from the shared ticket mailbox (not
-// connected yet), each carrying `request.email`. Until the first real one arrives, the dashboard
-// can show SAMPLE_EMAIL_TICKETS, clearly marked as sample data.
+// Ticket tracking for the dashboard: requests of the Ticket Request form (TICKET-<year>-00001),
+// opened by hand, and tickets opened from email (`request.email`, when that is switched on).
+// Until the first real one exists, the dashboard can show sample tickets, clearly marked.
 
 /** Categories worked out from the subject. A draft list: to be confirmed with the teams. */
 export const EMAIL_TICKET_CATEGORIES: { key: string; label: string; words: string[]; slaHours: number }[] = [
@@ -44,11 +44,14 @@ export interface EmailTicket {
   requestId?: string;
 }
 
-/** Tickets from the requests that were opened from an email. */
+/** Ticket Request numbers: TICKET-<year>-00001 (see requestNumbering in forms.ts). */
+const isTicketCode = (code: string | undefined) => /^ticket-/i.test(code ?? '');
+
+/** Tickets from the requests: the Ticket Request form's, and any opened from an email. */
 export const ticketsFromRequests = (requests: DocumentRequest[]): EmailTicket[] =>
   requests.flatMap(r => {
-    if (!r.email) return [];
-    const received = parseStamp(r.email.receivedAt) ?? parseStamp(r.createdAt);
+    if (!r.email && !isTicketCode(r.code)) return [];
+    const received = (r.email && parseStamp(r.email.receivedAt)) ?? parseStamp(r.createdAt);
     if (!received) return [];
     const step = r.steps[r.currentStepIndex];
     const done = r.status === 'approved' || r.status === 'rejected';
@@ -57,14 +60,14 @@ export const ticketsFromRequests = (requests: DocumentRequest[]): EmailTicket[] 
       {
         id: r.id,
         code: r.code,
-        subject: r.email.subject,
-        from: r.email.fromName || r.email.fromEmail,
-        category: r.email.category,
+        subject: r.email?.subject ?? r.title,
+        from: r.email ? r.email.fromName || r.email.fromEmail : r.requestorName,
+        category: r.email?.category ?? categoryFromSubject(r.title),
         assignee: step?.approverEmail ? step.approverName : '',
         state: done ? 'closed' : step?.approverEmail ? 'open' : 'unassigned',
         received,
         closed: done && stamps.length ? new Date(Math.max(...stamps.map(d => d.getTime()))) : null,
-        messageCount: r.email.messageCount ?? 1,
+        messageCount: r.email?.messageCount ?? 1,
         requestId: r.id,
       },
     ];
