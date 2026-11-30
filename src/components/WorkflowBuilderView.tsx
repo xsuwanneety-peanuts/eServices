@@ -8,8 +8,6 @@ import {
   Plus,
   Trash2,
   ArrowUp,
-  Save,
-  Clock,
   Send,
   Eye,
   Contact,

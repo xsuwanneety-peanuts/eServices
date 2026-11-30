@@ -9,13 +9,10 @@ import {
   XCircle,
   FileText,
   Clock,
-  ArrowRight,
   ShieldCheck,
   Paperclip,
-  Send,
   Sparkles,
   Inbox,
-  AlertTriangle,
 } from 'lucide-react';
 
 export const EmailSimulatorModal: React.FC = () => {
@@ -33,7 +30,7 @@ export const EmailSimulatorModal: React.FC = () => {
 
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
-  const [quickComment, setQuickComment] = useState('เห็นชอบอนุมัติผ่านระบบอัตโนมัติ');
+  const quickComment = 'เห็นชอบอนุมัติผ่านระบบอัตโนมัติ';
 
   if (!isEmailSimulatorModalOpen) return null;
 

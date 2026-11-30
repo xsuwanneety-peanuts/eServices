@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import {
   DepartmentId,
   DepartmentInfo,
@@ -9,11 +9,7 @@ import {
   DocumentRequest,
   ActionEmailNotification,
   ApprovalAuditEntry,
-  ItilCategory,
   ItRequestCategory,
-  UrgencyLevel,
-  ImpactScope,
-  PriorityLevel,
   KnowledgeArticle,
   KbAttachment,
   KbVisibility,
@@ -25,23 +21,14 @@ import {
 } from '../types';
 import {
   MEMO_FORM,
-  MEMO_OLD_REQUESTS_MARKER,
   MEMO_SEED_MARKER,
-  MEMO_TITLES_MARKER,
-  memoRequestWithCurrentWording,
-  memoStepTitle,
   MEMO_WORKFLOW,
-  MEMO_WORKFLOW_ID,
-  withCurrentMemoWording,
   memoAnswers,
   memoDetails,
   thaiDate,
 } from '../utils/memo';
 import {
-  PO_DOC_PREFIX,
   PO_FORM,
-  PO_FORM_ID,
-  PO_OLD_DOC_PREFIX,
   PO_SEED_MARKER,
   PO_WORKFLOW,
   poAnswers,
@@ -65,9 +52,8 @@ import {
   itRequestTitle,
 } from '../utils/itRequest';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
-import { deleteKbFiles, linkKbFilesToArticlesOnce, uploadKbFile } from '../utils/kbFiles';
+import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
 import { syncUserDepartments } from '../utils/userDepartments';
-import { renumberRequestsOnce, syncMemoNumbers } from '../utils/renumber';
 import {
   CORPORATE_DEPARTMENTS,
   USER_PERSONAS,
@@ -79,7 +65,7 @@ import {
 import { resolveStepApprover } from '../utils/approvers';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
-import { markOnce, seedCollectionsOnce, useFirestoreCollection } from '../utils/firestoreCollection';
+import { seedCollectionsOnce, useFirestoreCollection } from '../utils/firestoreCollection';
 import { where } from 'firebase/firestore';
 import { useAuth } from '../components/AuthGate';
 import { SEED_SAMPLE_DATA } from '../lib/firebase';
@@ -483,7 +469,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
     };
   }, [isAdminLogin, signedInEmail, linkedEmployee?.departmentId]);
-  const [kbArticles, setKbArticles, kbArticlesLoaded] = useFirestoreCollection<KnowledgeArticle>(
+  const [kbArticles, setKbArticles] = useFirestoreCollection<KnowledgeArticle>(
     'kbArticles',
     handleWriteError,
     kbScope
@@ -565,82 +551,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // again on the next admin sign-in, so nobody needs to see the error
     syncUserDepartments(employees).catch(error => console.warn('userDepartments not updated:', error));
   }, [isAdminLogin, employeesLoaded, departmentsKey]);
-
-  // Articles saved before visibility existed are readable by everyone: say so, so the rules
-  // (which let other people read only visibility 'all' or their own department) still show them
-  const articlesWithoutVisibility = kbArticles.filter(a => !a.visibility).length;
-  useEffect(() => {
-    if (!isAdminLogin || articlesWithoutVisibility === 0) return;
-    setKbArticles(prev => prev.map(a => (a.visibility ? a : { ...a, visibility: 'all' as const })));
-  }, [isAdminLogin, articlesWithoutVisibility]);
-
-  // Attachment files saved before they named their article get its id, so the rules can
-  // check the article before letting someone download them
-  const kbFilesLinkStarted = useRef(false);
-  useEffect(() => {
-    if (!isAdminLogin || !kbArticlesLoaded || kbFilesLinkStarted.current) return;
-    kbFilesLinkStarted.current = true;
-    // Refused by the older rules (chunks could not be updated); retried on a later sign-in
-    linkKbFilesToArticlesOnce(kbArticles).catch(error => console.warn('kbFiles not linked yet:', error));
-  }, [isAdminLogin, kbArticlesLoaded]);
-
-  // The JRF was first saved numbering PO-yyyy-nnnn; it now numbers JRF-yyyy-nnnnn.
-  // The prefix is locked in the form builder, so an admin's sign-in moves it once.
-  const poFormHasOldPrefix = menuPermissions.some(f => f.id === PO_FORM_ID && f.docPrefix === PO_OLD_DOC_PREFIX);
-  useEffect(() => {
-    if (!isAdminLogin || !permissionsLoaded || !poFormHasOldPrefix) return;
-    setMenuPermissions(prev =>
-      prev.map(f => (f.id === PO_FORM_ID && f.docPrefix === PO_OLD_DOC_PREFIX ? { ...f, docPrefix: PO_DOC_PREFIX } : f))
-    );
-  }, [isAdminLogin, permissionsLoaded, poFormHasOldPrefix]);
-
-  // Requests made before their form had a fixed number (MEMO-, ITR-, JRF-, TICKET-) are
-  // renumbered once, by an admin's sign-in (see renumber.ts)
-  const renumberStarted = useRef(false);
-  useEffect(() => {
-    if (!isAdminLogin || !requestsLoaded || !notificationsLoaded || !permissionsLoaded || renumberStarted.current) return;
-    renumberStarted.current = true;
-    renumberRequestsOnce(requests, emailNotifications, menuPermissions)
-      .then(plan => {
-        if (plan.length) console.info('Requests renumbered:', plan);
-        // A memo's "ที่" follows its (possibly new) request number
-        return syncMemoNumbers(requests, new Map(plan.map(p => [p.id, p.to])));
-      })
-      .then(memos => memos && console.info('Memo numbers updated:', memos))
-      .catch(error => console.warn('Requests not renumbered:', error));
-  }, [isAdminLogin, requestsLoaded, notificationsLoaded, permissionsLoaded]);
-
-  // A memo form saved with the first wording ("CFO อนุมัติ", "CEO อนุมัติ") is reworded once
-  const hasMemoFlow = workflows.some(w => w.id === MEMO_WORKFLOW_ID);
-  const memoRewordStarted = useRef(false);
-  useEffect(() => {
-    if (!isAdminLogin || !workflowsLoaded || !permissionsLoaded || !hasMemoFlow || memoRewordStarted.current) return;
-    memoRewordStarted.current = true;
-    markOnce(MEMO_TITLES_MARKER)
-      .then(first => {
-        if (!first) return;
-        setWorkflows(prev => prev.map(withCurrentMemoWording.workflow));
-        setMenuPermissions(prev => prev.map(withCurrentMemoWording.form));
-      })
-      .catch(handleWriteError);
-  }, [isAdminLogin, workflowsLoaded, permissionsLoaded, hasMemoFlow]);
-
-  // Memos already sent, and the alerts raised for them, get the same rewording once
-  const oldMemosRewordStarted = useRef(false);
-  useEffect(() => {
-    if (!isAdminLogin || !requestsLoaded || !notificationsLoaded || oldMemosRewordStarted.current) return;
-    oldMemosRewordStarted.current = true;
-    markOnce(MEMO_OLD_REQUESTS_MARKER)
-      .then(first => {
-        if (!first) return;
-        const memoIds = new Set(requests.filter(r => r.memo).map(r => r.id));
-        setRequests(prev => prev.map(memoRequestWithCurrentWording));
-        setEmailNotifications(prev =>
-          prev.map(n => (memoIds.has(n.requestId) ? { ...n, stepTitle: memoStepTitle(n.stepTitle) } : n))
-        );
-      })
-      .catch(handleWriteError);
-  }, [isAdminLogin, requestsLoaded, notificationsLoaded]);
 
   // ---- Employee Directory ----
   const departmentLabel = (deptId: DepartmentId) => {

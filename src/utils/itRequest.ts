@@ -124,8 +124,6 @@ export const buildItRequestWorkflow = (employees: UserPersona[]): WorkflowDefini
   };
 };
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
-
 /** "2026-11-16T09:30" as "16/11/2569 09:30"; empty input gives an empty string. */
 export const thaiDateTime = (value?: string): string => {
   const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);

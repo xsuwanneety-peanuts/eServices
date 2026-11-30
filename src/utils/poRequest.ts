@@ -11,8 +11,6 @@ export const PO_SEED_MARKER = 'seed-po-form';
 export const PO_FORM_NAME = 'P&O Business Requirement (JRF)';
 /** JRF numbers read JRF-<year>-<5 digits>, e.g. JRF-2026-00001 (see requestNumbering in forms.ts). */
 export const PO_DOC_PREFIX = 'JRF';
-/** The prefix the form was first saved with; an admin's sign-in moves it to PO_DOC_PREFIX. */
-export const PO_OLD_DOC_PREFIX = 'PO';
 
 /** Printed at the top of the form, as on P&O's paper form. */
 export const PO_HEADER = {

@@ -12,7 +12,6 @@ import {
   Trash2,
   FileText,
   CheckCircle2,
-  ShieldAlert,
 } from 'lucide-react';
 import {
   ItRequestCategory,
@@ -38,7 +37,6 @@ export const NewRequestModal: React.FC = () => {
     setSelectedItRequestCategory,
     workflows,
     createNewRequest,
-    currentUser,
     setActiveRequestId,
     employees,
     showToast,
