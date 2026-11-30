@@ -1,4 +1,4 @@
-import { DepartmentId, DocumentRequest, MemoData, MenuItemPermission, WorkflowDefinition } from '../types';
+import { DepartmentId, MemoData, MenuItemPermission, WorkflowDefinition } from '../types';
 import { CORPORATE_DEPARTMENTS } from '../data/mockData';
 
 // The Memorandum (บันทึกภายใน) form of Administrative & Procurement. It is a built-in form
@@ -15,43 +15,6 @@ export const MEMO_CLOSING_LINE = 'จึงเรียนมาเพื่อ�
 export const MEMO_APPROVER_TITLE = 'ผู้อนุมัติ';
 const MEMO_FORM_DESCRIPTION = 'บันทึกภายในเสนอผู้ตรวจสอบและผู้อนุมัติ ดาวน์โหลดเป็น PDF ได้';
 const MEMO_WORKFLOW_DESCRIPTION = 'บันทึกภายใน: ผู้จัดทำ → ผู้ตรวจสอบ → ผู้อนุมัติ → ผู้อนุมัติ';
-
-/** The boxes were first headed "CFO อนุมัติ" and "CEO อนุมัติ"; shown as ผู้อนุมัติ wherever they remain. */
-const OLD_APPROVER_TITLE = /^(CFO|CEO) อนุมัติ$/;
-export const memoStepTitle = (title: string): string => (OLD_APPROVER_TITLE.test(title) ? MEMO_APPROVER_TITLE : title);
-
-/** One-time update of a memo form and flow saved with the earlier wording. */
-export const MEMO_TITLES_MARKER = 'migrate-memo-approver-titles';
-export const withCurrentMemoWording = {
-  form: (form: MenuItemPermission): MenuItemPermission =>
-    form.id === MEMO_FORM_ID ? { ...form, description: MEMO_FORM_DESCRIPTION } : form,
-  workflow: (workflow: WorkflowDefinition): WorkflowDefinition =>
-    workflow.id === MEMO_WORKFLOW_ID
-      ? {
-          ...workflow,
-          description: MEMO_WORKFLOW_DESCRIPTION,
-          steps: workflow.steps.map(step => ({
-            ...step,
-            title: memoStepTitle(step.title),
-            roleName: memoStepTitle(step.roleName),
-          })),
-        }
-      : workflow,
-};
-
-/** One-time update of memos sent with the earlier wording, and of their approval alerts. */
-export const MEMO_OLD_REQUESTS_MARKER = 'migrate-memo-old-requests';
-export const memoRequestWithCurrentWording = (request: DocumentRequest): DocumentRequest =>
-  request.memo
-    ? {
-        ...request,
-        steps: request.steps.map(step => ({
-          ...step,
-          stepTitle: memoStepTitle(step.stepTitle),
-          approverRole: memoStepTitle(step.approverRole),
-        })),
-      }
-    : request;
 
 export const MEMO_FORM: MenuItemPermission = {
   id: MEMO_FORM_ID,

@@ -1,4 +1,4 @@
-import { Bytes, doc, getDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { Bytes, doc, getDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { KbAttachment } from '../types';
 
@@ -15,9 +15,6 @@ const chunkId = (fileId: string, index: number) => `${fileId}_${index}`;
 
 export const formatFileSize = (bytes: number): string =>
   bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-
-/** Marker for the one-time job that names each saved file's article (see linkKbFilesToArticles). */
-export const KB_FILES_ARTICLE_MARKER = 'kb-files-linked-to-articles';
 
 /**
  * Save a file's bytes and return what the article keeps about it. Each chunk names its
@@ -73,33 +70,3 @@ export const deleteKbFiles = async (attachments: KbAttachment[]): Promise<void> 
   await batch.commit();
 };
 
-/**
- * Files saved before chunks named their article get its id (admins only). Recorded as done
- * only once every chunk is updated, so a run refused by older Firestore rules is retried.
- */
-export const linkKbFilesToArticlesOnce = async (
-  articles: { id: string; attachments?: KbAttachment[] }[]
-): Promise<void> => {
-  const marker = doc(db, 'meta', KB_FILES_ARTICLE_MARKER);
-  if ((await getDoc(marker)).exists()) return;
-  await linkKbFilesToArticles(articles);
-  await setDoc(marker, { doneAt: serverTimestamp() });
-};
-
-const linkKbFilesToArticles = async (
-  articles: { id: string; attachments?: KbAttachment[] }[]
-): Promise<void> => {
-  const ids = articles.flatMap(article =>
-    (article.attachments ?? []).flatMap(a =>
-      Array.from({ length: a.chunks }, (_, i) => ({ chunk: chunkId(a.id, i), articleId: article.id }))
-    )
-  );
-  // A batch holds at most 500 writes
-  for (let start = 0; start < ids.length; start += 400) {
-    const batch = writeBatch(db);
-    ids.slice(start, start + 400).forEach(({ chunk, articleId }) =>
-      batch.set(doc(db, COLLECTION, chunk), { articleId }, { merge: true })
-    );
-    await batch.commit();
-  }
-};

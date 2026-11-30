@@ -1,6 +1,6 @@
 import React, { forwardRef } from 'react';
 import { DocumentRequest } from '../types';
-import { MEMO_CLOSING_LINE, memoStepTitle, shortThaiDate } from '../utils/memo';
+import { MEMO_CLOSING_LINE, shortThaiDate } from '../utils/memo';
 import { COMPANY_NAME_TH } from '../utils/itRequest';
 import companyLogo from '../assets/company-logo.png';
 
@@ -113,7 +113,7 @@ export const MemoDocument = forwardRef<HTMLDivElement, MemoDocumentProps>(({ req
           const returned = step.status === 'rejected';
           return (
             <div key={idx} className="text-center text-xs">
-              <p className="font-bold text-[13px]">{memoStepTitle(step.stepTitle)}</p>
+              <p className="font-bold text-[13px]">{step.stepTitle}</p>
               <div className="h-12 flex items-end justify-center pb-1">
                 {signed ? (
                   <span className="text-emerald-700 font-bold">✓ {idx === 0 ? 'จัดทำแล้ว' : 'อนุมัติแล้ว'}</span>

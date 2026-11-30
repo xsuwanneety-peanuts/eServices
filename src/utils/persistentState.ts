@@ -39,15 +39,3 @@ export const usePersistentState = <T,>(
 };
 
 export const isArray = (value: unknown): boolean => Array.isArray(value);
-export const isString = (value: unknown): boolean => typeof value === 'string';
-
-/** Remove every value this app saved in this browser. */
-export const clearPersistentState = () => {
-  try {
-    Object.keys(window.localStorage)
-      .filter(key => key.startsWith(STORAGE_PREFIX))
-      .forEach(key => window.localStorage.removeItem(key));
-  } catch {
-    // Nothing to clear when storage is unavailable
-  }
-};
