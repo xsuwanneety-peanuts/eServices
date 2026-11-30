@@ -10,13 +10,13 @@ import {
   type DashboardPeriod,
 } from '../utils/dashboardStats';
 import { EmailTicketsPanel } from './EmailTicketsPanel';
-import { AlertTriangle, BarChart3, CheckCircle2, Clock, FileText, Hourglass, LayoutDashboard, Mail, Users } from 'lucide-react';
+import { AlertTriangle, BarChart3, CheckCircle2, Clock, FileText, Hourglass, LayoutDashboard, Ticket, Users } from 'lucide-react';
 
 type DashboardView = 'overview' | 'email';
 
-const VIEWS: { key: DashboardView; label: string; icon: typeof Mail }[] = [
+const VIEWS: { key: DashboardView; label: string; icon: typeof Ticket }[] = [
   { key: 'overview', label: 'ภาพรวมคำร้อง', icon: LayoutDashboard },
-  { key: 'email', label: 'Ticket จากอีเมล', icon: Mail },
+  { key: 'email', label: 'ติดตาม Ticket', icon: Ticket },
 ];
 
 // Management dashboard: an overview of every request for ผู้บริหาร and ผู้ดูแลระบบ. The home page
@@ -78,7 +78,7 @@ export const ManagementDashboardView: React.FC = () => {
           <p className="text-xs text-slate-400 mt-0.5">
             {view === 'overview'
               ? 'ภาพรวมคำร้องทั้งบริษัท งานที่ค้าง และเวลาที่ใช้อนุมัติ'
-              : 'ติดตาม Ticket ที่เปิดจากอีเมล ไม่ให้งานตกหล่น'}
+              : 'ติดตาม Ticket ที่เปิดจากฟอร์ม Ticket Request ไม่ให้งานตกหล่น'}
           </p>
         </div>
         <div className={`grid grid-cols-1 gap-2 ${view === 'overview' ? 'sm:grid-cols-3 lg:w-[560px]' : 'sm:w-48'}`}>
@@ -121,7 +121,7 @@ export const ManagementDashboardView: React.FC = () => {
         </div>
       </div>
 
-      {/* Two views: all requests, and tickets opened from email */}
+      {/* Two views: all requests, and Ticket Request tickets */}
       <div role="tablist" className="flex gap-1 border-b border-slate-200">
         {VIEWS.map(v => {
           const Icon = v.icon;
