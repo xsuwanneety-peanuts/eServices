@@ -51,7 +51,7 @@ const KNOWLEDGE_ITEMS = [
   { tab: 'assistance', name: ASSIST_LABEL, hint: 'ถาม AI จากคลังความรู้และเอกสารของคุณ', icon: Sparkles },
 ];
 
-type OpenMenu = 'org' | 'dept' | 'knowledge' | 'admin' | 'notif' | 'profile' | 'mobile' | null;
+type OpenMenu = 'org' | 'knowledge' | 'admin' | 'notif' | 'profile' | 'mobile' | null;
 
 interface NavbarProps {
   /** True once the main content has been scrolled, used to show the navbar shadow. */
@@ -116,7 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     showToast(`ดาวน์โหลดสำรองข้อมูลแล้ว (พนักงาน ${employees.length} คน, คำร้อง ${requests.length} รายการ)`, 'success');
   };
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [mobileSection, setMobileSection] = useState<'org' | 'dept' | 'knowledge' | 'admin' | null>(null);
+  const [mobileSection, setMobileSection] = useState<'org' | 'knowledge' | 'admin' | null>(null);
   const headerRef = useRef<HTMLElement>(null);
 
   // Bell badge: approvals waiting on me + unseen progress on my own requests
@@ -146,7 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     goTo(DEPARTMENT_TAB);
   };
 
-  // The เอกสารภายใน menu opens a form straight away, on top of whatever page is showing
+  // Knowledge › เอกสารภายใน opens a form straight away, on top of whatever page is showing
   const openForm = (formId: string) => {
     setFillingFormId(formId);
     setOpenMenu(null);
@@ -277,19 +277,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             />
           </button>
 
-          <button
-            onClick={() => toggleMenu('dept')}
-            aria-haspopup="true"
-            aria-expanded={openMenu === 'dept'}
-            className={topLinkClass(false, openMenu === 'dept')}
-          >
-            <FileText className="w-4 h-4" />
-            <span>{FORMS_GROUP_LABEL}</span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${openMenu === 'dept' ? 'rotate-180' : ''}`}
-            />
-          </button>
-
           <div className="relative flex">
             <button
               onClick={() => toggleMenu('knowledge')}
@@ -305,7 +292,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             </button>
 
             {openMenu === 'knowledge' && (
-              <div className="absolute left-0 top-full mt-px w-80 bg-white rounded-b-2xl shadow-xl border border-slate-200 border-t-0 py-2 z-50">
+              <div className="absolute left-0 top-full mt-px w-80 max-h-[75vh] overflow-y-auto bg-white rounded-b-2xl shadow-xl border border-slate-200 border-t-0 py-2 z-50">
                 {KNOWLEDGE_ITEMS.map(item => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.tab;
@@ -327,6 +314,42 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                     </button>
                   );
                 })}
+
+              <div className="mt-1 pt-2 border-t border-slate-100">
+                <div className="px-3.5 pb-1 text-[11px] font-bold text-slate-400">{FORMS_GROUP_LABEL}</div>
+                {offeredForms.map(form => (
+                  <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
+                    <button
+                      onClick={() => openForm(form.id)}
+                      className="flex-1 min-w-0 flex items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 shrink-0 text-red-500" />
+                      <span className="truncate">{form.menuName}</span>
+                    </button>
+                    {canEditForm(form) && (
+                      <button
+                        type="button"
+                        onClick={() => editForm(form)}
+                        title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
+                        aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
+                        className="p-1.5 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {offeredForms.length === 0 && <p className="px-3.5 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
+                {canBuildForms && (
+                  <button
+                    onClick={newForm}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-left text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    สร้างแบบฟอร์มใหม่
+                  </button>
+                )}
+              </div>
               </div>
             )}
           </div>
@@ -616,60 +639,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
         </div>
       )}
 
-      {/* Mega Menu: เอกสารภายใน (desktop, full width) */}
-      {openMenu === 'dept' && (
-        <div className="hidden lg:block absolute left-0 right-0 top-14 mt-px bg-white border-b border-slate-200 shadow-xl z-40">
-          <div className="max-w-[1280px] mx-auto px-6 py-5">
-            <div className="pb-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              {FORMS_GROUP_LABEL}
-            </div>
-            <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
-              {offeredForms.map(form => (
-                <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
-                  <button
-                    onClick={() => openForm(form.id)}
-                    className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer"
-                  >
-                    <span className="w-9 h-9 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-slate-800 leading-snug">{form.menuName}</span>
-                      {form.description && (
-                        <span className="block text-[11px] text-slate-400 truncate">{form.description}</span>
-                      )}
-                    </span>
-                  </button>
-                  {canEditForm(form) && (
-                    <button
-                      type="button"
-                      onClick={() => editForm(form)}
-                      title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      className="p-2 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {offeredForms.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
-              {canBuildForms && (
-                <button
-                  onClick={newForm}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                >
-                  <span className="w-9 h-9 rounded-lg border border-dashed border-red-300 flex items-center justify-center shrink-0">
-                    <Plus className="w-4 h-4" />
-                  </span>
-                  สร้างแบบฟอร์มใหม่
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Mobile / Tablet: vertical accordion menu */}
       {openMenu === 'mobile' && (
         <nav
@@ -729,66 +698,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             </div>
           )}
 
-          {/* Accordion: เอกสารภายใน */}
-          <button
-            onClick={() => setMobileSection(prev => (prev === 'dept' ? null : 'dept'))}
-            aria-expanded={mobileSection === 'dept'}
-            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border-l-4 border-transparent text-sm text-left cursor-pointer hover:bg-slate-50 text-slate-700 font-medium"
-          >
-            <span className="flex items-center gap-2.5">
-              <FileText className="w-4 h-4 text-slate-500" />
-              {FORMS_GROUP_LABEL}
-            </span>
-            <ChevronDown
-              className={`w-4 h-4 text-slate-400 transition-transform ${mobileSection === 'dept' ? 'rotate-180' : ''}`}
-            />
-          </button>
-          {mobileSection === 'dept' && (
-            <div className="pl-3 pb-1 space-y-0.5 flex flex-col">
-              {offeredForms.map(form => (
-                <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
-                  <button
-                    onClick={() => openForm(form.id)}
-                    className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer"
-                  >
-                    <span className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-xs font-semibold text-slate-800 leading-snug">{form.menuName}</span>
-                      {form.description && (
-                        <span className="block text-[11px] text-slate-400 truncate">{form.description}</span>
-                      )}
-                    </span>
-                  </button>
-                  {canEditForm(form) && (
-                    <button
-                      type="button"
-                      onClick={() => editForm(form)}
-                      title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      className="p-2 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {offeredForms.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
-              {canBuildForms && (
-                <button
-                  onClick={newForm}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                >
-                  <span className="w-8 h-8 rounded-lg border border-dashed border-red-300 flex items-center justify-center shrink-0">
-                    <Plus className="w-4 h-4" />
-                  </span>
-                  สร้างแบบฟอร์มใหม่
-                </button>
-              )}
-            </div>
-          )}
-
           <button
             onClick={() => setMobileSection(prev => (prev === 'knowledge' ? null : 'knowledge'))}
             aria-expanded={mobileSection === 'knowledge'}
@@ -824,6 +733,42 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                   </button>
                 );
               })}
+
+              <div className="mt-1 pt-2 border-t border-slate-100">
+                <div className="px-3 pb-1 text-[11px] font-bold text-slate-400">{FORMS_GROUP_LABEL}</div>
+                {offeredForms.map(form => (
+                  <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
+                    <button
+                      onClick={() => openForm(form.id)}
+                      className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 text-left text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 shrink-0 text-red-500" />
+                      <span className="truncate">{form.menuName}</span>
+                    </button>
+                    {canEditForm(form) && (
+                      <button
+                        type="button"
+                        onClick={() => editForm(form)}
+                        title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
+                        aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
+                        className="p-1.5 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {offeredForms.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
+                {canBuildForms && (
+                  <button
+                    onClick={newForm}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    สร้างแบบฟอร์มใหม่
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
