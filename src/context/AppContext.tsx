@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useMemo } from 'react';
 import {
   DepartmentId,
   DepartmentInfo,
@@ -18,6 +18,9 @@ import {
   PoRequestData,
   QuotationData,
   RequestDraft,
+  ProgressUpdate,
+  TeamTask,
+  WorkStatus,
 } from '../types';
 import {
   MEMO_FORM,
@@ -54,6 +57,7 @@ import {
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
 import { syncUserDepartments } from '../utils/userDepartments';
+import { departmentsByEmail, handledBy, isOpenRequest, workLabel } from '../utils/workBoard';
 import {
   CORPORATE_DEPARTMENTS,
   USER_PERSONAS,
@@ -338,6 +342,23 @@ interface AppContextType {
   canActOnRequest: (request: DocumentRequest) => boolean;
   /** Whether the person who may act on the current step may also hand it to someone else. */
   canForwardRequest: (request: DocumentRequest) => boolean;
+  /** Whether the signed-in person may move this request on a work board. */
+  canMoveWork: (request: DocumentRequest) => boolean;
+  setWorkStatus: (requestId: string, status: WorkStatus) => void;
+  /** Tasks departments added to their work boards by hand. */
+  teamTasks: TeamTask[];
+  canAddTeamTask: (deptId: DepartmentId) => boolean;
+  canEditTeamTask: (task: TeamTask) => boolean;
+  canDeleteTeamTask: (task: TeamTask) => boolean;
+  saveTeamTask: (
+    input: Pick<TeamTask, 'departmentId' | 'title' | 'note' | 'assigneeEmail' | 'workStatus' | 'dueDate'>,
+    existingId?: string
+  ) => void;
+  deleteTeamTask: (id: string) => void;
+  /** Whether the signed-in person may write progress notes on this request (its handling team). */
+  canUpdateProgress: (request: DocumentRequest) => boolean;
+  addRequestUpdate: (requestId: string, text: string) => void;
+  addTaskUpdate: (taskId: string, text: string, percent?: number) => void;
   canViewRequest: (request: DocumentRequest) => boolean;
   /** Requests submitted by the current user. */
   myRequests: DocumentRequest[];
@@ -492,6 +513,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>(INITIAL_WORKFLOWS[0].id);
 
   const [requests, setRequests, requestsLoaded] = useFirestoreCollection<DocumentRequest>('requests', handleWriteError);
+  // Until the Firestore rules with teamTasks are published, reading it is refused: say so in the
+  // console only, so nobody sees a warning on every sign-in
+  const teamTasksLoadedRef = useRef(false);
+  const [teamTasks, setTeamTasks, teamTasksLoaded] = useFirestoreCollection<TeamTask>('teamTasks', error => {
+    if (teamTasksLoadedRef.current) handleWriteError(error);
+    else console.warn('teamTasks not readable yet (publish the Firestore rules):', error);
+  });
+  teamTasksLoadedRef.current = teamTasksLoaded;
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
 
   const [emailNotifications, setEmailNotifications, notificationsLoaded] =
@@ -1407,14 +1436,145 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return !!form?.requesterAddsSteps && !form.template;
   };
 
+  const boardStamp = () => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+  };
+  const progressEntry = (text: string, extra: Partial<ProgressUpdate> = {}): ProgressUpdate => ({
+    id: `pu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text,
+    by: currentUser.name,
+    byEmail: signedInEmail,
+    at: boardStamp(),
+    ...extra,
+  });
+
+  // Work board (หน่วยงาน page): the team that handles an open request moves it between columns
+  const canMoveWork = (request: DocumentRequest): boolean => {
+    if (!isOpenRequest(request)) return false;
+    if (isSystemAdmin || canActOnRequest(request)) return true;
+    return isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees));
+  };
+  const setWorkStatus = (requestId: string, status: WorkStatus) => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    setRequests(prev =>
+      prev.map(r =>
+        r.id === requestId
+          ? {
+              ...r,
+              workStatus: status,
+              workStatusBy: currentUser.name,
+              workStatusAt: stamp,
+              progressUpdates: [...(r.progressUpdates ?? []), progressEntry(`ย้ายไป "${workLabel(status)}"`, { system: true })],
+            }
+          : r
+      )
+    );
+    showToast(`ย้ายไป "${workLabel(status)}" แล้ว`, 'success');
+  };
+
+  // Tasks added by hand to a department's board: its members (and admins) add and move them;
+  // whoever added one (or an admin) deletes it
+  const canAddTeamTask = (deptId: DepartmentId) => isAdminLogin || (isLinkedAccount && currentUser.departmentId === deptId);
+  const canEditTeamTask = (task: TeamTask) => canAddTeamTask(task.departmentId);
+  const canDeleteTeamTask = (task: TeamTask) => isAdminLogin || task.createdBy === signedInEmail;
+  const saveTeamTask: AppContextType['saveTeamTask'] = (input, existingId) => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    const assignee = employees.find(e => e.email.toLowerCase() === (input.assigneeEmail ?? '').toLowerCase());
+    const fields = {
+      ...input,
+      title: input.title.trim(),
+      note: input.note?.trim() || undefined,
+      assigneeEmail: assignee?.email.toLowerCase(),
+      assigneeName: assignee?.name,
+      dueDate: input.dueDate || undefined,
+      updatedAt: stamp,
+      updatedByName: currentUser.name,
+    };
+    if (existingId) {
+      setTeamTasks(prev =>
+        prev.map(t =>
+          t.id === existingId
+            ? {
+                ...t,
+                ...fields,
+                updates:
+                  t.workStatus !== fields.workStatus
+                    ? [...(t.updates ?? []), progressEntry(`ย้ายไป "${workLabel(fields.workStatus)}"`, { system: true })]
+                    : t.updates,
+              }
+            : t
+        )
+      );
+      showToast('บันทึกงานแล้ว', 'success');
+      return;
+    }
+    const task: TeamTask = {
+      ...fields,
+      id: `task-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdBy: signedInEmail,
+      createdByName: currentUser.name,
+      createdAt: stamp,
+      updates: [progressEntry('สร้างงาน', { system: true })],
+    };
+    setTeamTasks(prev => [task, ...prev]);
+    showToast('เพิ่มงานแล้ว', 'success');
+  };
+  const canUpdateProgress = (request: DocumentRequest) =>
+    isSystemAdmin ||
+    canActOnRequest(request) ||
+    (isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees)));
+  const addRequestUpdate = (requestId: string, text: string) => {
+    if (!text.trim()) return;
+    setRequests(prev =>
+      prev.map(r =>
+        r.id === requestId
+          ? { ...r, progressUpdates: [...(r.progressUpdates ?? []), progressEntry(text.trim())], updatedAt: boardStamp() }
+          : r
+      )
+    );
+    showToast('บันทึกอัปเดตแล้ว', 'success');
+  };
+  const addTaskUpdate = (taskId: string, text: string, percent?: number) => {
+    if (!text.trim() && percent === undefined) return;
+    setTeamTasks(prev =>
+      prev.map(t =>
+        t.id === taskId
+          ? {
+              ...t,
+              progress: percent ?? t.progress,
+              updates: [...(t.updates ?? []), progressEntry(text.trim() || `ความคืบหน้า ${percent}%`, { percent })],
+              updatedAt: boardStamp(),
+              updatedByName: currentUser.name,
+            }
+          : t
+      )
+    );
+    showToast('บันทึกอัปเดตแล้ว', 'success');
+  };
+
+  const deleteTeamTask = (id: string) => {
+    setTeamTasks(prev => prev.filter(t => t.id !== id));
+    showToast('ลบงานแล้ว', 'info');
+  };
+
   const canViewRequest = (request: DocumentRequest): boolean => {
     if (isSystemAdmin) return true;
     if (request.requestorId === currentUser.id) return true;
     if (request.steps.some(step => step.status !== 'waiting' && isMine(step.approverEmail))) return true;
     // Whoever handed a step on keeps seeing the request they passed along
     if (request.steps.some(step => step.forwards?.some(f => isMine(f.fromEmail)))) return true;
-    // Members of the department that handles the request see it, whatever their role
-    return request.departmentId === currentUser.departmentId;
+    // Members of the department that handles the request see it, whatever their role (also
+    // the team whose member holds it now: it is on their department's work board)
+    return (
+      request.departmentId === currentUser.departmentId ||
+      (isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees)))
+    );
   };
 
   const myRequests = requests.filter(r => r.requestorId === currentUser.id);
@@ -1561,6 +1721,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canApprove,
         canActOnRequest,
         canForwardRequest,
+        canMoveWork,
+        setWorkStatus,
+        teamTasks,
+        canAddTeamTask,
+        canEditTeamTask,
+        canDeleteTeamTask,
+        saveTeamTask,
+        deleteTeamTask,
+        canUpdateProgress,
+        addRequestUpdate,
+        addTaskUpdate,
         canViewRequest,
         myRequests,
         approvalQueue,

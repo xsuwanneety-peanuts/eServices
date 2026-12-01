@@ -77,6 +77,47 @@ export type StepApproverType =
 export type StepTask = 'it_work' | 'acceptance';
 
 export type RequestStatus = 'pending' | 'in_review' | 'approved' | 'rejected' | 'returned';
+/** Column on a department's work board, set by the team (a label only: it approves nothing). */
+export type WorkStatus = 'todo' | 'doing' | 'waiting' | 'done';
+
+/** One line in the progress history of a request or a Team Task. */
+export interface ProgressUpdate {
+  id: string;
+  text: string;
+  /** Name, and sign-in email (lower case), of whoever wrote it. */
+  by: string;
+  byEmail: string;
+  /** dd.mm.yyyy hh:mm */
+  at: string;
+  /** Team Tasks: how far along, 0–100, as set with this update. */
+  percent?: number;
+  /** Written by the system (รับงาน, moved to a column), not typed by a person. */
+  system?: boolean;
+}
+
+/** Work a department's team adds to its board by hand: not a document, just something to do. */
+export interface TeamTask {
+  id: string;
+  departmentId: DepartmentId;
+  title: string;
+  note?: string;
+  assigneeEmail?: string;
+  assigneeName?: string;
+  workStatus: WorkStatus;
+  /** yyyy-mm-dd */
+  dueDate?: string;
+  /** Sign-in email (lower case) of whoever added it. */
+  createdBy: string;
+  createdByName: string;
+  /** dd.mm.yyyy hh:mm */
+  createdAt: string;
+  updatedAt: string;
+  updatedByName?: string;
+  /** How far along, 0–100 (from the latest update that set it). */
+  progress?: number;
+  /** Progress history, oldest first. */
+  updates?: ProgressUpdate[];
+}
 
 export interface ApprovalStepConfig {
   id: string;
@@ -155,6 +196,13 @@ export interface DocumentRequest {
   impact?: ImpactScope;
   priority?: PriorityLevel;
   assignedTo?: string;
+  /** Work board column; unset means รอรับดำเนินการ. */
+  workStatus?: WorkStatus;
+  /** Who last moved it on the board, and when (dd.mm.yyyy hh:mm). */
+  workStatusBy?: string;
+  workStatusAt?: string;
+  /** Progress notes from the team handling it (oldest first); the requester sees them too. */
+  progressUpdates?: ProgressUpdate[];
   details: string;
   amount?: number;
   attachments?: {
