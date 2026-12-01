@@ -1,66 +1,105 @@
-import React from 'react';
-import { FileText, Paperclip, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { FileText, Loader2, Paperclip, Trash2 } from 'lucide-react';
+import { MAX_REQUEST_FILE_BYTES, RequestFile, deleteRequestFile, uploadRequestFile } from '../utils/requestFiles';
 
-/** A file picked in a "แนบไฟล์" field: only its details are kept until upload is connected. */
-export type PickedFile = { name: string; size: string; type: string };
+/** A file in a "แนบไฟล์" field: saved as soon as it is picked. */
+export type PickedFile = RequestFile;
 
-const fileSize = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+/**
+ * "แนบไฟล์" field: pick one or more files (each saved at once), see them listed, remove any.
+ * `onBusyChange` tells the form while files are still being saved, so it can wait before sending.
+ */
+export const FilePicker: React.FC<{
+  id: string;
+  files: PickedFile[];
+  onChange: (files: PickedFile[]) => void;
+  onBusyChange?: (busy: boolean) => void;
+}> = ({ id, files, onChange, onBusyChange }) => {
+  const [saving, setSaving] = useState<string[]>([]);
+  const [error, setError] = useState('');
 
-/** "แนบไฟล์" field: pick one or more files, see them listed, remove any. */
-export const FilePicker: React.FC<{ id: string; files: PickedFile[]; onChange: (files: PickedFile[]) => void }> = ({
-  id,
-  files,
-  onChange,
-}) => (
-  <div className="space-y-1.5">
-    <label
-      htmlFor={id}
-      className="flex items-center justify-center gap-2 px-3 py-3 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-slate-600 hover:border-red-400 hover:bg-red-50/40 hover:text-red-700 cursor-pointer transition-colors"
-    >
-      <Paperclip className="w-4 h-4" />
-      <span className="font-semibold">เลือกไฟล์แนบ</span>
-      <span className="text-slate-400">(เลือกได้หลายไฟล์)</span>
-    </label>
-    <input
-      id={id}
-      type="file"
-      multiple
-      className="sr-only"
-      onChange={e => {
-        const picked = Array.from(e.target.files ?? []).map(f => ({
-          name: f.name,
-          size: fileSize(f.size),
-          type: f.type || 'application/octet-stream',
-        }));
-        // The same file picked twice is listed once
-        onChange([...files, ...picked.filter(p => !files.some(f => f.name === p.name))]);
-        e.target.value = '';
-      }}
-    />
-    {files.length > 0 && (
-      <ul className="space-y-1">
-        {files.map(file => (
-          <li
-            key={file.name}
-            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200"
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <FileText className="w-3.5 h-3.5 text-red-600 shrink-0" />
-              <span className="font-medium text-slate-800 truncate">{file.name}</span>
-              <span className="text-[11px] text-slate-400 shrink-0">{file.size}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => onChange(files.filter(f => f.name !== file.name))}
-              aria-label={`เอา ${file.name} ออก`}
-              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+  const pick = async (picked: File[]) => {
+    setError('');
+    const tooBig = picked.filter(f => f.size > MAX_REQUEST_FILE_BYTES);
+    const fresh = picked.filter(
+      f => f.size <= MAX_REQUEST_FILE_BYTES && !files.some(x => x.name === f.name) && !saving.includes(f.name)
+    );
+    if (tooBig.length) setError(`ไฟล์ใหญ่เกิน 5 MB: ${tooBig.map(f => f.name).join(', ')}`);
+    if (fresh.length === 0) return;
+    const names = fresh.map(f => f.name);
+    setSaving(prev => [...prev, ...names]);
+    onBusyChange?.(true);
+    const results = await Promise.allSettled(fresh.map(uploadRequestFile));
+    const saved = results.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []));
+    const failed = fresh.filter((_, i) => results[i].status === 'rejected').map(f => f.name);
+    if (failed.length) setError(`บันทึกไฟล์ไม่สำเร็จ: ${failed.join(', ')} ลองเลือกใหม่อีกครั้ง`);
+    onChange([...files, ...saved]);
+    setSaving(prev => {
+      const left = prev.filter(n => !names.includes(n));
+      if (left.length === 0) onBusyChange?.(false);
+      return left;
+    });
+  };
+
+  const remove = (file: PickedFile) => {
+    onChange(files.filter(f => f.name !== file.name));
+    // Not part of a sent request yet: its stored copy can go
+    void deleteRequestFile(file).catch(() => undefined);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <label
+        htmlFor={id}
+        className="flex items-center justify-center gap-2 px-3 py-3 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-slate-600 hover:border-red-400 hover:bg-red-50/40 hover:text-red-700 cursor-pointer transition-colors"
+      >
+        <Paperclip className="w-4 h-4" />
+        <span className="font-semibold">เลือกไฟล์แนบ</span>
+        <span className="text-slate-400">(หลายไฟล์ได้ ไฟล์ละไม่เกิน 5 MB)</span>
+      </label>
+      <input
+        id={id}
+        type="file"
+        multiple
+        className="sr-only"
+        onChange={e => {
+          void pick(Array.from(e.target.files ?? []));
+          e.target.value = '';
+        }}
+      />
+      {error && <p className="text-[11px] font-semibold text-rose-600">{error}</p>}
+      {(files.length > 0 || saving.length > 0) && (
+        <ul className="space-y-1">
+          {files.map(file => (
+            <li
+              key={file.id ?? file.name}
+              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
-);
+              <span className="flex items-center gap-2 min-w-0">
+                <FileText className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <span className="font-medium text-slate-800 truncate">{file.name}</span>
+                <span className="text-[11px] text-slate-400 shrink-0">{file.size}</span>
+                {!file.id && <span className="text-[11px] text-amber-700 shrink-0">ไม่มีไฟล์ เลือกใหม่อีกครั้ง</span>}
+              </span>
+              <button
+                type="button"
+                onClick={() => remove(file)}
+                aria-label={`เอา ${file.name} ออก`}
+                className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </li>
+          ))}
+          {saving.map(name => (
+            <li key={`saving-${name}`} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span className="truncate">{name}</span>
+              <span className="text-[11px] shrink-0">กำลังบันทึก…</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};

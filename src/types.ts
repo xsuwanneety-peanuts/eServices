@@ -209,10 +209,13 @@ export interface DocumentRequest {
   progressUpdates?: ProgressUpdate[];
   details: string;
   amount?: number;
+  /** Attached files; `id`/`chunks` point at the stored copy (requestFiles), older ones have the name only. */
   attachments?: {
     name: string;
     size: string;
     type: string;
+    id?: string;
+    chunks?: number;
   }[];
   workflowId: string;
   currentStepIndex: number;

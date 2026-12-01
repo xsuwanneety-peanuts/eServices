@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { DocumentRequest, RequestDraft } from '../types';
 import { askConfirm } from './ConfirmDialog';
+import { deleteRequestFile, filesInDraftState } from '../utils/requestFiles';
 import {
   FilePen,
   Trash2,
@@ -68,7 +69,10 @@ export const DashboardView: React.FC = () => {
       confirmLabel: 'ลบฉบับร่าง',
       danger: true,
     });
-    if (ok) deleteRequestDraft(draft.id);
+    if (!ok) return;
+    deleteRequestDraft(draft.id);
+    // Its attached files were never sent anywhere: remove them too
+    filesInDraftState(draft.state).forEach(f => void deleteRequestFile(f).catch(() => undefined));
   };
 
   // Requests this person approved at some step (not counting submitting their own)
