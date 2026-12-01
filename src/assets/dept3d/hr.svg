@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="gear" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#f1f7ff"/>
+      <stop offset="0.6" stop-color="#d4e5fb"/>
+      <stop offset="1" stop-color="#a9c6ee"/>
+    </linearGradient>
+    <radialGradient id="disc" cx="0.38" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#7cb6ff"/>
+      <stop offset="0.55" stop-color="#3d86e8"/>
+      <stop offset="1" stop-color="#1f5bbf"/>
+    </radialGradient>
+    <radialGradient id="skin" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ffe3cf"/>
+      <stop offset="0.6" stop-color="#ffc39c"/>
+      <stop offset="1" stop-color="#ee9f74"/>
+    </radialGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a79ab"/>
+      <stop offset="1" stop-color="#2b4776"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c9dcf5"/>
+    </linearGradient>
+    <linearGradient id="hand" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ffdcc4"/>
+      <stop offset="0.65" stop-color="#ffbf96"/>
+      <stop offset="1" stop-color="#e99a6d"/>
+    </linearGradient>
+    <linearGradient id="sleeve" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f70a6"/>
+      <stop offset="1" stop-color="#24406e"/>
+    </linearGradient>
+    <clipPath id="inDisc"><circle cx="128" cy="108" r="54"/></clipPath>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#1e3a6e" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Gear -->
+  <g filter="url(#soft)">
+    <path d="M98.2 35.9 L114.6 31.2 L116.0 12.8 L140.0 12.8 L141.4 31.2 L157.8 35.9 L172.9 44.2 L186.8 32.1 L203.9 49.2 L191.8 63.1 L200.1 78.2 L204.8 94.6 L223.2 96.0 L223.2 120.0 L204.8 121.4 L200.1 137.8 L191.8 152.9 L203.9 166.8 L186.8 183.9 L172.9 171.8 L157.8 180.1 L141.4 184.8 L140.0 203.2 L116.0 203.2 L114.6 184.8 L98.2 180.1 L83.1 171.8 L69.2 183.9 L52.1 166.8 L64.2 152.9 L55.9 137.8 L51.2 121.4 L32.8 120.0 L32.8 96.0 L51.2 94.6 L55.9 78.2 L64.2 63.1 L52.1 49.2 L69.2 32.1 L83.1 44.2 Z" fill="url(#gear)" stroke="#c3d7f2" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="128" cy="108" r="62" fill="#e9f2fd"/>
+  </g>
+  <path d="M98.2 35.9 L114.6 31.2 L116.0 12.8 L140.0 12.8 L141.4 31.2 L157.8 35.9 L172.9 44.2 L186.8 32.1 L203.9 49.2 L191.8 63.1 L200.1 78.2 L204.8 94.6 L223.2 96.0 L223.2 120.0 L204.8 121.4 L200.1 137.8 L191.8 152.9 L203.9 166.8 L186.8 183.9 L172.9 171.8 L157.8 180.1 L141.4 184.8 L140.0 203.2 L116.0 203.2 L114.6 184.8 L98.2 180.1 L83.1 171.8 L69.2 183.9 L52.1 166.8 L64.2 152.9 L55.9 137.8 L51.2 121.4 L32.8 120.0 L32.8 96.0 L51.2 94.6 L55.9 78.2 L64.2 63.1 L52.1 49.2 L69.2 32.1 L83.1 44.2 Z" fill="none" stroke="#ffffff" stroke-opacity="0.7" stroke-width="2" stroke-linejoin="round" transform="translate(-1.5 -1.5)"/>
+
+  <!-- Blue disc with the team -->
+  <circle cx="128" cy="108" r="54" fill="url(#disc)"/>
+  <g clip-path="url(#inDisc)">
+    <!-- side people -->
+    <path d="M76 176 C76 144 88 128 102 128 C116 128 128 144 128 176 Z" fill="url(#navy)"/>
+    <path d="M128 176 C128 144 140 128 154 128 C168 128 180 144 180 176 Z" fill="url(#navy)"/>
+    <circle cx="100" cy="108" r="13" fill="url(#skin)"/>
+    <circle cx="156" cy="108" r="13" fill="url(#skin)"/>
+    <!-- middle person -->
+    <path d="M104 180 C104 142 114 122 128 122 C142 122 152 142 152 180 Z" fill="url(#light)" stroke="#2f63b8" stroke-opacity="0.35" stroke-width="2"/>
+    <circle cx="128" cy="94" r="17" fill="url(#skin)" stroke="#2f63b8" stroke-opacity="0.35" stroke-width="2"/>
+  </g>
+  <!-- disc rim highlight -->
+  <circle cx="128" cy="108" r="54" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3"/>
+  <ellipse cx="108" cy="72" rx="20" ry="8" fill="#ffffff" opacity="0.28" transform="rotate(-25 108 72)"/>
+
+  <!-- Hands: cupped from both sides, the right one mirrored -->
+  <g id="lefthand" filter="url(#soft)">
+    <path d="M44 222 C34 196 34 164 50 148 C58 140 70 144 72 156 L78 178 C86 168 102 170 106 184 C110 198 102 212 92 222 Z" fill="url(#hand)"/>
+    <path d="M78 178 C80 192 86 200 96 204" fill="none" stroke="#d9845a" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+    <path d="M46 160 C48 152 56 148 62 152" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="3" stroke-linecap="round"/>
+    <rect x="38" y="216" width="60" height="10" rx="4" fill="#eef4fc"/>
+    <path d="M32 226 H102 L104 250 H30 Z" fill="url(#sleeve)"/>
+  </g>
+  <use href="#lefthand" transform="translate(256 0) scale(-1 1)"/>
+</svg>
