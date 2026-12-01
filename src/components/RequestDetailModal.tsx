@@ -355,6 +355,28 @@ export const RequestDetailModal: React.FC = () => {
             </div>
           </div>
 
+          {/* Progress notes from the team handling it (หน่วยงาน › ตารางงานทั้งหมด), newest first */}
+          {(activeRequest.progressUpdates ?? []).some(u => !u.system) && (
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-slate-800">ความคืบหน้า</p>
+              <ol className="ml-1.5 border-l-2 border-slate-200 pl-3 space-y-1.5">
+                {[...(activeRequest.progressUpdates ?? [])]
+                  .filter(u => !u.system)
+                  .reverse()
+                  .map(u => (
+                    <li key={u.id} className="relative text-xs">
+                      <span className="absolute -left-[18px] top-1 w-2 h-2 rounded-full bg-sky-500" />
+                      <span className="text-slate-800">{u.text}</span>
+                      <span className="text-[11px] text-slate-400">
+                        {' '}
+                        · {u.by} · {u.at}
+                      </span>
+                    </li>
+                  ))}
+              </ol>
+            </div>
+          )}
+
           {/* Quick Action Area — shown only to the approver of the current step */}
           {isPending && canDecide && activeRequest.itRequest && currentStep?.task && !isRejecting && (
             <ItStepPanel request={activeRequest} onReturn={() => setIsRejecting(true)} />

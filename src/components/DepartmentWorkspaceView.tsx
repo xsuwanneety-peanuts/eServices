@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { DocumentRequest, TeamTask, UserPersona, WorkStatus } from '../types';
+import { DocumentRequest, ProgressUpdate, TeamTask, UserPersona, WorkStatus } from '../types';
 import { ROLE_LABELS } from '../utils/approvers';
 import { DEPT_ICONS } from '../utils/departmentIcons';
 import {
@@ -12,6 +12,8 @@ import {
   holderOf,
   isOpenRequest,
   parseStamp,
+  stepProgress,
+  timeAgo,
   workColumn,
   workLabel,
 } from '../utils/workBoard';
@@ -19,6 +21,8 @@ import { TeamTaskModal } from './TeamTaskModal';
 import {
   AlertTriangle,
   CalendarDays,
+  ChevronDown,
+  ExternalLink,
   KanbanSquare,
   Laptop,
   ListTodo,
@@ -101,6 +105,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
     canEditTeamTask,
     saveTeamTask,
     currentUser,
+    canUpdateProgress,
+    addRequestUpdate,
+    addTaskUpdate,
   } = useApp();
   const [tab, setTab] = useState<DeptTab>('board');
   const [channel, setChannel] = useState<Channel>('all');
@@ -110,6 +117,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
   /** What is being dragged: 'r:<request id>' or 't:<task id>'. */
   const [dragging, setDragging] = useState<string | null>(null);
   const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus } | null>(null);
+  // ตารางงานทั้งหมด: the row opened to show its progress history, and the update being typed
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [updateText, setUpdateText] = useState('');
+  const [updatePercent, setUpdatePercent] = useState('');
 
   const dept = departments.find(d => d.id === activeDeptFilter) ?? departments[0];
   // Each department opens on its board, with no filters left over
@@ -371,6 +382,88 @@ export const DepartmentWorkspaceView: React.FC = () => {
           : b.hours - a.hours
     );
 
+  const progressPanel = (row: Row, updates: ProgressUpdate[]) => {
+    const canWrite = row.kind === 'request' ? canUpdateProgress(row.r) : canEditTeamTask(row.t);
+    const save = () => {
+      if (row.kind === 'request') addRequestUpdate(row.r.id, updateText);
+      else addTaskUpdate(row.t.id, updateText, updatePercent === '' ? undefined : Number(updatePercent));
+      setUpdateText('');
+      setUpdatePercent('');
+    };
+    const ready = !!updateText.trim() || (row.kind === 'task' && updatePercent !== '');
+    return (
+      <tr className="bg-slate-50">
+        <td colSpan={6} className="px-4 pb-4 pt-1">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-xs font-bold text-slate-700">ประวัติความคืบหน้า</p>
+            <button
+              type="button"
+              onClick={() => (row.kind === 'request' ? setActiveRequestId(row.r.id) : setTaskModal({ task: row.t }))}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-800 cursor-pointer"
+            >
+              <ExternalLink className="w-3 h-3" />
+              {row.kind === 'request' ? 'เปิดคำร้อง' : 'แก้ไขงาน'}
+            </button>
+          </div>
+          {updates.length === 0 ? (
+            <p className="text-[11px] text-slate-400 mb-2">ยังไม่มีอัปเดต</p>
+          ) : (
+            <ol className="ml-1.5 border-l-2 border-slate-200 pl-3 space-y-1.5 mb-3 max-h-56 overflow-y-auto">
+              {[...updates].reverse().map(u => (
+                <li key={u.id} className="relative text-xs">
+                  <span className={`absolute -left-[18px] top-1 w-2 h-2 rounded-full ${u.system ? 'bg-slate-300' : 'bg-sky-500'}`} />
+                  <span className={u.system ? 'text-slate-500' : 'text-slate-800'}>{u.text}</span>
+                  <span className="text-[11px] text-slate-400">
+                    {u.percent !== undefined && <> · {u.percent}%</>} · {u.system ? `${u.by} (ระบบ)` : u.by} · {timeAgo(u.at)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {canWrite && (
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                if (ready) save();
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <input
+                value={updateText}
+                onChange={e => setUpdateText(e.target.value)}
+                placeholder="พิมพ์อัปเดต เช่น ส่งเอกสารให้ฝ่ายเคลมแล้ว"
+                aria-label="อัปเดตความคืบหน้า"
+                className="flex-1 min-w-48 px-3 py-1.5 border border-slate-300 rounded-lg bg-white text-xs focus:outline-hidden focus:border-red-500"
+              />
+              {row.kind === 'task' && (
+                <select
+                  value={updatePercent}
+                  onChange={e => setUpdatePercent(e.target.value)}
+                  aria-label="ความคืบหน้า (%)"
+                  className="px-2 py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
+                >
+                  <option value="">% คงเดิม</option>
+                  {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
+                    <option key={p} value={p}>
+                      {p}%
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="submit"
+                disabled={!ready}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer disabled:opacity-40 disabled:cursor-default"
+              >
+                บันทึกอัปเดต
+              </button>
+            </form>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
   const dropOn = (col: WorkStatus) => {
     if (dragging?.startsWith('r:')) {
       const r = work.find(x => x.id === dragging.slice(2));
@@ -491,46 +584,91 @@ export const DepartmentWorkspaceView: React.FC = () => {
             <p className="p-6 text-center text-xs text-slate-400">ไม่มีงาน</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[640px]">
+              <table className="w-full text-xs min-w-[880px]">
                 <thead>
                   <tr className="text-left text-slate-400">
-                    <th className="font-medium px-2 py-1.5">เลขที่</th>
-                    <th className="font-medium px-2 py-1.5">เรื่อง</th>
-                    <th className="font-medium px-2 py-1.5">ผู้ยื่น / ผู้เพิ่ม</th>
+                    <th className="font-medium px-2 py-1.5 w-[24%]">งาน</th>
                     <th className="font-medium px-2 py-1.5">ผู้รับผิดชอบ</th>
+                    <th className="font-medium px-2 py-1.5 w-32">ความคืบหน้า</th>
+                    <th className="font-medium px-2 py-1.5 w-[26%]">อัปเดตล่าสุด</th>
                     <th className="font-medium px-2 py-1.5">สถานะงาน</th>
                     <th className="font-medium px-2 py-1.5 text-right">อายุงาน / ครบกำหนด</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {rows.map(row =>
-                    row.kind === 'request' ? (
-                      <tr key={row.key} onClick={() => setActiveRequestId(row.r.id)} className="hover:bg-red-50/40 cursor-pointer">
-                        <td className="px-2 py-2 font-bold text-red-700 whitespace-nowrap">{row.r.code}</td>
-                        <td className="px-2 py-2 text-slate-800 font-semibold max-w-64 truncate">{row.r.title}</td>
-                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{row.r.requestorName}</td>
-                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '')}</td>
-                        <td className="px-2 py-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                          {moveRequest(row.r) ?? <span className="text-slate-500">{workLabel(row.status)}</span>}
-                        </td>
-                        <td className="px-2 py-2 text-right">{ageBadge(row.r)}</td>
-                      </tr>
-                    ) : (
-                      <tr key={row.key} onClick={() => setTaskModal({ task: row.t })} className="hover:bg-sky-50/50 cursor-pointer">
-                        <td className="px-2 py-2 font-bold text-sky-700 whitespace-nowrap">
-                          <ListTodo className="w-3 h-3 inline -mt-0.5 mr-0.5" />
-                          Team Task
-                        </td>
-                        <td className="px-2 py-2 text-slate-800 font-semibold max-w-64 truncate">{row.t.title}</td>
-                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{row.t.createdByName}</td>
-                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{row.t.assigneeName ?? '—'}</td>
-                        <td className="px-2 py-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                          {moveTask(row.t) ?? <span className="text-slate-500">{workLabel(row.status)}</span>}
-                        </td>
-                        <td className="px-2 py-2 text-right">{dueBadge(row.t)}</td>
-                      </tr>
-                    )
-                  )}
+                <tbody>
+                  {rows.map(row => {
+                    const isOpen = expanded === row.key;
+                    const updates = (row.kind === 'request' ? row.r.progressUpdates : row.t.updates) ?? [];
+                    const latest = [...updates].reverse().find(u => !u.system) ?? updates[updates.length - 1];
+                    const progress =
+                      row.kind === 'request'
+                        ? { label: `ขั้น ${stepProgress(row.r).done}/${stepProgress(row.r).total}`, percent: stepProgress(row.r).percent }
+                        : { label: `${row.t.progress ?? 0}%`, percent: row.t.progress ?? 0 };
+                    const toggle = () => {
+                      setExpanded(isOpen ? null : row.key);
+                      setUpdateText('');
+                      setUpdatePercent('');
+                    };
+                    return (
+                      <React.Fragment key={row.key}>
+                        <tr
+                          onClick={toggle}
+                          aria-expanded={isOpen}
+                          className={`border-t border-slate-100 cursor-pointer ${isOpen ? 'bg-slate-50' : row.kind === 'task' ? 'hover:bg-sky-50/50' : 'hover:bg-red-50/40'}`}
+                        >
+                          <td className="px-2 py-2 align-top">
+                            {row.kind === 'request' ? (
+                              <span className="block text-[11px] font-bold text-red-700">{row.r.code}</span>
+                            ) : (
+                              <span className="block text-[11px] font-bold text-sky-700">
+                                <ListTodo className="w-3 h-3 inline -mt-0.5 mr-0.5" />
+                                Team Task
+                              </span>
+                            )}
+                            <span className="flex items-start gap-1 text-slate-800 font-semibold">
+                              <ChevronDown className={`w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                              <span className="line-clamp-2">{row.kind === 'request' ? row.r.title : row.t.title}</span>
+                            </span>
+                          </td>
+                          <td className="px-2 py-2 align-top text-slate-600 whitespace-nowrap">
+                            {row.kind === 'request' ? holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '') : row.t.assigneeName ?? '—'}
+                          </td>
+                          <td className="px-2 py-2 align-top">
+                            <span className="text-slate-700 font-semibold">{progress.label}</span>
+                            <span className="block h-1.5 mt-1 rounded-full bg-slate-100 overflow-hidden">
+                              <span
+                                className={`block h-full rounded-full ${progress.percent >= 100 ? 'bg-emerald-500' : 'bg-sky-500'}`}
+                                style={{ width: `${progress.percent}%` }}
+                              />
+                            </span>
+                          </td>
+                          <td className="px-2 py-2 align-top">
+                            {latest ? (
+                              <>
+                                <span className={`block line-clamp-2 ${latest.system ? 'text-slate-500' : 'text-slate-700'}`}>
+                                  {latest.system ? latest.text : `"${latest.text}"`}
+                                </span>
+                                <span className="block text-[11px] text-slate-400">
+                                  {latest.by} · {timeAgo(latest.at)}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">ยังไม่มีอัปเดต</span>
+                            )}
+                          </td>
+                          <td className="px-2 py-2 align-top whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                            {(row.kind === 'request' ? moveRequest(row.r) : moveTask(row.t)) ?? (
+                              <span className="text-slate-500">{workLabel(row.status)}</span>
+                            )}
+                          </td>
+                          <td className="px-2 py-2 align-top text-right">
+                            {row.kind === 'request' ? ageBadge(row.r) : dueBadge(row.t)}
+                          </td>
+                        </tr>
+                        {isOpen && progressPanel(row, updates)}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

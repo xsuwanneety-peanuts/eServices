@@ -68,3 +68,24 @@ export const ageOf = (r: DocumentRequest, now = new Date()) => {
 
 export const ageText = (hours: number) =>
   hours < 1 ? 'เพิ่งเข้ามา' : hours < 24 ? `${Math.round(hours)} ชม.` : `${Math.floor(hours / 24)} วัน`;
+
+/** Approval steps done out of those after the request itself (all done once it is approved). */
+export const stepProgress = (r: DocumentRequest) => {
+  const total = Math.max(1, r.steps.length - 1);
+  const done = r.status === 'approved' ? total : r.steps.slice(1).filter(s => s.status === 'approved').length;
+  return { done, total, percent: Math.round((done / total) * 100) };
+};
+
+/** "เมื่อสักครู่", "15 นาทีที่แล้ว", "2 ชม.ที่แล้ว", "เมื่อวาน 16:20", "28 พ.ย. 10:05". */
+export const timeAgo = (stamp?: string, now = new Date()) => {
+  const d = parseStamp(stamp);
+  if (!d) return stamp ?? '';
+  const minutes = (now.getTime() - d.getTime()) / 60_000;
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (minutes < 1) return 'เมื่อสักครู่';
+  if (minutes < 60) return `${Math.floor(minutes)} นาทีที่แล้ว`;
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (minutes < 24 * 60 && d.getDate() === now.getDate()) return `${Math.floor(minutes / 60)} ชม.ที่แล้ว`;
+  if (d >= yesterday && d.getDate() === yesterday.getDate()) return `เมื่อวาน ${hhmm}`;
+  return `${d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} ${hhmm}`;
+};

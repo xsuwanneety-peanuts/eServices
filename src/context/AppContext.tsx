@@ -18,6 +18,7 @@ import {
   PoRequestData,
   QuotationData,
   RequestDraft,
+  ProgressUpdate,
   TeamTask,
   WorkStatus,
 } from '../types';
@@ -354,6 +355,10 @@ interface AppContextType {
     existingId?: string
   ) => void;
   deleteTeamTask: (id: string) => void;
+  /** Whether the signed-in person may write progress notes on this request (its handling team). */
+  canUpdateProgress: (request: DocumentRequest) => boolean;
+  addRequestUpdate: (requestId: string, text: string) => void;
+  addTaskUpdate: (taskId: string, text: string, percent?: number) => void;
   canViewRequest: (request: DocumentRequest) => boolean;
   /** Requests submitted by the current user. */
   myRequests: DocumentRequest[];
@@ -1431,6 +1436,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return !!form?.requesterAddsSteps && !form.template;
   };
 
+  const boardStamp = () => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+  };
+  const progressEntry = (text: string, extra: Partial<ProgressUpdate> = {}): ProgressUpdate => ({
+    id: `pu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text,
+    by: currentUser.name,
+    byEmail: signedInEmail,
+    at: boardStamp(),
+    ...extra,
+  });
+
   // Work board (หน่วยงาน page): the team that handles an open request moves it between columns
   const canMoveWork = (request: DocumentRequest): boolean => {
     if (!isOpenRequest(request)) return false;
@@ -1442,7 +1461,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const p = (n: number) => String(n).padStart(2, '0');
     const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
     setRequests(prev =>
-      prev.map(r => (r.id === requestId ? { ...r, workStatus: status, workStatusBy: currentUser.name, workStatusAt: stamp } : r))
+      prev.map(r =>
+        r.id === requestId
+          ? {
+              ...r,
+              workStatus: status,
+              workStatusBy: currentUser.name,
+              workStatusAt: stamp,
+              progressUpdates: [...(r.progressUpdates ?? []), progressEntry(`ย้ายไป "${workLabel(status)}"`, { system: true })],
+            }
+          : r
+      )
     );
     showToast(`ย้ายไป "${workLabel(status)}" แล้ว`, 'success');
   };
@@ -1468,7 +1497,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updatedByName: currentUser.name,
     };
     if (existingId) {
-      setTeamTasks(prev => prev.map(t => (t.id === existingId ? { ...t, ...fields } : t)));
+      setTeamTasks(prev =>
+        prev.map(t =>
+          t.id === existingId
+            ? {
+                ...t,
+                ...fields,
+                updates:
+                  t.workStatus !== fields.workStatus
+                    ? [...(t.updates ?? []), progressEntry(`ย้ายไป "${workLabel(fields.workStatus)}"`, { system: true })]
+                    : t.updates,
+              }
+            : t
+        )
+      );
       showToast('บันทึกงานแล้ว', 'success');
       return;
     }
@@ -1478,10 +1520,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: signedInEmail,
       createdByName: currentUser.name,
       createdAt: stamp,
+      updates: [progressEntry('สร้างงาน', { system: true })],
     };
     setTeamTasks(prev => [task, ...prev]);
     showToast('เพิ่มงานแล้ว', 'success');
   };
+  const canUpdateProgress = (request: DocumentRequest) =>
+    isSystemAdmin ||
+    canActOnRequest(request) ||
+    (isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees)));
+  const addRequestUpdate = (requestId: string, text: string) => {
+    if (!text.trim()) return;
+    setRequests(prev =>
+      prev.map(r =>
+        r.id === requestId
+          ? { ...r, progressUpdates: [...(r.progressUpdates ?? []), progressEntry(text.trim())], updatedAt: boardStamp() }
+          : r
+      )
+    );
+    showToast('บันทึกอัปเดตแล้ว', 'success');
+  };
+  const addTaskUpdate = (taskId: string, text: string, percent?: number) => {
+    if (!text.trim() && percent === undefined) return;
+    setTeamTasks(prev =>
+      prev.map(t =>
+        t.id === taskId
+          ? {
+              ...t,
+              progress: percent ?? t.progress,
+              updates: [...(t.updates ?? []), progressEntry(text.trim() || `ความคืบหน้า ${percent}%`, { percent })],
+              updatedAt: boardStamp(),
+              updatedByName: currentUser.name,
+            }
+          : t
+      )
+    );
+    showToast('บันทึกอัปเดตแล้ว', 'success');
+  };
+
   const deleteTeamTask = (id: string) => {
     setTeamTasks(prev => prev.filter(t => t.id !== id));
     showToast('ลบงานแล้ว', 'info');
@@ -1653,6 +1729,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canDeleteTeamTask,
         saveTeamTask,
         deleteTeamTask,
+        canUpdateProgress,
+        addRequestUpdate,
+        addTaskUpdate,
         canViewRequest,
         myRequests,
         approvalQueue,
