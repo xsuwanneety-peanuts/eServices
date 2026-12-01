@@ -51,7 +51,7 @@ const CHANNELS: [Channel, string][] = [
   ['all', 'ทั้งหมด'],
   ['form', 'แบบฟอร์ม'],
   ['email', 'อีเมล'],
-  ['task', 'งานที่เพิ่มเอง'],
+  ['task', 'Team Tasks'],
 ];
 
 /** People with nobody above them in the department come first, then down the chain. */
