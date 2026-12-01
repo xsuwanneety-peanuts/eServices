@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Stamp,
   Calendar,
-  AlertTriangle,
   Forward,
 } from 'lucide-react';
 
@@ -211,18 +210,10 @@ export const RequestDetailModal: React.FC = () => {
 
           {/* Where the request is waiting now */}
           {isPending && currentStep && (
-            <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-900 flex items-start space-x-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold">
-                  จุดคอขวดปัจจุบัน (Current Bottleneck):
-                </p>
-                <p className="text-amber-800 mt-0.5">
-                  เอกสารอยู่ที่ขั้นตอนที่ {activeRequest.currentStepIndex + 1}: <strong>{currentStep.stepTitle}</strong> ({currentStep.approverRole || currentStep.approverName})
-                  — ระบบแจ้งเตือนผู้อนุมัติในระบบแล้ว
-                </p>
-              </div>
-            </div>
+            <p className="px-3.5 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-900">
+              อยู่ที่ขั้นตอนที่ {activeRequest.currentStepIndex + 1}: <strong>{currentStep.stepTitle}</strong> · ที่{' '}
+              <strong>{currentStep.approverEmail ? currentStep.approverName : currentStep.approverRole || currentStep.approverName}</strong>
+            </p>
           )}
 
           <RequestDetails request={activeRequest} />
