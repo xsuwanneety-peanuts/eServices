@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { DepartmentId, MenuItemPermission } from '../types';
-import { DeptIcon } from './DeptIcon';
-import { Pencil, Plus, Search, X } from 'lucide-react';
+import { DEPT_ICONS, DEPT_TONES } from '../utils/departmentIcons';
+import { FileText, Pencil, Plus, Search, X } from 'lucide-react';
 
 // Knowledge › เอกสารภายใน: every form this person may fill in, and สร้างแบบฟอร์มใหม่.
 
@@ -103,6 +103,9 @@ export const InternalDocsView: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {shown.map(form => {
+            const owner = form.ownerDepartmentId as DepartmentId | undefined;
+            const Icon = (owner && DEPT_ICONS[owner]) || FileText;
+            const tone = (owner && DEPT_TONES[owner]) || 'bg-red-50 text-red-600';
             return (
               <div key={form.id} className={`${card} p-4 flex items-start gap-3 hover:border-red-200 transition-colors`}>
                 <button
@@ -110,7 +113,9 @@ export const InternalDocsView: React.FC = () => {
                   onClick={() => setFillingFormId(form.id)}
                   className="flex-1 min-w-0 flex items-start gap-3 text-left cursor-pointer group"
                 >
-                  <DeptIcon id={form.ownerDepartmentId} className="w-11 h-11 transition-transform duration-150 group-hover:scale-110" />
+                  <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
+                    <Icon className="w-5 h-5" />
+                  </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-bold text-slate-800 leading-snug group-hover:text-red-700">
                       {form.menuName}
