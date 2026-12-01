@@ -69,6 +69,9 @@ export const ageOf = (r: DocumentRequest, now = new Date()) => {
   return { hours, overdue: isOpenRequest(r) && hours > slaHoursFor(r) };
 };
 
+/** Work this new (hours since it came in) gets the red bell instead of its age. */
+export const FRESH_HOURS = 2;
+
 export const ageText = (hours: number) =>
   hours < 1 ? 'เพิ่งเข้ามา' : hours < 24 ? `${Math.round(hours)} ชม.` : `${Math.floor(hours / 24)} วัน`;
 
