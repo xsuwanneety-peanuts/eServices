@@ -189,12 +189,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
   if (!dept) return null;
   const Icon = DEPT_ICONS[dept.id] || Laptop;
   const open = work.filter(isOpenRequest);
-  const counts = Object.fromEntries(
-    WORK_COLUMNS.map(c => [
-      c.key,
-      work.filter(r => workColumn(r) === c.key).length + tasks.filter(t => t.workStatus === c.key).length,
-    ])
-  ) as Record<WorkStatus, number>;
   const filteredWork = work.filter(
     r =>
       channel !== 'task' &&
@@ -632,8 +626,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight">{dept.nameEn}</h1>
             <p className="text-xs sm:text-sm text-slate-500">
-              {dept.nameTh} · สมาชิก {members.filter(m => !m.disabled).length} คน · รอรับ {counts.todo} · กำลังทำ{' '}
-              {counts.doing} · รอตอบกลับ {counts.waiting}
+              {dept.nameTh} · สมาชิก {members.filter(m => !m.disabled).length} คน
             </p>
           </div>
         </div>
