@@ -3,7 +3,7 @@ import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { useAuth } from './AuthGate';
 import { ENV_BADGE, FIREBASE_PROJECT_ID, IS_PRODUCTION } from '../lib/firebase';
 import { DepartmentId } from '../types';
-import { DEPT_ICONS } from '../utils/departmentIcons';
+import { DEPT_ICONS, DEPT_TONES } from '../utils/departmentIcons';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import companyLogo from '../assets/company-logo.png';
 
@@ -247,18 +247,68 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             <span>{HOME_LABEL}</span>
           </button>
 
-          <button
-            onClick={() => toggleMenu('org')}
-            aria-haspopup="true"
-            aria-expanded={openMenu === 'org'}
-            className={topLinkClass(isDeptActive, openMenu === 'org')}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>{DEPT_GROUP_LABEL}</span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${openMenu === 'org' ? 'rotate-180' : ''}`}
-            />
-          </button>
+          <div className="relative flex">
+            <button
+              onClick={() => toggleMenu('org')}
+              aria-haspopup="true"
+              aria-expanded={openMenu === 'org'}
+              className={topLinkClass(isDeptActive, openMenu === 'org')}
+            >
+              <Building2 className="w-4 h-4" />
+              <span>{DEPT_GROUP_LABEL}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${openMenu === 'org' ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {/* หน่วยงาน: a floating card of departments under its button */}
+            {openMenu === 'org' && (
+              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-[660px] z-50">
+                {/* Small pointer to the button */}
+                <span className="absolute left-1/2 -translate-x-1/2 -top-1.5 w-3 h-3 rotate-45 bg-slate-50 border-l border-t border-slate-200" />
+                <div className="relative rounded-2xl bg-white border border-slate-200 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.25),0_4px_12px_-4px_rgba(15,23,42,0.08)] overflow-hidden">
+                  <div className="px-4 pt-3 pb-2 bg-gradient-to-b from-slate-50 to-white border-b border-slate-100 flex items-baseline justify-between">
+                    <span className="text-xs font-bold text-slate-700">{DEPT_GROUP_LABEL}</span>
+                    <span className="text-[11px] text-slate-400">{departments.length} หน่วยงาน</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 p-2.5 max-h-[70vh] overflow-y-auto">
+                    {departments.map(dept => {
+                      const Icon = DEPT_ICONS[dept.id] || Laptop;
+                      const isActive = isDeptActive && activeDept?.id === dept.id;
+                      return (
+                        <button
+                          key={dept.id}
+                          onClick={() => openDept(dept.id)}
+                          aria-current={isActive ? 'page' : undefined}
+                          className={`group flex items-center gap-3 px-2.5 py-2 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
+                            isActive
+                              ? 'bg-red-50 border-red-200 shadow-xs'
+                              : 'border-transparent hover:bg-white hover:border-slate-200 hover:shadow-md hover:-translate-y-px'
+                          }`}
+                        >
+                          <span
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ring-1 ring-inset ring-black/5 shadow-xs transition-transform group-hover:scale-105 ${
+                              DEPT_TONES[dept.id] ?? 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span
+                              className={`block text-[13px] leading-snug line-clamp-2 ${isActive ? 'font-bold text-red-700' : 'font-semibold text-slate-800'}`}
+                            >
+                              {dept.nameEn}
+                            </span>
+                            <span className="block text-[11px] text-slate-400 truncate">{dept.nameTh}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="relative flex">
             <button
@@ -547,45 +597,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
           </div>
         </div>
       </div>
-
-      {/* Mega Menu: หน่วยงาน (desktop, full width) */}
-      {openMenu === 'org' && (
-        <div className="hidden lg:block absolute left-0 right-0 top-14 mt-px bg-white border-b border-slate-200 shadow-xl z-40">
-          <div className="max-w-[1280px] mx-auto px-6 py-5">
-            <div className="pb-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">{DEPT_GROUP_LABEL}</div>
-            <div className="grid grid-cols-3 xl:grid-cols-4 gap-2">
-              {departments.map(dept => {
-                const Icon = DEPT_ICONS[dept.id] || Laptop;
-                const isActive = isDeptActive && activeDept?.id === dept.id;
-                return (
-                  <button
-                    key={dept.id}
-                    onClick={() => openDept(dept.id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border-l-4 text-left transition-colors cursor-pointer ${
-                      isActive ? 'bg-red-50 border-red-600' : 'border-transparent hover:bg-slate-50'
-                    }`}
-                  >
-                    <span
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        isActive ? 'bg-white text-red-600' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className={`block text-sm leading-snug ${isActive ? 'font-bold text-red-700' : 'font-semibold text-slate-800'}`}>
-                        {dept.nameEn}
-                      </span>
-                      <span className="block text-[11px] text-slate-400 truncate">{dept.nameTh}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Mobile / Tablet: vertical accordion menu */}
       {openMenu === 'mobile' && (
