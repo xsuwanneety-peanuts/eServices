@@ -1,0 +1,4 @@
+# SVG files are copied into the build as they are, so their line endings change the built
+# file names. Keep them LF on every machine (Windows included) so a local build matches
+# the one GitHub Actions deploys.
+*.svg text eol=lf
