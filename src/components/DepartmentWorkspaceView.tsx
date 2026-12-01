@@ -1,17 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { MenuItemPermission, UserPersona } from '../types';
-import { isOfferedForm } from '../utils/forms';
+import { UserPersona } from '../types';
 import { ROLE_LABELS } from '../utils/approvers';
 import { DEPT_ICONS } from '../utils/departmentIcons';
-import { FileText, Inbox, Laptop, Lock, Pencil, Plus, Users } from 'lucide-react';
+import { Inbox, Laptop, Users } from 'lucide-react';
 
-// หน่วยงาน › one department: the forms it owns, its requests, and who is in its team.
+// หน่วยงาน › one department: its requests, and who is in its team. Forms are filled in from
+// the เอกสารภายใน menu.
 
-type DeptTab = 'forms' | 'requests' | 'team';
+type DeptTab = 'requests' | 'team';
 
 const TABS: { key: DeptTab; label: string; icon: React.ElementType }[] = [
-  { key: 'forms', label: 'แบบฟอร์ม', icon: FileText },
   { key: 'requests', label: 'คำร้องของหน่วยงาน', icon: Inbox },
   { key: 'team', label: 'จัดการทีม', icon: Users },
 ];
@@ -34,12 +33,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const {
     activeDeptFilter,
     departments,
-    menuPermissions,
-    offeredForms,
-    setFillingFormId,
-    setFormBuilder,
-    canManageForms,
-    canEditForm,
     requests,
     canViewRequest,
     setActiveRequestId,
@@ -47,16 +40,12 @@ export const DepartmentWorkspaceView: React.FC = () => {
     currentUser,
     isSystemAdmin,
   } = useApp();
-  const [tab, setTab] = useState<DeptTab>('forms');
+  const [tab, setTab] = useState<DeptTab>('requests');
 
   const dept = departments.find(d => d.id === activeDeptFilter) ?? departments[0];
-  // Each department opens on its forms
-  useEffect(() => setTab('forms'), [dept?.id]);
+  // Each department opens on its requests
+  useEffect(() => setTab('requests'), [dept?.id]);
 
-  const forms = useMemo(
-    () => menuPermissions.filter(f => f.ownerDepartmentId === dept?.id && isOfferedForm(f)),
-    [menuPermissions, dept?.id]
-  );
   const deptRequests = useMemo(
     () => requests.filter(r => r.departmentId === dept?.id && canViewRequest(r)),
     [requests, dept?.id, canViewRequest]
@@ -68,48 +57,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const activeCount = members.filter(m => !m.disabled).length;
   const isOwnDept = currentUser.departmentId === dept.id;
   const nameOf = (id?: string) => employees.find(e => e.id === id)?.name;
-
-  const formCard = (form: MenuItemPermission) => {
-    const usable = offeredForms.some(f => f.id === form.id);
-    return (
-      <div key={form.id} className={`${card} p-4 flex items-start gap-3`}>
-        <span className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-          <FileText className="w-5 h-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-slate-800 leading-snug">{form.menuName}</p>
-          {form.description && <p className="text-xs text-slate-500 mt-0.5">{form.description}</p>}
-          <div className="mt-2.5 flex items-center gap-2">
-            {usable ? (
-              <button
-                type="button"
-                onClick={() => setFillingFormId(form.id)}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
-              >
-                กรอกแบบฟอร์ม
-              </button>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                <Lock className="w-3.5 h-3.5" />
-                หน่วยงานของคุณยังไม่มีสิทธิ์ใช้แบบฟอร์มนี้
-              </span>
-            )}
-            {canEditForm(form) && (
-              <button
-                type="button"
-                onClick={() => setFormBuilder({ deptId: form.ownerDepartmentId, form })}
-                aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                title="แก้ไขแบบฟอร์ม"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -145,28 +92,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
           );
         })}
       </div>
-
-      {tab === 'forms' && (
-        <div className="space-y-3">
-          {canManageForms(dept.id) && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setFormBuilder({ deptId: dept.id, form: null })}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                สร้างแบบฟอร์มใหม่
-              </button>
-            </div>
-          )}
-          {forms.length ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">{forms.map(formCard)}</div>
-          ) : (
-            <p className={`${card} p-6 text-center text-xs text-slate-400`}>หน่วยงานนี้ยังไม่มีแบบฟอร์ม</p>
-          )}
-        </div>
-      )}
 
       {tab === 'requests' && (
         <div className={`${card} p-2 sm:p-3`}>
