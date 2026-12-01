@@ -55,9 +55,12 @@ export const parseStamp = (stamp?: string): Date | null => {
 
 /** Time limit in hours, from the title's category (เคลม 8, ต่ออายุ 24, …). */
 export const slaHoursFor = (r: DocumentRequest) => {
-  const key = r.email?.category ?? categoryFromSubject(r.title);
+  const key = r.ticketCategory ?? r.email?.category ?? categoryFromSubject(r.title);
   return EMAIL_TICKET_CATEGORIES.find(c => c.key === key)?.slaHours ?? 48;
 };
+
+/** The category of a ticket: picked on the form, from its email, or worked out from the title. */
+export const ticketCategoryOf = (r: DocumentRequest) => r.ticketCategory ?? r.email?.category ?? categoryFromSubject(r.title);
 
 /** Hours since the request was made, and whether that is past its time limit (open requests only). */
 export const ageOf = (r: DocumentRequest, now = new Date()) => {

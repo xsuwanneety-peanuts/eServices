@@ -36,7 +36,7 @@ export const FormBuilderModal: React.FC<{
   form: MenuItemPermission | null;
   onClose: () => void;
 }> = ({ deptId, form, onClose }) => {
-  const { departments, employees, workflows, currentUser, saveCustomForm, deleteCustomForm } = useApp();
+  const { departments, employees, workflows, currentUser, saveCustomForm, deleteCustomForm, isAdminLogin } = useApp();
   // "Own department" is that of the signed-in account, whoever made the form
   const ownDeptId = currentUser.departmentId;
   const dept = departments.find(d => d.id === ownDeptId);
@@ -53,6 +53,8 @@ export const FormBuilderModal: React.FC<{
         : 'custom';
 
   const [name, setName] = useState(form?.menuName ?? '');
+  // The department that owns the form (its page lists it); admins may pick any, others own theirs
+  const [ownerDept, setOwnerDept] = useState<DepartmentId>(form?.ownerDepartmentId ?? deptId);
   const [description, setDescription] = useState(form?.description ?? '');
   const [docPrefix, setDocPrefix] = useState(form?.docPrefix ?? '');
   // Set once: changing it later would split one form's requests over two number series
@@ -108,7 +110,7 @@ export const FormBuilderModal: React.FC<{
     }
 
     saveCustomForm(
-      deptId,
+      ownerDept,
       {
         name: name.trim(),
         description: description.trim(),
@@ -164,7 +166,9 @@ export const FormBuilderModal: React.FC<{
             <h2 id="form-builder-title" className="text-base font-bold text-slate-900">
               {isNew ? 'สร้างแบบฟอร์มใหม่' : 'แก้ไขแบบฟอร์ม'}
             </h2>
-            <p className="text-xs text-slate-500 truncate">แบบฟอร์มกลาง ไม่ผูกกับหน่วยงานใด</p>
+            <p className="text-xs text-slate-500 truncate">
+              หน่วยงานเจ้าของ: {departments.find(d => d.id === ownerDept)?.nameEn ?? ownerDept}
+            </p>
           </div>
           <button
             type="button"
@@ -179,6 +183,21 @@ export const FormBuilderModal: React.FC<{
         <div className="flex-1 overflow-y-auto p-5 space-y-6 text-xs">
           {/* Basics */}
           <section className="space-y-3">
+            {isAdminLogin && (
+              <div>
+                <label htmlFor="fb-owner" className="block font-semibold text-slate-700 mb-1">
+                  หน่วยงานเจ้าของแบบฟอร์ม
+                </label>
+                <select id="fb-owner" value={ownerDept} onChange={e => setOwnerDept(e.target.value as DepartmentId)} className={inputClass}>
+                  {departments.map(d => (
+                    <option key={d.id} value={d.id}>
+                      {d.nameEn}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-slate-500">ผู้ดูแลระบบเลือกได้ พนักงานทั่วไปสร้างได้เฉพาะของหน่วยงานตัวเอง</p>
+              </div>
+            )}
             <div>
               <label htmlFor="fb-name" className="block font-semibold text-slate-700 mb-1">
                 ชื่อแบบฟอร์ม

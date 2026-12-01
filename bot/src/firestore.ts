@@ -64,9 +64,7 @@ const plainFields = (fields: Record<string, FirestoreValue>) =>
 /** Employee-written articles open to every department (visibility 'all'). */
 export const readOpenArticles = async (env: Env, signal?: AbortSignal): Promise<KnowledgeArticle[]> => {
   if (cachedArticles && Date.now() - cachedArticles.at < ARTICLES_TTL_MS) return cachedArticles.articles;
-  const started = Date.now();
   const idToken = await signIn(env, signal);
-  console.log(`step signed in after ${Date.now() - started}ms`);
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents:runQuery`,
     {

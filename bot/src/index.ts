@@ -56,7 +56,6 @@ const FOOTER =
 
 /** Ask Gemini with the shared Assistance instructions and the open Knowledge Base. */
 const answer = async (question: string, env: Env, signal: AbortSignal): Promise<string> => {
-  const started = Date.now();
   const stored = await readOpenArticles(env, signal);
   const all = [...stored, ...KNOWLEDGE_ARTICLES];
   // Only the closest articles go to Gemini (a whole Knowledge Base is too slow for Teams);
@@ -69,9 +68,6 @@ const answer = async (question: string, env: Env, signal: AbortSignal): Promise<
   ]
     .filter(Boolean)
     .join('\n\n---\n\n');
-  const readMs = Date.now() - started;
-  // Logged before Gemini is called, so a timeout still shows how far it got
-  console.log(`step articles ready in ${readMs}ms (${picked.length} picked, ${context.length} chars)`);
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: BOT_INSTRUCTION }] },
     contents: [
@@ -87,7 +83,6 @@ const answer = async (question: string, env: Env, signal: AbortSignal): Promise<
   const models = [...new Set([main, ...FALLBACK_MODELS]), main];
   let res: Response | undefined;
   for (const model of models) {
-    const askedAt = Date.now();
     // A model that hangs gets a fixed time, then the next one is asked
     const attempt = AbortSignal.any([signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]);
     try {
@@ -103,7 +98,6 @@ const answer = async (question: string, env: Env, signal: AbortSignal): Promise<
       res = undefined;
       continue;
     }
-    console.log(`timing model=${model} status=${res.status} gemini=${Date.now() - askedAt}ms read=${readMs}ms`);
     if (res.ok || !RETRY_STATUSES.has(res.status)) break;
     console.warn(`${model} unavailable (${res.status}): ${(await res.text()).slice(0, 120)}`);
   }
@@ -115,9 +109,6 @@ const answer = async (question: string, env: Env, signal: AbortSignal): Promise<
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
   };
   const text = data.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('').trim();
-  console.log(
-    `reply finish=${data.candidates?.[0]?.finishReason} chars=${text?.length ?? 0} start="${(text ?? '').slice(0, 80).replace(/\n/g, ' ')}"`
-  );
   return text || 'ขอโทษค่ะ หนูหาคำตอบไม่ได้ ลองถามใหม่ด้วยคำอื่นนะคะ';
 };
 
@@ -175,7 +166,6 @@ export default {
       ctx.waitUntil(
         answerInTime(question, env, LATE_BUDGET_MS)
           .then(text => postToWorkflow(env.TEAMS_WORKFLOW_URL!, asker, question, text + FOOTER))
-          .then(() => console.log('answer posted to the channel'))
           .catch(error => console.error('posting the answer failed', error))
       );
       return teamsReply('รับคำถามแล้วค่ะ คำตอบจะขึ้นเป็นข้อความใหม่ในแชนเนลในไม่กี่วินาทีนะคะ 👇');

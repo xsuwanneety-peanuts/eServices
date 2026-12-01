@@ -359,6 +359,10 @@ interface AppContextType {
   canUpdateProgress: (request: DocumentRequest) => boolean;
   addRequestUpdate: (requestId: string, text: string) => void;
   addTaskUpdate: (taskId: string, text: string, percent?: number) => void;
+  /** Whoever wrote a progress note (or an admin) may change or delete it; system lines stay. */
+  canChangeUpdate: (update: ProgressUpdate) => boolean;
+  /** New text for a progress note, or null to delete it. */
+  changeProgressUpdate: (target: { kind: 'request' | 'task'; id: string }, updateId: string, text: string | null) => void;
   canViewRequest: (request: DocumentRequest) => boolean;
   /** Requests submitted by the current user. */
   myRequests: DocumentRequest[];
@@ -1039,6 +1043,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               : newReq.details || '',
       attachments: newReq.attachments || [],
       formId: newReq.formId,
+      ticketCategory: newReq.ticketCategory,
       answers: memo
         ? memoAnswers(memo)
         : itRequest
@@ -1558,6 +1563,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('บันทึกอัปเดตแล้ว', 'success');
   };
 
+  const canChangeUpdate = (update: ProgressUpdate) =>
+    !update.system && (isAdminLogin || update.byEmail === signedInEmail);
+  const changeProgressUpdate: AppContextType['changeProgressUpdate'] = (target, updateId, text) => {
+    const apply = (list: ProgressUpdate[] = []) =>
+      text === null
+        ? list.filter(u => u.id !== updateId)
+        : list.map(u => (u.id === updateId ? { ...u, text: text.trim(), editedAt: boardStamp() } : u));
+    if (target.kind === 'request') {
+      setRequests(prev => prev.map(r => (r.id === target.id ? { ...r, progressUpdates: apply(r.progressUpdates) } : r)));
+    } else {
+      setTeamTasks(prev =>
+        prev.map(t => {
+          if (t.id !== target.id) return t;
+          const updates = apply(t.updates);
+          // A deleted note may have set the percentage: the latest one left that sets it counts
+          const progress = [...updates].reverse().find(u => u.percent !== undefined)?.percent;
+          return { ...t, updates, progress };
+        })
+      );
+    }
+    showToast(text === null ? 'ลบอัปเดตแล้ว' : 'แก้ไขอัปเดตแล้ว', text === null ? 'info' : 'success');
+  };
+
   const deleteTeamTask = (id: string) => {
     setTeamTasks(prev => prev.filter(t => t.id !== id));
     showToast('ลบงานแล้ว', 'info');
@@ -1732,6 +1760,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canUpdateProgress,
         addRequestUpdate,
         addTaskUpdate,
+        canChangeUpdate,
+        changeProgressUpdate,
         canViewRequest,
         myRequests,
         approvalQueue,

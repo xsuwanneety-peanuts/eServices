@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { MenuItemPermission } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
 import { isTitleField, nextRequestCodeFor } from '../utils/forms';
+import { EMAIL_TICKET_CATEGORIES, categoryFromSubject, categoryLabel } from '../utils/emailTickets';
 import { HandlerDraft, HandlerSteps, handlersToSteps, newHandler } from './HandlerSteps';
 import { DraftNotice, SaveDraftButton, useFormDraft } from './FormDraft';
 import { FilePicker, PickedFile } from './FilePicker';
@@ -18,12 +19,15 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
   // Every request already has its own title box, so a form field that only asks for the title again is left out
   const fields = (form.fields ?? []).filter(f => !isTitleField(f.label));
   const addsSteps = !!form.requesterAddsSteps;
+  // Ticket Request (numbers TICKET-…): the requester picks a category, which sets its time limit
+  const isTicket = (form.docPrefix ?? '').toLowerCase() === 'ticket';
 
   const draft = useFormDraft<{
     title: string;
     values: Record<string, string>;
     files: Record<string, PickedFile[]>;
     handlers: HandlerDraft[];
+    ticketCategory?: string;
   }>(form);
   const [title, setTitle] = useState(draft.restored?.title ?? '');
   const [values, setValues] = useState<Record<string, string>>(draft.restored?.values ?? {});
@@ -32,9 +36,10 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
   const [handlers, setHandlers] = useState<HandlerDraft[]>(
     draft.restored?.handlers ?? (addsSteps ? [newHandler()] : [])
   );
+  const [ticketCategory, setTicketCategory] = useState(draft.restored?.ticketCategory ?? '');
   const [error, setError] = useState('');
   const saveDraft = () => {
-    draft.save(title, { title, values, files, handlers });
+    draft.save(title, { title, values, files, handlers, ticketCategory });
     onClose();
   };
   /** A field's answer as text: what was typed, or the names of the files picked. */
@@ -81,6 +86,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
         workflowId: workflow.id,
         itilCategory: 'service_request',
         formId: form.id,
+        ...(isTicket ? { ticketCategory: ticketCategory || categoryFromSubject(title) } : {}),
         answers,
         details: answers.map(a => `${a.label}: ${a.value}`).join('\n'),
         ...(attachments.length ? { attachments } : {}),
@@ -152,6 +158,22 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
               className={inputClass}
             />
           </div>
+
+          {isTicket && (
+            <div>
+              <label htmlFor="cr-category" className="block font-semibold text-slate-700 mb-1">
+                หมวด
+              </label>
+              <select id="cr-category" value={ticketCategory} onChange={e => setTicketCategory(e.target.value)} className={inputClass}>
+                <option value="">ตามหัวเรื่อง ({categoryLabel(categoryFromSubject(title))})</option>
+                {EMAIL_TICKET_CATEGORIES.map(c => (
+                  <option key={c.key} value={c.key}>
+                    {c.label} · ภายใน {c.slaHours} ชม.
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {fields.map(field => {
             const id = `cr-${field.id}`;
