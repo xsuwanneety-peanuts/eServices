@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useMemo } from 'react';
 import {
   DepartmentId,
   DepartmentInfo,
@@ -18,6 +18,7 @@ import {
   PoRequestData,
   QuotationData,
   RequestDraft,
+  TeamTask,
   WorkStatus,
 } from '../types';
 import {
@@ -343,6 +344,16 @@ interface AppContextType {
   /** Whether the signed-in person may move this request on a work board. */
   canMoveWork: (request: DocumentRequest) => boolean;
   setWorkStatus: (requestId: string, status: WorkStatus) => void;
+  /** Tasks departments added to their work boards by hand. */
+  teamTasks: TeamTask[];
+  canAddTeamTask: (deptId: DepartmentId) => boolean;
+  canEditTeamTask: (task: TeamTask) => boolean;
+  canDeleteTeamTask: (task: TeamTask) => boolean;
+  saveTeamTask: (
+    input: Pick<TeamTask, 'departmentId' | 'title' | 'note' | 'assigneeEmail' | 'workStatus' | 'dueDate'>,
+    existingId?: string
+  ) => void;
+  deleteTeamTask: (id: string) => void;
   canViewRequest: (request: DocumentRequest) => boolean;
   /** Requests submitted by the current user. */
   myRequests: DocumentRequest[];
@@ -497,6 +508,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>(INITIAL_WORKFLOWS[0].id);
 
   const [requests, setRequests, requestsLoaded] = useFirestoreCollection<DocumentRequest>('requests', handleWriteError);
+  // Until the Firestore rules with teamTasks are published, reading it is refused: say so in the
+  // console only, so nobody sees a warning on every sign-in
+  const teamTasksLoadedRef = useRef(false);
+  const [teamTasks, setTeamTasks, teamTasksLoaded] = useFirestoreCollection<TeamTask>('teamTasks', error => {
+    if (teamTasksLoadedRef.current) handleWriteError(error);
+    else console.warn('teamTasks not readable yet (publish the Firestore rules):', error);
+  });
+  teamTasksLoadedRef.current = teamTasksLoaded;
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
 
   const [emailNotifications, setEmailNotifications, notificationsLoaded] =
@@ -1428,6 +1447,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`ย้ายไป "${workLabel(status)}" แล้ว`, 'success');
   };
 
+  // Tasks added by hand to a department's board: its members (and admins) add and move them;
+  // whoever added one (or an admin) deletes it
+  const canAddTeamTask = (deptId: DepartmentId) => isAdminLogin || (isLinkedAccount && currentUser.departmentId === deptId);
+  const canEditTeamTask = (task: TeamTask) => canAddTeamTask(task.departmentId);
+  const canDeleteTeamTask = (task: TeamTask) => isAdminLogin || task.createdBy === signedInEmail;
+  const saveTeamTask: AppContextType['saveTeamTask'] = (input, existingId) => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    const assignee = employees.find(e => e.email.toLowerCase() === (input.assigneeEmail ?? '').toLowerCase());
+    const fields = {
+      ...input,
+      title: input.title.trim(),
+      note: input.note?.trim() || undefined,
+      assigneeEmail: assignee?.email.toLowerCase(),
+      assigneeName: assignee?.name,
+      dueDate: input.dueDate || undefined,
+      updatedAt: stamp,
+      updatedByName: currentUser.name,
+    };
+    if (existingId) {
+      setTeamTasks(prev => prev.map(t => (t.id === existingId ? { ...t, ...fields } : t)));
+      showToast('บันทึกงานแล้ว', 'success');
+      return;
+    }
+    const task: TeamTask = {
+      ...fields,
+      id: `task-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdBy: signedInEmail,
+      createdByName: currentUser.name,
+      createdAt: stamp,
+    };
+    setTeamTasks(prev => [task, ...prev]);
+    showToast('เพิ่มงานแล้ว', 'success');
+  };
+  const deleteTeamTask = (id: string) => {
+    setTeamTasks(prev => prev.filter(t => t.id !== id));
+    showToast('ลบงานแล้ว', 'info');
+  };
+
   const canViewRequest = (request: DocumentRequest): boolean => {
     if (isSystemAdmin) return true;
     if (request.requestorId === currentUser.id) return true;
@@ -1588,6 +1647,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canForwardRequest,
         canMoveWork,
         setWorkStatus,
+        teamTasks,
+        canAddTeamTask,
+        canEditTeamTask,
+        canDeleteTeamTask,
+        saveTeamTask,
+        deleteTeamTask,
         canViewRequest,
         myRequests,
         approvalQueue,

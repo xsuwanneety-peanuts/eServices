@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { DocumentRequest, UserPersona, WorkStatus } from '../types';
+import { DocumentRequest, TeamTask, UserPersona, WorkStatus } from '../types';
 import { ROLE_LABELS } from '../utils/approvers';
 import { DEPT_ICONS } from '../utils/departmentIcons';
 import {
@@ -15,14 +15,28 @@ import {
   workColumn,
   workLabel,
 } from '../utils/workBoard';
-import { AlertTriangle, Inbox, KanbanSquare, Laptop, Mail, Settings, Table2, UserX } from 'lucide-react';
+import { TeamTaskModal } from './TeamTaskModal';
+import {
+  AlertTriangle,
+  CalendarDays,
+  Inbox,
+  KanbanSquare,
+  Laptop,
+  ListTodo,
+  Mail,
+  Plus,
+  Settings,
+  Table2,
+  UserX,
+} from 'lucide-react';
 
 // หน่วยงาน › one department, in four tabs (after the user's TeamFlow design): งานขาเข้า (open work
 // nobody has started), บอร์ดติดตามงาน (columns the team moves cards between), ตารางงานทั้งหมด,
-// and ตั้งค่าหน่วยงาน (the team list, and Microsoft 365 once IT allows it).
+// and ตั้งค่าหน่วยงาน (the team list, and Microsoft 365 once IT allows it). The board and the
+// table hold requests and tasks the team adds by hand (teamTasks): work that is not a document.
 
 type DeptTab = 'inbox' | 'board' | 'table' | 'settings';
-type Channel = 'all' | 'form' | 'email';
+type Channel = 'all' | 'form' | 'email' | 'task';
 
 const card = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs';
 
@@ -32,6 +46,13 @@ const COLUMN_TONE: Record<WorkStatus, string> = {
   waiting: 'bg-amber-500',
   done: 'bg-emerald-500',
 };
+
+const CHANNELS: [Channel, string][] = [
+  ['all', 'ทั้งหมด'],
+  ['form', 'แบบฟอร์ม'],
+  ['email', 'อีเมล'],
+  ['task', 'งานที่เพิ่มเอง'],
+];
 
 /** People with nobody above them in the department come first, then down the chain. */
 const teamOrder = (members: UserPersona[]) => {
@@ -47,6 +68,27 @@ const teamOrder = (members: UserPersona[]) => {
 
 const channelOf = (r: DocumentRequest): Channel => (r.email ? 'email' : 'form');
 
+// ---- Tasks added by hand ----
+const todayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const taskOverdue = (t: TeamTask) => !!t.dueDate && t.workStatus !== 'done' && t.dueDate < todayKey();
+const dueText = (due: string) => {
+  const [y, m, d] = due.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+};
+const taskAgeHours = (t: TeamTask) => {
+  const made = parseStamp(t.createdAt);
+  return made ? (Date.now() - made.getTime()) / 3_600_000 : 0;
+};
+
+/** One row of the table: a request or a task, with what sorting needs. */
+type Row = { key: string; status: WorkStatus; overdue: boolean; hours: number; updated: number } & (
+  | { kind: 'request'; r: DocumentRequest }
+  | { kind: 'task'; t: TeamTask }
+);
+
 export const DepartmentWorkspaceView: React.FC = () => {
   const {
     activeDeptFilter,
@@ -56,13 +98,19 @@ export const DepartmentWorkspaceView: React.FC = () => {
     setActiveRequestId,
     canMoveWork,
     setWorkStatus,
+    teamTasks,
+    canAddTeamTask,
+    canEditTeamTask,
+    saveTeamTask,
   } = useApp();
   const [tab, setTab] = useState<DeptTab>('inbox');
   const [channel, setChannel] = useState<Channel>('all');
   const [holder, setHolder] = useState('all');
   const [sort, setSort] = useState<'age' | 'updated' | 'overdue'>('overdue');
   const [statusFilter, setStatusFilter] = useState<'open' | 'all' | WorkStatus>('open');
+  /** What is being dragged: 'r:<request id>' or 't:<task id>'. */
   const [dragging, setDragging] = useState<string | null>(null);
+  const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus } | null>(null);
 
   const dept = departments.find(d => d.id === activeDeptFilter) ?? departments[0];
   // Each department opens on its incoming work, with no filters left over
@@ -77,16 +125,31 @@ export const DepartmentWorkspaceView: React.FC = () => {
     () => (dept ? requests.filter(r => handledBy(r, dept.id, deptOf)) : []),
     [requests, dept?.id, deptOf]
   );
+  const tasks = useMemo(() => teamTasks.filter(t => t.departmentId === dept?.id), [teamTasks, dept?.id]);
   const members = useMemo(() => teamOrder(employees.filter(e => e.departmentId === dept?.id)), [employees, dept?.id]);
 
   if (!dept) return null;
   const Icon = DEPT_ICONS[dept.id] || Laptop;
   const open = work.filter(isOpenRequest);
-  const counts = Object.fromEntries(WORK_COLUMNS.map(c => [c.key, work.filter(r => workColumn(r) === c.key).length]));
-  const filtered = work.filter(
-    r => (channel === 'all' || channelOf(r) === channel) && (holder === 'all' || holderOf(r) === holder)
+  const counts = Object.fromEntries(
+    WORK_COLUMNS.map(c => [
+      c.key,
+      work.filter(r => workColumn(r) === c.key).length + tasks.filter(t => t.workStatus === c.key).length,
+    ])
+  ) as Record<WorkStatus, number>;
+  const filteredWork = work.filter(
+    r =>
+      channel !== 'task' &&
+      (channel === 'all' || channelOf(r) === channel) &&
+      (holder === 'all' || holderOf(r) === holder)
   );
-  const holders = [...new Set(open.map(holderOf).filter(Boolean))];
+  const filteredTasks = tasks.filter(
+    t => (channel === 'all' || channel === 'task') && (holder === 'all' || t.assigneeName === holder)
+  );
+  const holders = [
+    ...new Set([...open.map(holderOf), ...tasks.filter(t => t.workStatus !== 'done').map(t => t.assigneeName ?? '')].filter(Boolean)),
+  ];
+  const canAdd = canAddTeamTask(dept.id);
 
   // ---- Shared pieces ----
   const ageBadge = (r: DocumentRequest) => {
@@ -99,35 +162,47 @@ export const DepartmentWorkspaceView: React.FC = () => {
       </span>
     );
   };
-
-  const moveSelect = (r: DocumentRequest) =>
-    canMoveWork(r) ? (
-      <select
-        value={workColumn(r)}
-        onClick={e => e.stopPropagation()}
-        onChange={e => setWorkStatus(r.id, e.target.value as WorkStatus)}
-        aria-label={`ย้าย ${r.code}`}
-        className="text-[11px] border border-slate-200 rounded-lg px-1.5 py-1 bg-white text-slate-600 cursor-pointer"
-      >
-        {WORK_COLUMNS.map(c => (
-          <option key={c.key} value={c.key}>
-            {c.label}
-          </option>
-        ))}
-      </select>
+  const dueBadge = (t: TeamTask) =>
+    t.dueDate ? (
+      <span className={`text-[11px] font-bold whitespace-nowrap ${taskOverdue(t) ? 'text-red-700' : 'text-slate-500'}`}>
+        {taskOverdue(t) ? <AlertTriangle className="w-3 h-3 inline -mt-0.5 mr-0.5" /> : <CalendarDays className="w-3 h-3 inline -mt-0.5 mr-0.5" />}
+        {dueText(t.dueDate)}
+      </span>
     ) : null;
 
-  const workCard = (r: DocumentRequest) => {
+  const columnSelect = (value: WorkStatus, label: string, onChange: (s: WorkStatus) => void) => (
+    <select
+      value={value}
+      onClick={e => e.stopPropagation()}
+      onChange={e => onChange(e.target.value as WorkStatus)}
+      aria-label={label}
+      className="text-[11px] border border-slate-200 rounded-lg px-1.5 py-1 bg-white text-slate-600 cursor-pointer"
+    >
+      {WORK_COLUMNS.map(c => (
+        <option key={c.key} value={c.key}>
+          {c.label}
+        </option>
+      ))}
+    </select>
+  );
+  const moveRequest = (r: DocumentRequest) =>
+    canMoveWork(r) ? columnSelect(workColumn(r), `ย้าย ${r.code}`, s => setWorkStatus(r.id, s)) : null;
+  const moveTask = (t: TeamTask) =>
+    canEditTeamTask(t)
+      ? columnSelect(t.workStatus, `ย้ายงาน ${t.title}`, s => saveTeamTask({ ...t, workStatus: s }, t.id))
+      : null;
+
+  const requestCard = (r: DocumentRequest) => {
     const who = holderOf(r);
     return (
       <div
         key={r.id}
         draggable={canMoveWork(r)}
-        onDragStart={() => setDragging(r.id)}
+        onDragStart={() => setDragging(`r:${r.id}`)}
         onDragEnd={() => setDragging(null)}
         onClick={() => setActiveRequestId(r.id)}
         className={`bg-white rounded-xl border border-slate-200 p-3 space-y-1.5 cursor-pointer hover:border-red-200 ${
-          dragging === r.id ? 'opacity-50' : ''
+          dragging === `r:${r.id}` ? 'opacity-50' : ''
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -147,23 +222,62 @@ export const DepartmentWorkspaceView: React.FC = () => {
             </>
           )}
         </p>
-        {isOpenRequest(r) && workColumn(r) === 'done' && (
-          <p className="text-[11px] text-amber-700">ทำเสร็จแล้ว รอปิดคำร้อง</p>
-        )}
-        {moveSelect(r)}
+        {isOpenRequest(r) && workColumn(r) === 'done' && <p className="text-[11px] text-amber-700">ทำเสร็จแล้ว รอปิดคำร้อง</p>}
+        {moveRequest(r)}
       </div>
     );
   };
 
+  const taskCard = (t: TeamTask) => (
+    <div
+      key={t.id}
+      draggable={canEditTeamTask(t)}
+      onDragStart={() => setDragging(`t:${t.id}`)}
+      onDragEnd={() => setDragging(null)}
+      onClick={() => setTaskModal({ task: t })}
+      className={`bg-white rounded-xl border border-sky-200 p-3 space-y-1.5 cursor-pointer hover:border-sky-300 ${
+        dragging === `t:${t.id}` ? 'opacity-50' : ''
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-sky-700 inline-flex items-center gap-1">
+          <ListTodo className="w-3 h-3" />
+          งาน
+        </span>
+        {dueBadge(t)}
+      </div>
+      <p className="text-sm font-semibold text-slate-800 leading-snug line-clamp-2">{t.title}</p>
+      {t.note && <p className="text-[11px] text-slate-500 line-clamp-2">{t.note}</p>}
+      <p className="text-[11px] text-slate-500 truncate">
+        {t.assigneeName ?? <span className="text-amber-700 font-bold">ยังไม่มีผู้รับผิดชอบ</span>}
+      </p>
+      {moveTask(t)}
+    </div>
+  );
+
+  const addTaskButton = (status: WorkStatus = 'todo', small = false) =>
+    canAdd ? (
+      <button
+        type="button"
+        onClick={() => setTaskModal({ status })}
+        className={
+          small
+            ? 'w-full py-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-red-700 hover:bg-white border border-dashed border-slate-300 cursor-pointer'
+            : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer'
+        }
+      >
+        {small ? '+ เพิ่มงาน' : (
+          <>
+            <Plus className="w-3.5 h-3.5" />
+            เพิ่มงาน
+          </>
+        )}
+      </button>
+    ) : null;
+
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
-      {(
-        [
-          ['all', 'ทุกช่องทาง'],
-          ['form', 'แบบฟอร์ม'],
-          ['email', 'อีเมล'],
-        ] as [Channel, string][]
-      ).map(([key, label]) => (
+      {CHANNELS.map(([key, label]) => (
         <button
           key={key}
           type="button"
@@ -188,31 +302,64 @@ export const DepartmentWorkspaceView: React.FC = () => {
           </option>
         ))}
       </select>
+      {(tab === 'board' || tab === 'table') && <span className="ml-auto">{addTaskButton()}</span>}
     </div>
   );
 
   const TABS: { key: DeptTab; label: string; icon: React.ElementType; count?: number }[] = [
-    { key: 'inbox', label: 'งานขาเข้า', icon: Inbox, count: counts.todo },
-    { key: 'board', label: 'บอร์ดติดตามงาน', icon: KanbanSquare, count: open.length },
-    { key: 'table', label: 'ตารางงานทั้งหมด', icon: Table2, count: work.length },
+    { key: 'inbox', label: 'งานขาเข้า', icon: Inbox, count: work.filter(r => isOpenRequest(r) && workColumn(r) === 'todo').length },
+    { key: 'board', label: 'บอร์ดติดตามงาน', icon: KanbanSquare, count: open.length + tasks.filter(t => t.workStatus !== 'done').length },
+    { key: 'table', label: 'ตารางงานทั้งหมด', icon: Table2, count: work.length + tasks.length },
     { key: 'settings', label: 'ตั้งค่าหน่วยงาน', icon: Settings },
   ];
 
-  // ---- งานขาเข้า: open work nobody has started ----
-  const inbox = filtered
+  // ---- งานขาเข้า: open requests nobody has started ----
+  const inbox = filteredWork
     .filter(r => isOpenRequest(r) && workColumn(r) === 'todo')
     .sort((a, b) => ageOf(b).hours - ageOf(a).hours);
 
-  // ---- ตารางงานทั้งหมด ----
-  const tableRows = filtered
-    .filter(r =>
-      statusFilter === 'all' ? true : statusFilter === 'open' ? isOpenRequest(r) : workColumn(r) === statusFilter
+  // ---- ตารางงานทั้งหมด: requests and tasks together ----
+  const rows: Row[] = [
+    ...filteredWork.map(r => ({
+      kind: 'request' as const,
+      r,
+      key: `r:${r.id}`,
+      status: workColumn(r),
+      overdue: ageOf(r).overdue,
+      hours: ageOf(r).hours,
+      updated: parseStamp(r.updatedAt)?.getTime() ?? 0,
+    })),
+    ...filteredTasks.map(t => ({
+      kind: 'task' as const,
+      t,
+      key: `t:${t.id}`,
+      status: t.workStatus,
+      overdue: taskOverdue(t),
+      hours: taskAgeHours(t),
+      updated: parseStamp(t.updatedAt)?.getTime() ?? 0,
+    })),
+  ]
+    .filter(row =>
+      statusFilter === 'all' ? true : statusFilter === 'open' ? row.status !== 'done' : row.status === statusFilter
     )
-    .sort((a, b) => {
-      if (sort === 'updated') return (parseStamp(b.updatedAt)?.getTime() ?? 0) - (parseStamp(a.updatedAt)?.getTime() ?? 0);
-      if (sort === 'overdue') return Number(ageOf(b).overdue) - Number(ageOf(a).overdue) || ageOf(b).hours - ageOf(a).hours;
-      return ageOf(b).hours - ageOf(a).hours;
-    });
+    .sort((a, b) =>
+      sort === 'updated'
+        ? b.updated - a.updated
+        : sort === 'overdue'
+          ? Number(b.overdue) - Number(a.overdue) || b.hours - a.hours
+          : b.hours - a.hours
+    );
+
+  const dropOn = (col: WorkStatus) => {
+    if (dragging?.startsWith('r:')) {
+      const r = work.find(x => x.id === dragging.slice(2));
+      if (r && canMoveWork(r) && workColumn(r) !== col) setWorkStatus(r.id, col);
+    } else if (dragging?.startsWith('t:')) {
+      const t = tasks.find(x => x.id === dragging.slice(2));
+      if (t && canEditTeamTask(t) && t.workStatus !== col) saveTeamTask({ ...t, workStatus: col }, t.id);
+    }
+    setDragging(null);
+  };
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -305,20 +452,19 @@ export const DepartmentWorkspaceView: React.FC = () => {
       {tab === 'board' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           {WORK_COLUMNS.map(col => {
-            const items = filtered
-              .filter(r => workColumn(r) === col.key)
-              .sort((a, b) => ageOf(b).hours - ageOf(a).hours);
+            const colWork = filteredWork.filter(r => workColumn(r) === col.key).sort((a, b) => ageOf(b).hours - ageOf(a).hours);
+            const colTasks = filteredTasks.filter(t => t.workStatus === col.key);
             // Finished requests pile up: the column shows the latest ones
-            const shown = col.key === 'done' ? items.filter(isOpenRequest).concat(items.filter(r => !isOpenRequest(r)).slice(0, 15)) : items;
+            const shownWork =
+              col.key === 'done'
+                ? colWork.filter(isOpenRequest).concat(colWork.filter(r => !isOpenRequest(r)).slice(0, 15))
+                : colWork;
+            const shownTasks = col.key === 'done' ? colTasks.slice(0, 15) : colTasks;
             return (
               <div
                 key={col.key}
                 onDragOver={e => e.preventDefault()}
-                onDrop={() => {
-                  const r = work.find(x => x.id === dragging);
-                  if (r && canMoveWork(r) && workColumn(r) !== col.key) setWorkStatus(r.id, col.key);
-                  setDragging(null);
-                }}
+                onDrop={() => dropOn(col.key)}
                 className="bg-slate-100/70 rounded-2xl p-2.5 space-y-2 min-h-32"
               >
                 <div className="flex items-center justify-between px-1">
@@ -326,10 +472,12 @@ export const DepartmentWorkspaceView: React.FC = () => {
                     <span className={`w-2 h-2 rounded-full ${COLUMN_TONE[col.key]}`} />
                     {col.label}
                   </span>
-                  <span className="text-[11px] text-slate-500">{items.length} งาน</span>
+                  <span className="text-[11px] text-slate-500">{colWork.length + colTasks.length} งาน</span>
                 </div>
-                {shown.map(workCard)}
-                {items.length === 0 && <p className="px-1 py-3 text-center text-[11px] text-slate-400">ว่าง</p>}
+                {shownTasks.map(taskCard)}
+                {shownWork.map(requestCard)}
+                {colWork.length + colTasks.length === 0 && <p className="px-1 py-2 text-center text-[11px] text-slate-400">ว่าง</p>}
+                {col.key !== 'done' && addTaskButton(col.key, true)}
               </div>
             );
           })}
@@ -345,7 +493,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
               aria-label="สถานะ"
               className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-600"
             >
-              <option value="open">ยังไม่ปิด</option>
+              <option value="open">ยังไม่เสร็จ</option>
               <option value="all">ทั้งหมด</option>
               {WORK_COLUMNS.map(c => (
                 <option key={c.key} value={c.key}>
@@ -364,7 +512,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
               <option value="updated">เรียง: อัปเดตล่าสุด</option>
             </select>
           </div>
-          {tableRows.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="p-6 text-center text-xs text-slate-400">ไม่มีงาน</p>
           ) : (
             <div className="overflow-x-auto">
@@ -373,25 +521,41 @@ export const DepartmentWorkspaceView: React.FC = () => {
                   <tr className="text-left text-slate-400">
                     <th className="font-medium px-2 py-1.5">เลขที่</th>
                     <th className="font-medium px-2 py-1.5">เรื่อง</th>
-                    <th className="font-medium px-2 py-1.5">ผู้ยื่น</th>
+                    <th className="font-medium px-2 py-1.5">ผู้ยื่น / ผู้เพิ่ม</th>
                     <th className="font-medium px-2 py-1.5">ผู้รับผิดชอบ</th>
                     <th className="font-medium px-2 py-1.5">สถานะงาน</th>
-                    <th className="font-medium px-2 py-1.5 text-right">อายุงาน</th>
+                    <th className="font-medium px-2 py-1.5 text-right">อายุงาน / ครบกำหนด</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {tableRows.map(r => (
-                    <tr key={r.id} onClick={() => setActiveRequestId(r.id)} className="hover:bg-red-50/40 cursor-pointer">
-                      <td className="px-2 py-2 font-bold text-red-700 whitespace-nowrap">{r.code}</td>
-                      <td className="px-2 py-2 text-slate-800 font-semibold max-w-64 truncate">{r.title}</td>
-                      <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{r.requestorName}</td>
-                      <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{holderOf(r) || (isOpenRequest(r) ? '—' : '')}</td>
-                      <td className="px-2 py-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                        {moveSelect(r) ?? <span className="text-slate-500">{workLabel(workColumn(r))}</span>}
-                      </td>
-                      <td className="px-2 py-2 text-right">{ageBadge(r)}</td>
-                    </tr>
-                  ))}
+                  {rows.map(row =>
+                    row.kind === 'request' ? (
+                      <tr key={row.key} onClick={() => setActiveRequestId(row.r.id)} className="hover:bg-red-50/40 cursor-pointer">
+                        <td className="px-2 py-2 font-bold text-red-700 whitespace-nowrap">{row.r.code}</td>
+                        <td className="px-2 py-2 text-slate-800 font-semibold max-w-64 truncate">{row.r.title}</td>
+                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{row.r.requestorName}</td>
+                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '')}</td>
+                        <td className="px-2 py-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          {moveRequest(row.r) ?? <span className="text-slate-500">{workLabel(row.status)}</span>}
+                        </td>
+                        <td className="px-2 py-2 text-right">{ageBadge(row.r)}</td>
+                      </tr>
+                    ) : (
+                      <tr key={row.key} onClick={() => setTaskModal({ task: row.t })} className="hover:bg-sky-50/50 cursor-pointer">
+                        <td className="px-2 py-2 font-bold text-sky-700 whitespace-nowrap">
+                          <ListTodo className="w-3 h-3 inline -mt-0.5 mr-0.5" />
+                          งาน
+                        </td>
+                        <td className="px-2 py-2 text-slate-800 font-semibold max-w-64 truncate">{row.t.title}</td>
+                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{row.t.createdByName}</td>
+                        <td className="px-2 py-2 text-slate-600 whitespace-nowrap">{row.t.assigneeName ?? '—'}</td>
+                        <td className="px-2 py-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          {moveTask(row.t) ?? <span className="text-slate-500">{workLabel(row.status)}</span>}
+                        </td>
+                        <td className="px-2 py-2 text-right">{dueBadge(row.t)}</td>
+                      </tr>
+                    )
+                  )}
                 </tbody>
               </table>
             </div>
@@ -449,6 +613,15 @@ export const DepartmentWorkspaceView: React.FC = () => {
             </p>
           </div>
         </div>
+      )}
+
+      {taskModal && (
+        <TeamTaskModal
+          departmentId={dept.id}
+          task={taskModal.task}
+          startStatus={taskModal.status}
+          onClose={() => setTaskModal(null)}
+        />
       )}
     </div>
   );

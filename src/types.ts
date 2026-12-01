@@ -80,6 +80,26 @@ export type RequestStatus = 'pending' | 'in_review' | 'approved' | 'rejected' | 
 /** Column on a department's work board, set by the team (a label only: it approves nothing). */
 export type WorkStatus = 'todo' | 'doing' | 'waiting' | 'done';
 
+/** Work a department's team adds to its board by hand: not a document, just something to do. */
+export interface TeamTask {
+  id: string;
+  departmentId: DepartmentId;
+  title: string;
+  note?: string;
+  assigneeEmail?: string;
+  assigneeName?: string;
+  workStatus: WorkStatus;
+  /** yyyy-mm-dd */
+  dueDate?: string;
+  /** Sign-in email (lower case) of whoever added it. */
+  createdBy: string;
+  createdByName: string;
+  /** dd.mm.yyyy hh:mm */
+  createdAt: string;
+  updatedAt: string;
+  updatedByName?: string;
+}
+
 export interface ApprovalStepConfig {
   id: string;
   stepIndex: number;
