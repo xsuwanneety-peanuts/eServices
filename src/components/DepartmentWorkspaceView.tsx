@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { DocumentRequest, ProgressUpdate, TeamTask, UserPersona, WorkStatus } from '../types';
 import { ROLE_LABELS } from '../utils/approvers';
 import { DEPT_ICONS } from '../utils/departmentIcons';
 import {
+  FRESH_HOURS,
   WORK_COLUMNS,
   ageOf,
   ageText,
@@ -21,8 +22,10 @@ import {
 import { TeamTaskModal } from './TeamTaskModal';
 import { categoryLabel } from '../utils/emailTickets';
 import { askConfirm } from './ConfirmDialog';
+import { playChime } from '../utils/chime';
 import {
   AlertTriangle,
+  BellRing,
   CalendarDays,
   ChevronDown,
   ExternalLink,
@@ -33,10 +36,12 @@ import {
   Plus,
   Settings,
   Table2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
-// หน่วยงาน › one department, in three tabs (after the user's TeamFlow design): บอร์ดติดตามงาน
-// (columns the team moves cards between; รับงาน on what nobody has started), ตารางงานทั้งหมด,
+// หน่วยงาน › one department, in three tabs (after the user's TeamFlow design): ตารางงานทั้งหมด,
+// บอร์ดติดตามงาน (columns the team moves cards between; รับงาน on what nobody has started),
 // and ตั้งค่าหน่วยงาน (the team list, and Microsoft 365 once IT allows it). The board and the
 // table hold requests and tasks the team adds by hand (teamTasks): work that is not a document.
 
@@ -83,6 +88,15 @@ const dueText = (due: string) => {
   const [y, m, d] = due.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
 };
+const SOUND_KEY = 'jmi.boardSound';
+const readSoundOn = () => {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+
 const taskAgeHours = (t: TeamTask) => {
   const made = parseStamp(t.createdAt);
   return made ? (Date.now() - made.getTime()) / 3_600_000 : 0;
@@ -114,10 +128,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
     canChangeUpdate,
     changeProgressUpdate,
   } = useApp();
-  const [tab, setTab] = useState<DeptTab>('board');
+  const [tab, setTab] = useState<DeptTab>('table');
   const [channel, setChannel] = useState<Channel>('all');
   const [holder, setHolder] = useState('all');
-  const [sort, setSort] = useState<'age' | 'updated' | 'overdue'>('overdue');
+  const [sort, setSort] = useState<'newest' | 'age' | 'updated' | 'overdue'>('newest');
   const [statusFilter, setStatusFilter] = useState<'open' | 'all' | WorkStatus>('open');
   /** What is being dragged: 'r:<request id>' or 't:<task id>'. */
   const [dragging, setDragging] = useState<string | null>(null);
@@ -128,11 +142,22 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const [updatePercent, setUpdatePercent] = useState('');
   // A progress note being reworded in place
   const [editingUpdate, setEditingUpdate] = useState<{ id: string; text: string } | null>(null);
+  // A ding when new work comes in while the page is open (each person can turn it off)
+  const [soundOn, setSoundOn] = useState(readSoundOn);
+  /** What was already on this department's page; null until the first look. */
+  const seen = useRef<Set<string> | null>(null);
+  // Re-draw every minute so the red bell goes once work is past FRESH_HOURS
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick(n => n + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const dept = departments.find(d => d.id === activeDeptFilter) ?? departments[0];
-  // Each department opens on its board, with no filters left over
+  // Each department opens on its table, with no filters left over
   useEffect(() => {
-    setTab('board');
+    seen.current = null;
+    setTab('table');
     setHolder('all');
     setChannel('all');
   }, [dept?.id]);
@@ -144,6 +169,22 @@ export const DepartmentWorkspaceView: React.FC = () => {
   );
   const tasks = useMemo(() => teamTasks.filter(t => t.departmentId === dept?.id), [teamTasks, dept?.id]);
   const members = useMemo(() => teamOrder(employees.filter(e => e.departmentId === dept?.id)), [employees, dept?.id]);
+
+  // New work: a request that reaches the department (not one I sent), or a task someone else added just now
+  useEffect(() => {
+    const ids = [...work.map(r => `r:${r.id}`), ...tasks.map(t => `t:${t.id}`)];
+    if (seen.current === null) {
+      if (requests.length > 0) seen.current = new Set(ids);
+      return;
+    }
+    const known = seen.current;
+    const me = currentUser.email.toLowerCase();
+    const arrived =
+      work.some(r => !known.has(`r:${r.id}`) && isOpenRequest(r) && r.requestorEmail?.toLowerCase() !== me) ||
+      tasks.some(t => !known.has(`t:${t.id}`) && t.createdBy?.toLowerCase() !== me && taskAgeHours(t) < 0.25);
+    ids.forEach(id => known.add(id));
+    if (arrived && soundOn) playChime();
+  }, [work, tasks]);
 
   if (!dept) return null;
   const Icon = DEPT_ICONS[dept.id] || Laptop;
@@ -169,8 +210,16 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const canAdd = canAddTeamTask(dept.id);
 
   // ---- Shared pieces ----
+  const freshBell = (hours: number) =>
+    hours < FRESH_HOURS ? (
+      <span title={`งานใหม่ · ${hours < 1 ? `${Math.max(1, Math.round(hours * 60))} นาที` : `${Math.round(hours)} ชม.`}ที่แล้ว`} className="text-red-600 shrink-0">
+        <BellRing className="w-4 h-4 inline" aria-label="งานใหม่" />
+      </span>
+    ) : null;
   const ageBadge = (r: DocumentRequest) => {
     const { hours, overdue } = ageOf(r);
+    const bell = freshBell(hours);
+    if (bell) return bell;
     if (!isOpenRequest(r)) return null;
     return (
       <span className={`text-[11px] font-bold whitespace-nowrap ${overdue ? 'text-red-700' : 'text-slate-500'}`}>
@@ -180,12 +229,13 @@ export const DepartmentWorkspaceView: React.FC = () => {
     );
   };
   const dueBadge = (t: TeamTask) =>
-    t.dueDate ? (
+    freshBell(taskAgeHours(t)) ??
+    (t.dueDate ? (
       <span className={`text-[11px] font-bold whitespace-nowrap ${taskOverdue(t) ? 'text-red-700' : 'text-slate-500'}`}>
         {taskOverdue(t) ? <AlertTriangle className="w-3 h-3 inline -mt-0.5 mr-0.5" /> : <CalendarDays className="w-3 h-3 inline -mt-0.5 mr-0.5" />}
         {dueText(t.dueDate)}
       </span>
-    ) : null;
+    ) : null);
 
   const columnSelect = (value: WorkStatus, label: string, onChange: (s: WorkStatus) => void) => (
     <select
@@ -352,13 +402,32 @@ export const DepartmentWorkspaceView: React.FC = () => {
           </option>
         ))}
       </select>
+      <button
+        type="button"
+        onClick={() => {
+          const next = !soundOn;
+          setSoundOn(next);
+          try {
+            localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+          } catch {
+            // Remembered for this visit only
+          }
+          if (next) playChime();
+        }}
+        aria-pressed={soundOn}
+        title={soundOn ? 'ปิดเสียงเมื่อมีงานใหม่' : 'เปิดเสียงเมื่อมีงานใหม่'}
+        className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+      >
+        {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
+        {soundOn ? 'เสียง: เปิด' : 'เสียง: ปิด'}
+      </button>
       {(tab === 'board' || tab === 'table') && <span className="ml-auto">{addTaskButton()}</span>}
     </div>
   );
 
   const TABS: { key: DeptTab; label: string; icon: React.ElementType; count?: number }[] = [
-    { key: 'board', label: 'บอร์ดติดตามงาน', icon: KanbanSquare, count: open.length + tasks.filter(t => t.workStatus !== 'done').length },
     { key: 'table', label: 'ตารางงานทั้งหมด', icon: Table2, count: work.length + tasks.length },
+    { key: 'board', label: 'บอร์ดติดตามงาน', icon: KanbanSquare, count: open.length + tasks.filter(t => t.workStatus !== 'done').length },
     { key: 'settings', label: 'ตั้งค่าหน่วยงาน', icon: Settings },
   ];
 
@@ -387,7 +456,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
       statusFilter === 'all' ? true : statusFilter === 'open' ? row.status !== 'done' : row.status === statusFilter
     )
     .sort((a, b) =>
-      sort === 'updated'
+      sort === 'newest'
+        ? a.hours - b.hours
+        : sort === 'updated'
         ? b.updated - a.updated
         : sort === 'overdue'
           ? Number(b.overdue) - Number(a.overdue) || b.hours - a.hours
@@ -596,14 +667,15 @@ export const DepartmentWorkspaceView: React.FC = () => {
       {tab === 'board' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           {WORK_COLUMNS.map(col => {
-            const colWork = filteredWork.filter(r => workColumn(r) === col.key).sort((a, b) => ageOf(b).hours - ageOf(a).hours);
+            const colWork = filteredWork.filter(r => workColumn(r) === col.key);
             const colTasks = filteredTasks.filter(t => t.workStatus === col.key);
-            // Finished requests pile up: the column shows the latest ones
-            const shownWork =
-              col.key === 'done'
-                ? colWork.filter(isOpenRequest).concat(colWork.filter(r => !isOpenRequest(r)).slice(0, 15))
-                : colWork;
-            const shownTasks = col.key === 'done' ? colTasks.slice(0, 15) : colTasks;
+            // Newest on top, tasks and requests together
+            const items = [
+              ...colWork.map(r => ({ hours: ageOf(r).hours, keep: isOpenRequest(r), el: () => requestCard(r) })),
+              ...colTasks.map(t => ({ hours: taskAgeHours(t), keep: false, el: () => taskCard(t) })),
+            ].sort((a, b) => a.hours - b.hours);
+            // Finished work piles up: the column shows the latest 15 (and requests still waiting to be closed)
+            const shown = col.key === 'done' ? items.filter(i => i.keep).concat(items.filter(i => !i.keep).slice(0, 15)) : items;
             return (
               <div
                 key={col.key}
@@ -618,8 +690,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
                   </span>
                   <span className="text-[11px] text-slate-500">{colWork.length + colTasks.length} งาน</span>
                 </div>
-                {shownTasks.map(taskCard)}
-                {shownWork.map(requestCard)}
+                {shown.map(i => i.el())}
                 {colWork.length + colTasks.length === 0 && <p className="px-1 py-2 text-center text-[11px] text-slate-400">ว่าง</p>}
                 {col.key !== 'done' && addTaskButton(col.key, true)}
               </div>
@@ -651,6 +722,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
               aria-label="เรียง"
               className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-slate-600"
             >
+              <option value="newest">เรียง: ล่าสุดก่อน</option>
               <option value="overdue">เรียง: เกินกำหนดก่อน</option>
               <option value="age">เรียง: รอนานสุด</option>
               <option value="updated">เรียง: อัปเดตล่าสุด</option>
