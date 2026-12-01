@@ -16,6 +16,8 @@ rules_version = '2';
 // - Request drafts (requestDrafts) are read and written only by the person who saved them.
 // - Tasks on a department's work board (teamTasks): everyone signed in reads them; that
 //   department's employees and admins add and change them.
+// - Files attached to requests (requestFiles): everyone signed in reads them, like requests;
+//   only the person who attached one (or an admin) removes it.
 // - Admins are the accounts listed in isAdmin() and employees with the ผู้ดูแลระบบ role.
 // - Only admins can change employees, the
 //   original IT forms and their workflows, or delete requests.
@@ -133,6 +135,15 @@ service cloud.firestore {
         ));
       allow create: if createsAsSelf();
       allow update: if isAdmin() || (ownsExisting() && createsAsSelf());
+      allow delete: if isAdmin() || ownsExisting();
+    }
+
+    // Files attached to requests (chunks; see src/utils/requestFiles.ts). Requests are
+    // readable by everyone signed in, so their files are too; only the uploader adds or removes.
+    match /requestFiles/{id} {
+      allow read: if signedIn();
+      allow create: if createsAsSelf();
+      allow update: if false;
       allow delete: if isAdmin() || ownsExisting();
     }
 

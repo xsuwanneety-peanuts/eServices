@@ -63,6 +63,8 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
   const [files, setFiles] = useState<PickedFile[]>(saved?.files ?? []);
   const [signerId, setSignerId] = useState(saved?.signerId ?? '');
   const [error, setError] = useState('');
+  // Files still being saved: sending waits for them
+  const [uploading, setUploading] = useState(false);
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields(prev => ({ ...prev, [key]: value }));
   const toggleClass = (value: number) =>
@@ -106,6 +108,7 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
       ['sumInsured', 'ทุนประกันภัย'],
       ['premium', 'เบี้ยประกันภัยรวม'],
     ];
+    if (uploading) return setError('กำลังบันทึกไฟล์แนบ รอให้เสร็จก่อนแล้วกดส่งอีกครั้ง');
     const missing = required.find(([key]) => !String(fields[key]).trim());
     if (missing) return setError(`กรุณากรอก "${missing[1]}"`);
     if (fields.constructionClasses.length === 0) return setError('กรุณาเลือกลักษณะสิ่งปลูกสร้างอย่างน้อย 1 ข้อ');
@@ -493,7 +496,7 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
           </Section>
 
           <Section n={8} title="เอกสารแนบ">
-            <FilePicker id="q-files" files={files} onChange={setFiles} />
+            <FilePicker id="q-files" files={files} onChange={setFiles} onBusyChange={setUploading} />
           </Section>
 
           <Section n={9} title={QUOTATION_SIGNER_TITLE}>

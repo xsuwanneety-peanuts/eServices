@@ -33,6 +33,8 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
     draft.restored?.handlers ?? (addsSteps ? [newHandler()] : [])
   );
   const [error, setError] = useState('');
+  // Files still being saved: sending waits for them
+  const [uploading, setUploading] = useState(0);
   const saveDraft = () => {
     draft.save(title, { title, values, files, handlers });
     onClose();
@@ -54,6 +56,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (uploading > 0) return setError('กำลังบันทึกไฟล์แนบ รอให้เสร็จก่อนแล้วกดส่งอีกครั้ง');
     if (!title.trim()) return setError('กรุณากรอกหัวเรื่อง');
     const missing = fields.find(f => f.required && !answerOf(f.id, f.type));
     if (missing) {
@@ -68,7 +71,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
     const answers = fields
       .map(f => ({ label: f.label, value: answerOf(f.id, f.type) }))
       .filter(a => a.value);
-    // Only the file names and sizes are kept for now: the files themselves are not uploaded yet
+    // Each file was saved when picked; the request keeps where to find it
     const attachments = fields
       .filter(f => f.type === 'file')
       .flatMap(f => files[f.id] ?? []);
@@ -167,6 +170,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
                     id={id}
                     files={files[field.id] ?? []}
                     onChange={list => setFiles(prev => ({ ...prev, [field.id]: list }))}
+                    onBusyChange={busy => setUploading(n => Math.max(0, n + (busy ? 1 : -1)))}
                   />
                 ) : field.type === 'textarea' ? (
                   <textarea id={id} rows={3} value={value} onChange={e => set(e.target.value)} className={inputClass} />
