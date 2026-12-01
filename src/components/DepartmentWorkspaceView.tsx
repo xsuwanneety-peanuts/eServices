@@ -13,11 +13,14 @@ import {
   isOpenRequest,
   parseStamp,
   stepProgress,
+  ticketCategoryOf,
   timeAgo,
   workColumn,
   workLabel,
 } from '../utils/workBoard';
 import { TeamTaskModal } from './TeamTaskModal';
+import { categoryLabel } from '../utils/emailTickets';
+import { askConfirm } from './ConfirmDialog';
 import {
   AlertTriangle,
   CalendarDays,
@@ -108,6 +111,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
     canUpdateProgress,
     addRequestUpdate,
     addTaskUpdate,
+    canChangeUpdate,
+    changeProgressUpdate,
   } = useApp();
   const [tab, setTab] = useState<DeptTab>('board');
   const [channel, setChannel] = useState<Channel>('all');
@@ -121,6 +126,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [updateText, setUpdateText] = useState('');
   const [updatePercent, setUpdatePercent] = useState('');
+  // A progress note being reworded in place
+  const [editingUpdate, setEditingUpdate] = useState<{ id: string; text: string } | null>(null);
 
   const dept = departments.find(d => d.id === activeDeptFilter) ?? departments[0];
   // Each department opens on its board, with no filters left over
@@ -223,6 +230,11 @@ export const DepartmentWorkspaceView: React.FC = () => {
           {ageBadge(r)}
         </div>
         <p className="text-sm font-semibold text-slate-800 leading-snug line-clamp-2">{r.title}</p>
+        {(r.ticketCategory || r.email || /^ticket-/i.test(r.code)) && (
+          <span className="inline-block text-[11px] font-bold px-1.5 py-0.5 rounded border bg-slate-50 text-slate-600 border-slate-200">
+            {categoryLabel(ticketCategoryOf(r))}
+          </span>
+        )}
         <p className="text-[11px] text-slate-500 truncate">
           {r.requestorName}
           {isOpenRequest(r) && (
@@ -409,15 +421,79 @@ export const DepartmentWorkspaceView: React.FC = () => {
             <p className="text-[11px] text-slate-400 mb-2">ยังไม่มีอัปเดต</p>
           ) : (
             <ol className="ml-1.5 border-l-2 border-slate-200 pl-3 space-y-1.5 mb-3 max-h-56 overflow-y-auto">
-              {[...updates].reverse().map(u => (
-                <li key={u.id} className="relative text-xs">
-                  <span className={`absolute -left-[18px] top-1 w-2 h-2 rounded-full ${u.system ? 'bg-slate-300' : 'bg-sky-500'}`} />
-                  <span className={u.system ? 'text-slate-500' : 'text-slate-800'}>{u.text}</span>
-                  <span className="text-[11px] text-slate-400">
-                    {u.percent !== undefined && <> · {u.percent}%</>} · {u.system ? `${u.by} (ระบบ)` : u.by} · {timeAgo(u.at)}
-                  </span>
-                </li>
-              ))}
+              {[...updates].reverse().map(u => {
+                const target = row.kind === 'request' ? { kind: 'request' as const, id: row.r.id } : { kind: 'task' as const, id: row.t.id };
+                if (editingUpdate?.id === u.id) {
+                  return (
+                    <li key={u.id} className="relative text-xs">
+                      <span className="absolute -left-[18px] top-2 w-2 h-2 rounded-full bg-sky-500" />
+                      <form
+                        onSubmit={e => {
+                          e.preventDefault();
+                          if (!editingUpdate.text.trim()) return;
+                          changeProgressUpdate(target, u.id, editingUpdate.text);
+                          setEditingUpdate(null);
+                        }}
+                        className="flex flex-wrap items-center gap-1.5"
+                      >
+                        <input
+                          value={editingUpdate.text}
+                          onChange={e => setEditingUpdate({ id: u.id, text: e.target.value })}
+                          aria-label="แก้ไขอัปเดต"
+                          autoFocus
+                          className="flex-1 min-w-48 px-2 py-1 border border-slate-300 rounded-lg bg-white text-xs focus:outline-hidden focus:border-red-500"
+                        />
+                        <button type="submit" className="px-2 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer">
+                          บันทึก
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingUpdate(null)}
+                          className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                        >
+                          ยกเลิก
+                        </button>
+                      </form>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={u.id} className="relative text-xs group">
+                    <span className={`absolute -left-[18px] top-1 w-2 h-2 rounded-full ${u.system ? 'bg-slate-300' : 'bg-sky-500'}`} />
+                    <span className={u.system ? 'text-slate-500' : 'text-slate-800'}>{u.text}</span>
+                    <span className="text-[11px] text-slate-400">
+                      {u.percent !== undefined && <> · {u.percent}%</>} · {u.system ? `${u.by} (ระบบ)` : u.by} · {timeAgo(u.at)}
+                      {u.editedAt && <> · แก้ไขแล้ว</>}
+                    </span>
+                    {canChangeUpdate(u) && (
+                      <span className="ml-2 inline-flex gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setEditingUpdate({ id: u.id, text: u.text })}
+                          className="font-semibold text-slate-500 hover:text-red-700 cursor-pointer"
+                        >
+                          แก้ไข
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await askConfirm({
+                              title: 'ลบอัปเดตนี้?',
+                              message: `"${u.text}"\n\nลบแล้วกู้คืนไม่ได้`,
+                              confirmLabel: 'ลบอัปเดต',
+                              danger: true,
+                            });
+                            if (ok) changeProgressUpdate(target, u.id, null);
+                          }}
+                          className="font-semibold text-slate-500 hover:text-rose-700 cursor-pointer"
+                        >
+                          ลบ
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           )}
           {canWrite && (

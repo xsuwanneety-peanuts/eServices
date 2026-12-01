@@ -93,6 +93,8 @@ export interface ProgressUpdate {
   percent?: number;
   /** Written by the system (รับงาน, moved to a column), not typed by a person. */
   system?: boolean;
+  /** dd.mm.yyyy hh:mm of the last change by its writer. */
+  editedAt?: string;
 }
 
 /** Work a department's team adds to its board by hand: not a document, just something to do. */
@@ -196,6 +198,8 @@ export interface DocumentRequest {
   impact?: ImpactScope;
   priority?: PriorityLevel;
   assignedTo?: string;
+  /** Ticket Request: the category the requester picked (EMAIL_TICKET_CATEGORIES key); unset means worked out from the title. */
+  ticketCategory?: string;
   /** Work board column; unset means รอรับดำเนินการ. */
   workStatus?: WorkStatus;
   /** Who last moved it on the board, and when (dd.mm.yyyy hh:mm). */
