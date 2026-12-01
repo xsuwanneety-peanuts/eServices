@@ -11,7 +11,7 @@ import claims from '../assets/dept3d/claims.png';
 import financeInvest from '../assets/dept3d/finance_invest.png';
 import accountingTax from '../assets/dept3d/accounting_tax.png';
 import adminProcure from '../assets/dept3d/admin_procure.png';
-import hr from '../assets/dept3d/hr.png';
+import hr from '../assets/dept3d/hr.svg';
 
 // A department's 3D picture (Microsoft Fluent Emoji 3D, MIT licence: see src/assets/dept3d/README.md).
 // Departments without a picture fall back to their line icon.

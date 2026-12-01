@@ -13,4 +13,4 @@ MIT License, Copyright (c) Microsoft Corporation.
 | finance_invest.png | Money bag |
 | accounting_tax.png | Abacus |
 | admin_procure.png | Shopping cart |
-| hr.png | Busts in silhouette |
+| hr.svg | Drawn for this app (not Fluent): two hands holding a gear with three people, in the same soft 3D style |
