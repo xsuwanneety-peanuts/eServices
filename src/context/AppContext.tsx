@@ -18,6 +18,7 @@ import {
   PoRequestData,
   QuotationData,
   RequestDraft,
+  WorkStatus,
 } from '../types';
 import {
   MEMO_FORM,
@@ -54,6 +55,7 @@ import {
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
 import { syncUserDepartments } from '../utils/userDepartments';
+import { departmentsByEmail, handledBy, isOpenRequest, workLabel } from '../utils/workBoard';
 import {
   CORPORATE_DEPARTMENTS,
   USER_PERSONAS,
@@ -338,6 +340,9 @@ interface AppContextType {
   canActOnRequest: (request: DocumentRequest) => boolean;
   /** Whether the person who may act on the current step may also hand it to someone else. */
   canForwardRequest: (request: DocumentRequest) => boolean;
+  /** Whether the signed-in person may move this request on a work board. */
+  canMoveWork: (request: DocumentRequest) => boolean;
+  setWorkStatus: (requestId: string, status: WorkStatus) => void;
   canViewRequest: (request: DocumentRequest) => boolean;
   /** Requests submitted by the current user. */
   myRequests: DocumentRequest[];
@@ -1407,14 +1412,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return !!form?.requesterAddsSteps && !form.template;
   };
 
+  // Work board (หน่วยงาน page): the team that handles an open request moves it between columns
+  const canMoveWork = (request: DocumentRequest): boolean => {
+    if (!isOpenRequest(request)) return false;
+    if (isSystemAdmin || canActOnRequest(request)) return true;
+    return isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees));
+  };
+  const setWorkStatus = (requestId: string, status: WorkStatus) => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    setRequests(prev =>
+      prev.map(r => (r.id === requestId ? { ...r, workStatus: status, workStatusBy: currentUser.name, workStatusAt: stamp } : r))
+    );
+    showToast(`ย้ายไป "${workLabel(status)}" แล้ว`, 'success');
+  };
+
   const canViewRequest = (request: DocumentRequest): boolean => {
     if (isSystemAdmin) return true;
     if (request.requestorId === currentUser.id) return true;
     if (request.steps.some(step => step.status !== 'waiting' && isMine(step.approverEmail))) return true;
     // Whoever handed a step on keeps seeing the request they passed along
     if (request.steps.some(step => step.forwards?.some(f => isMine(f.fromEmail)))) return true;
-    // Members of the department that handles the request see it, whatever their role
-    return request.departmentId === currentUser.departmentId;
+    // Members of the department that handles the request see it, whatever their role (also
+    // the team whose member holds it now: it is on their department's work board)
+    return (
+      request.departmentId === currentUser.departmentId ||
+      (isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees)))
+    );
   };
 
   const myRequests = requests.filter(r => r.requestorId === currentUser.id);
@@ -1561,6 +1586,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         canApprove,
         canActOnRequest,
         canForwardRequest,
+        canMoveWork,
+        setWorkStatus,
         canViewRequest,
         myRequests,
         approvalQueue,

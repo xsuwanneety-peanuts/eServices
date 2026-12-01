@@ -77,6 +77,8 @@ export type StepApproverType =
 export type StepTask = 'it_work' | 'acceptance';
 
 export type RequestStatus = 'pending' | 'in_review' | 'approved' | 'rejected' | 'returned';
+/** Column on a department's work board, set by the team (a label only: it approves nothing). */
+export type WorkStatus = 'todo' | 'doing' | 'waiting' | 'done';
 
 export interface ApprovalStepConfig {
   id: string;
@@ -155,6 +157,11 @@ export interface DocumentRequest {
   impact?: ImpactScope;
   priority?: PriorityLevel;
   assignedTo?: string;
+  /** Work board column; unset means รอรับดำเนินการ. */
+  workStatus?: WorkStatus;
+  /** Who last moved it on the board, and when (dd.mm.yyyy hh:mm). */
+  workStatusBy?: string;
+  workStatusAt?: string;
   details: string;
   amount?: number;
   attachments?: {
