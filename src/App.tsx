@@ -4,8 +4,9 @@
  */
 
 import React, { useState } from 'react';
-import { AppProvider, DEPARTMENT_TAB, useApp } from './context/AppContext';
+import { AppProvider, DEPARTMENT_TAB, DOCS_TAB, useApp } from './context/AppContext';
 import { DepartmentWorkspaceView } from './components/DepartmentWorkspaceView';
+import { InternalDocsView } from './components/InternalDocsView';
 import { AuthGate, FullScreenLoader, useAuth } from './components/AuthGate';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
@@ -114,6 +115,7 @@ const AppContent: React.FC = () => {
           {activeTab === 'employee_directory' && <EmployeeDirectoryView />}
           {activeTab === 'knowledge_base' && <KnowledgeBaseView />}
           {activeTab === 'assistance' && <AssistanceView />}
+          {activeTab === DOCS_TAB && <InternalDocsView />}
           {activeTab === DEPARTMENT_TAB && <DepartmentWorkspaceView />}
         </div>
       </main>

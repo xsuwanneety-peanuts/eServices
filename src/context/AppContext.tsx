@@ -74,6 +74,8 @@ import { CustomFormInput, FORM_CODE_PREFIX } from '../utils/forms';
 const ADMIN_TABS = ['access_control', 'workflow_builder', 'employee_directory'];
 /** หน่วยงาน › one department's page (which one: activeDeptFilter). */
 export const DEPARTMENT_TAB = 'department_view';
+/** Knowledge › เอกสารภายใน: the forms page. */
+export const DOCS_TAB = 'internal_docs';
 
 const UNASSIGNED_APPROVER = 'ยังไม่ได้กำหนดผู้อนุมัติ';
 

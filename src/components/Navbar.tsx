@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DEPARTMENT_TAB, useApp } from '../context/AppContext';
+import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { useAuth } from './AuthGate';
 import { ENV_BADGE, FIREBASE_PROJECT_ID, IS_PRODUCTION } from '../lib/firebase';
-import { DepartmentId, MenuItemPermission } from '../types';
+import { DepartmentId } from '../types';
 import { DEPT_ICONS } from '../utils/departmentIcons';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import companyLogo from '../assets/company-logo.png';
@@ -16,8 +16,6 @@ import {
   X,
   Home,
   FileText,
-  Pencil,
-  Plus,
   BookOpen,
   Sparkles,
   LogOut,
@@ -48,6 +46,7 @@ const ASSIST_LABEL = 'Assistance';
 // The Knowledge menu: articles, and the assistant that answers from them
 const KNOWLEDGE_ITEMS = [
   { tab: 'knowledge_base', name: KB_LABEL, hint: 'บทความและคู่มือของแต่ละหน่วยงาน', icon: BookOpen },
+  { tab: DOCS_TAB, name: FORMS_GROUP_LABEL, hint: 'แบบฟอร์มสำหรับส่งคำร้อง', icon: FileText },
   { tab: 'assistance', name: ASSIST_LABEL, hint: 'ถาม AI จากคลังความรู้และเอกสารของคุณ', icon: Sparkles },
 ];
 
@@ -81,11 +80,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     departments,
     activeDeptFilter,
     setActiveDeptFilter,
-    offeredForms,
-    setFillingFormId,
-    setFormBuilder,
-    canManageForms,
-    canEditForm,
     activeArticleId,
     setActiveArticleId,
     isAdminLogin,
@@ -146,20 +140,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     goTo(DEPARTMENT_TAB);
   };
 
-  // Knowledge › เอกสารภายใน opens a form straight away, on top of whatever page is showing
-  const openForm = (formId: string) => {
-    setFillingFormId(formId);
-    setOpenMenu(null);
-  };
-  const editForm = (form: MenuItemPermission) => {
-    setFormBuilder({ deptId: form.ownerDepartmentId, form });
-    setOpenMenu(null);
-  };
-  const newForm = () => {
-    setFormBuilder({ deptId: currentUser.departmentId, form: null });
-    setOpenMenu(null);
-  };
-  const canBuildForms = canManageForms(currentUser.departmentId);
 
   // Close any open menu on outside click or Escape
   useEffect(() => {
@@ -187,7 +167,8 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
   const activeDept = isDeptActive ? departments.find(d => d.id === activeDeptFilter) : undefined;
   const isKbActive = activeTab === 'knowledge_base';
   const isAssistActive = activeTab === 'assistance';
-  const isKnowledgeActive = isKbActive || isAssistActive;
+  const isDocsActive = activeTab === DOCS_TAB;
+  const isKnowledgeActive = isKbActive || isAssistActive || isDocsActive;
   const activeArticle = isKbActive ? KNOWLEDGE_ARTICLES.find(a => a.id === activeArticleId) : undefined;
   // System-management screens this user may open
   const adminItems = ADMIN_NAV_ITEMS.filter(item => canAccessTab(item.tab));
@@ -200,6 +181,8 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
         : [KNOWLEDGE_LABEL, KB_LABEL]
     : isAssistActive
       ? [KNOWLEDGE_LABEL, ASSIST_LABEL]
+    : isDocsActive
+      ? [KNOWLEDGE_LABEL, FORMS_GROUP_LABEL]
     : activeDept
       ? [DEPT_GROUP_LABEL, activeDept.nameEn]
     : activeAdminItem
@@ -315,41 +298,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                   );
                 })}
 
-              <div className="mt-1 pt-2 border-t border-slate-100">
-                <div className="px-3.5 pb-1 text-[11px] font-bold text-slate-400">{FORMS_GROUP_LABEL}</div>
-                {offeredForms.map(form => (
-                  <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
-                    <button
-                      onClick={() => openForm(form.id)}
-                      className="flex-1 min-w-0 flex items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-slate-700 cursor-pointer"
-                    >
-                      <FileText className="w-4 h-4 shrink-0 text-red-500" />
-                      <span className="truncate">{form.menuName}</span>
-                    </button>
-                    {canEditForm(form) && (
-                      <button
-                        type="button"
-                        onClick={() => editForm(form)}
-                        title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                        aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                        className="p-1.5 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {offeredForms.length === 0 && <p className="px-3.5 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
-                {canBuildForms && (
-                  <button
-                    onClick={newForm}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-left text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4 shrink-0" />
-                    สร้างแบบฟอร์มใหม่
-                  </button>
-                )}
-              </div>
               </div>
             )}
           </div>
@@ -734,41 +682,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                 );
               })}
 
-              <div className="mt-1 pt-2 border-t border-slate-100">
-                <div className="px-3 pb-1 text-[11px] font-bold text-slate-400">{FORMS_GROUP_LABEL}</div>
-                {offeredForms.map(form => (
-                  <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
-                    <button
-                      onClick={() => openForm(form.id)}
-                      className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 text-left text-xs font-semibold text-slate-700 cursor-pointer"
-                    >
-                      <FileText className="w-4 h-4 shrink-0 text-red-500" />
-                      <span className="truncate">{form.menuName}</span>
-                    </button>
-                    {canEditForm(form) && (
-                      <button
-                        type="button"
-                        onClick={() => editForm(form)}
-                        title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                        aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                        className="p-1.5 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {offeredForms.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
-                {canBuildForms && (
-                  <button
-                    onClick={newForm}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4 shrink-0" />
-                    สร้างแบบฟอร์มใหม่
-                  </button>
-                )}
-              </div>
             </div>
           )}
 
