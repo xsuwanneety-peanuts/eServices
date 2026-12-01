@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { DocumentRequest, ProgressUpdate, TeamTask, UserPersona, WorkStatus } from '../types';
 import { ROLE_LABELS } from '../utils/approvers';
-import { DEPT_ICONS } from '../utils/departmentIcons';
+import { DeptIcon } from './DeptIcon';
 import {
   FRESH_HOURS,
   WORK_COLUMNS,
@@ -30,7 +30,6 @@ import {
   ChevronDown,
   ExternalLink,
   KanbanSquare,
-  Laptop,
   ListTodo,
   Mail,
   Plus,
@@ -186,7 +185,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
   }, [work, tasks]);
 
   if (!dept) return null;
-  const Icon = DEPT_ICONS[dept.id] || Laptop;
   const open = work.filter(isOpenRequest);
   const filteredWork = work.filter(
     r =>
@@ -619,9 +617,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
     <div className="space-y-4 sm:space-y-5">
       <div className={`${card} p-4 sm:p-5 space-y-3`}>
         <div className="flex items-center gap-3">
-          <span className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-            <Icon className="w-6 h-6" />
-          </span>
+          <DeptIcon id={dept.id} className="w-14 h-14" />
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight">{dept.nameEn}</h1>
             <p className="text-xs sm:text-sm text-slate-500">

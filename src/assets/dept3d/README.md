@@ -1,0 +1,16 @@
+Department pictures from Microsoft Fluent Emoji (3D style), https://github.com/microsoft/fluentui-emoji
+
+MIT License, Copyright (c) Microsoft Corporation.
+
+| File | Emoji |
+|---|---|
+| compliance_legal.png | Balance scale |
+| new_venture.png | Rocket |
+| it.png | Laptop |
+| sales.png | Chart increasing |
+| underwriting.png | Clipboard |
+| claims.png | Automobile |
+| finance_invest.png | Money bag |
+| accounting_tax.png | Abacus |
+| admin_procure.png | Shopping cart |
+| hr.png | Busts in silhouette |
