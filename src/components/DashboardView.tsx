@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useApp } from '../context/AppContext';
+import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { DocumentRequest, RequestDraft } from '../types';
 import { askConfirm } from './ConfirmDialog';
 import {
@@ -11,7 +11,19 @@ import {
   ArrowRight,
   Inbox,
   Printer,
+  Shield,
+  FilePlus2,
+  Users,
 } from 'lucide-react';
+
+/** Thai greeting for the time of day. */
+const greeting = () => {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return 'สวัสดีตอนเช้า';
+  if (h >= 12 && h < 17) return 'สวัสดีตอนบ่าย';
+  if (h >= 17 && h < 21) return 'สวัสดีตอนเย็น';
+  return 'สวัสดี';
+};
 
 export const DashboardView: React.FC = () => {
   const {
@@ -30,6 +42,7 @@ export const DashboardView: React.FC = () => {
     menuPermissions,
     showToast,
     isAdminLogin,
+    setActiveDeptFilter,
   } = useApp();
 
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'drafts'>('all');
@@ -114,15 +127,42 @@ export const DashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Top Header / Welcome Banner */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-          สวัสดี, {currentUser.name}
-        </h1>
-        <p className="text-xs text-slate-400 mt-0.5">
-          {currentUser.position} · {currentUser.departmentName}
-        </p>
-      </div>
+      {/* Welcome panel */}
+      <section className="relative overflow-hidden rounded-3xl bg-red-600 text-white px-5 py-6 sm:px-8 sm:py-7 shadow-[0_20px_40px_-20px_rgba(185,28,28,0.65)]">
+        <div aria-hidden className="absolute -right-10 -top-16 w-64 h-64 rounded-full bg-amber-300/30 blur-2xl" />
+        <div aria-hidden className="absolute right-40 -bottom-24 w-56 h-56 rounded-full bg-rose-400/40 blur-2xl" />
+        <Shield aria-hidden strokeWidth={1.25} className="absolute -right-6 -bottom-10 w-56 h-56 sm:w-64 sm:h-64 text-white/15 -rotate-12" />
+        <div className="relative max-w-xl">
+          <p className="text-sm text-red-100">{greeting()}</p>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight mt-0.5">{currentUser.name}</h1>
+          <p className="text-xs sm:text-sm text-red-100/90 mt-1">
+            {[currentUser.position, currentUser.departmentName].filter(Boolean).join(', ')}
+          </p>
+          <div className="flex flex-wrap gap-2 mt-5">
+            <button
+              type="button"
+              onClick={() => setActiveTab(DOCS_TAB)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-red-700 text-sm font-bold shadow-sm hover:bg-red-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <FilePlus2 className="w-4 h-4" />
+              ส่งคำร้องใหม่
+            </button>
+            {isLinkedAccount && currentUser.departmentId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveDeptFilter(currentUser.departmentId);
+                  setActiveTab(DEPARTMENT_TAB);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/15 text-white text-sm font-semibold ring-1 ring-inset ring-white/40 hover:bg-white/25 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <Users className="w-4 h-4" />
+                งานของหน่วยงาน
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Approver queue: requests whose current step is waiting on this user */}
       {(canApprove || approvalQueue.length > 0) && (

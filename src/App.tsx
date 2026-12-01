@@ -99,14 +99,14 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-50 text-slate-800 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col app-backdrop text-slate-800 overflow-hidden">
       {/* Top Navigation Bar + Mega Menu, pinned above the scrolling content */}
       <Navbar scrolled={isScrolled} />
 
       {/* Scrollable Main Workspace Content (full width, centered, max 1280px) */}
       <main
         onScroll={event => setIsScrolled(event.currentTarget.scrollTop > 4)}
-        className="flex-1 overflow-y-auto py-4 sm:py-6 lg:py-7 bg-slate-50/60"
+        className="flex-1 overflow-y-auto py-4 sm:py-6 lg:py-7"
       >
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           {activeTab === 'my_workspace' && <DashboardView />}

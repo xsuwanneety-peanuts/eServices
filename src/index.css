@@ -13,6 +13,15 @@
   }
 }
 
+/* Behind every page: JMI red and a touch of amber glowing in from the top corners */
+.app-backdrop {
+  background-color: #f7f8fb;
+  background-image:
+    radial-gradient(900px 360px at 8% -120px, rgb(254 226 226 / 0.9), transparent 70%),
+    radial-gradient(700px 300px at 96% -80px, rgb(254 243 199 / 0.8), transparent 70%);
+  background-repeat: no-repeat;
+}
+
 @keyframes pulseSubtle {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.85; transform: scale(1.02); }

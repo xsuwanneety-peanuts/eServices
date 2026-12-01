@@ -203,6 +203,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
         scrolled ? 'shadow-md' : ''
       }`}
     >
+      <div aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-red-700 via-red-500 to-amber-400" />
       <div className="relative max-w-[1280px] mx-auto h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
         {/* Left: Hamburger (mobile/tablet) + Corporate Red Logo */}
         <div className="flex items-center gap-2 shrink-0">

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { DocumentRequest, ProgressUpdate, TeamTask, UserPersona, WorkStatus } from '../types';
 import { ROLE_LABELS } from '../utils/approvers';
-import { DEPT_ICONS } from '../utils/departmentIcons';
+import { DEPT_ICONS, DEPT_TONES } from '../utils/departmentIcons';
 import {
   FRESH_HOURS,
   WORK_COLUMNS,
@@ -619,7 +619,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
     <div className="space-y-4 sm:space-y-5">
       <div className={`${card} p-4 sm:p-5 space-y-3`}>
         <div className="flex items-center gap-3">
-          <span className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+          <span className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ring-1 ring-inset ring-black/5 shadow-sm ${DEPT_TONES[dept.id] ?? 'bg-red-50 text-red-600'}`}>
             <Icon className="w-6 h-6" />
           </span>
           <div className="min-w-0">
