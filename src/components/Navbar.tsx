@@ -3,7 +3,7 @@ import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { useAuth } from './AuthGate';
 import { ENV_BADGE, FIREBASE_PROJECT_ID, IS_PRODUCTION } from '../lib/firebase';
 import { DepartmentId } from '../types';
-import { DEPT_ICONS, DEPT_TONES } from '../utils/departmentIcons';
+import { DeptIcon } from './DeptIcon';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import companyLogo from '../assets/company-logo.png';
 
@@ -24,7 +24,6 @@ import {
   GitBranch,
   Contact,
   Building2,
-  Laptop,
 } from 'lucide-react';
 
 
@@ -274,7 +273,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 p-2.5 max-h-[70vh] overflow-y-auto">
                     {departments.map(dept => {
-                      const Icon = DEPT_ICONS[dept.id] || Laptop;
                       const isActive = isDeptActive && activeDept?.id === dept.id;
                       return (
                         <button
@@ -287,13 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                               : 'border-transparent hover:bg-white hover:border-slate-200 hover:shadow-md hover:-translate-y-px'
                           }`}
                         >
-                          <span
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ring-1 ring-inset ring-black/5 shadow-xs transition-transform group-hover:scale-105 ${
-                              DEPT_TONES[dept.id] ?? 'bg-slate-100 text-slate-500'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </span>
+                          <DeptIcon id={dept.id} className="w-10 h-10 transition-transform duration-150 group-hover:scale-110 group-hover:-rotate-3" />
                           <span className="min-w-0">
                             <span
                               className={`block text-[13px] leading-snug line-clamp-2 ${isActive ? 'font-bold text-red-700' : 'font-semibold text-slate-800'}`}
@@ -635,7 +627,6 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
           {mobileSection === 'org' && (
             <div className="pl-3 pb-1 space-y-0.5">
               {departments.map(dept => {
-                const Icon = DEPT_ICONS[dept.id] || Laptop;
                 const isActive = isDeptActive && activeDept?.id === dept.id;
                 return (
                   <button
@@ -647,7 +638,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                         : 'border-transparent text-slate-700 font-medium hover:bg-slate-50'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-red-600' : 'text-slate-400'}`} />
+                    <DeptIcon id={dept.id} className="w-7 h-7" />
                     <span className="min-w-0">
                       <span className="block text-xs truncate">{dept.nameEn}</span>
                       <span className="block text-[11px] text-slate-400 font-normal truncate">{dept.nameTh}</span>
