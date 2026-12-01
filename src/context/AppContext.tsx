@@ -72,8 +72,8 @@ import { SEED_SAMPLE_DATA } from '../lib/firebase';
 import { CustomFormInput, FORM_CODE_PREFIX } from '../utils/forms';
 
 const ADMIN_TABS = ['access_control', 'workflow_builder', 'employee_directory'];
-/** The management dashboard (แดชบอร์ด): ผู้บริหาร and ผู้ดูแลระบบ only. */
-export const DASHBOARD_TAB = 'management_dashboard';
+/** หน่วยงาน › one department's page (which one: activeDeptFilter). */
+export const DEPARTMENT_TAB = 'department_view';
 
 const UNASSIGNED_APPROVER = 'ยังไม่ได้กำหนดผู้อนุมัติ';
 
@@ -211,6 +211,9 @@ interface AppContextType {
   // Navigation
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  /** The department shown on the หน่วยงาน page. */
+  activeDeptFilter: DepartmentId | null;
+  setActiveDeptFilter: (dept: DepartmentId | null) => void;
   /** Forms on offer in the แบบฟอร์ม menu that the signed-in user may fill in. */
   offeredForms: MenuItemPermission[];
   /** Form being filled in (null when none is open). */
@@ -399,6 +402,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       : NO_USER);
   const [activeTab, setActiveTab] = useState<string>('my_workspace');
+  const [activeDeptFilter, setActiveDeptFilter] = useState<DepartmentId | null>(null);
   // Which progress updates this account has already seen (kept in this browser, per account)
   const [seenStatusUpdateKeys, setSeenStatusUpdateKeys] = usePersistentState<string[]>(
     `seenStatusUpdates:${signedInEmail}`,
@@ -1491,6 +1495,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dataReady,
         activeTab,
         setActiveTab,
+        activeDeptFilter,
+        setActiveDeptFilter,
         offeredForms,
         fillingFormId,
         setFillingFormId,
@@ -1549,9 +1555,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         isSystemAdmin,
         isAdminLogin,
-        // The management dashboard is for ผู้บริหาร and ผู้ดูแลระบบ
-        canAccessTab: (tab: string) =>
-          tab === DASHBOARD_TAB ? isSystemAdmin || isAdminLogin : canUserAccessTab(isAdminLogin, tab),
+        canAccessTab: (tab: string) => canUserAccessTab(isAdminLogin, tab),
         canApprove,
         canActOnRequest,
         canForwardRequest,

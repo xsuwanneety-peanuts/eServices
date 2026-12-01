@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DASHBOARD_TAB, useApp } from '../context/AppContext';
+import { DEPARTMENT_TAB, useApp } from '../context/AppContext';
 import { useAuth } from './AuthGate';
 import { ENV_BADGE, FIREBASE_PROJECT_ID, IS_PRODUCTION } from '../lib/firebase';
-import { MenuItemPermission } from '../types';
+import { DepartmentId, MenuItemPermission } from '../types';
+import { DEPT_ICONS } from '../utils/departmentIcons';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import companyLogo from '../assets/company-logo.png';
 
@@ -24,7 +25,8 @@ import {
   ShieldCheck,
   GitBranch,
   Contact,
-  LayoutDashboard,
+  Building2,
+  Laptop,
 } from 'lucide-react';
 
 
@@ -35,10 +37,10 @@ const ADMIN_NAV_ITEMS = [
   { tab: 'employee_directory', name: 'Employee Directory', icon: Contact },
 ];
 
-const FORMS_GROUP_LABEL = 'แบบฟอร์ม';
+const DEPT_GROUP_LABEL = 'หน่วยงาน';
+const FORMS_GROUP_LABEL = 'เอกสารภายใน';
 const ADMIN_GROUP_LABEL = 'การจัดการระบบ';
 const HOME_LABEL = 'เมนูของฉัน';
-const DASHBOARD_LABEL = 'แดชบอร์ด';
 const KB_LABEL = 'Knowledge Base';
 const KNOWLEDGE_LABEL = 'Knowledge';
 const ASSIST_LABEL = 'Assistance';
@@ -49,7 +51,7 @@ const KNOWLEDGE_ITEMS = [
   { tab: 'assistance', name: ASSIST_LABEL, hint: 'ถาม AI จากคลังความรู้และเอกสารของคุณ', icon: Sparkles },
 ];
 
-type OpenMenu = 'dept' | 'knowledge' | 'admin' | 'notif' | 'profile' | 'mobile' | null;
+type OpenMenu = 'org' | 'dept' | 'knowledge' | 'admin' | 'notif' | 'profile' | 'mobile' | null;
 
 interface NavbarProps {
   /** True once the main content has been scrolled, used to show the navbar shadow. */
@@ -76,6 +78,9 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     setSelectedNotificationId,
     activeTab,
     setActiveTab,
+    departments,
+    activeDeptFilter,
+    setActiveDeptFilter,
     offeredForms,
     setFillingFormId,
     setFormBuilder,
@@ -111,7 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     showToast(`ดาวน์โหลดสำรองข้อมูลแล้ว (พนักงาน ${employees.length} คน, คำร้อง ${requests.length} รายการ)`, 'success');
   };
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [mobileSection, setMobileSection] = useState<'dept' | 'knowledge' | 'admin' | null>(null);
+  const [mobileSection, setMobileSection] = useState<'org' | 'dept' | 'knowledge' | 'admin' | null>(null);
   const headerRef = useRef<HTMLElement>(null);
 
   // Bell badge: approvals waiting on me + unseen progress on my own requests
@@ -136,7 +141,12 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     setOpenMenu(null);
   };
 
-  // The แบบฟอร์ม menu opens a form straight away, on top of whatever page is showing
+  const openDept = (dept: DepartmentId) => {
+    setActiveDeptFilter(dept);
+    goTo(DEPARTMENT_TAB);
+  };
+
+  // The เอกสารภายใน menu opens a form straight away, on top of whatever page is showing
   const openForm = (formId: string) => {
     setFillingFormId(formId);
     setOpenMenu(null);
@@ -173,8 +183,8 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
   }, [openMenu]);
 
   const isHomeActive = activeTab === 'my_workspace';
-  const isDashboardActive = activeTab === DASHBOARD_TAB;
-  const showDashboard = canAccessTab(DASHBOARD_TAB);
+  const isDeptActive = activeTab === DEPARTMENT_TAB;
+  const activeDept = isDeptActive ? departments.find(d => d.id === activeDeptFilter) : undefined;
   const isKbActive = activeTab === 'knowledge_base';
   const isAssistActive = activeTab === 'assistance';
   const isKnowledgeActive = isKbActive || isAssistActive;
@@ -190,8 +200,8 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
         : [KNOWLEDGE_LABEL, KB_LABEL]
     : isAssistActive
       ? [KNOWLEDGE_LABEL, ASSIST_LABEL]
-    : isDashboardActive
-      ? [DASHBOARD_LABEL]
+    : activeDept
+      ? [DEPT_GROUP_LABEL, activeDept.nameEn]
     : activeAdminItem
       ? [ADMIN_GROUP_LABEL, activeAdminItem.name]
       : [HOME_LABEL];
@@ -254,16 +264,18 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             <span>{HOME_LABEL}</span>
           </button>
 
-          {showDashboard && (
-            <button
-              onClick={() => goTo(DASHBOARD_TAB)}
-              aria-current={isDashboardActive ? 'page' : undefined}
-              className={topLinkClass(isDashboardActive)}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-              <span>{DASHBOARD_LABEL}</span>
-            </button>
-          )}
+          <button
+            onClick={() => toggleMenu('org')}
+            aria-haspopup="true"
+            aria-expanded={openMenu === 'org'}
+            className={topLinkClass(isDeptActive, openMenu === 'org')}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>{DEPT_GROUP_LABEL}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${openMenu === 'org' ? 'rotate-180' : ''}`}
+            />
+          </button>
 
           <button
             onClick={() => toggleMenu('dept')}
@@ -565,7 +577,46 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
         </div>
       </div>
 
-      {/* Mega Menu: แบบฟอร์ม (desktop, full width) */}
+      {/* Mega Menu: หน่วยงาน (desktop, full width) */}
+      {openMenu === 'org' && (
+        <div className="hidden lg:block absolute left-0 right-0 top-14 mt-px bg-white border-b border-slate-200 shadow-xl z-40">
+          <div className="max-w-[1280px] mx-auto px-6 py-5">
+            <div className="pb-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">{DEPT_GROUP_LABEL}</div>
+            <div className="grid grid-cols-3 xl:grid-cols-4 gap-2">
+              {departments.map(dept => {
+                const Icon = DEPT_ICONS[dept.id] || Laptop;
+                const isActive = isDeptActive && activeDept?.id === dept.id;
+                return (
+                  <button
+                    key={dept.id}
+                    onClick={() => openDept(dept.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border-l-4 text-left transition-colors cursor-pointer ${
+                      isActive ? 'bg-red-50 border-red-600' : 'border-transparent hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                        isActive ? 'bg-white text-red-600' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className={`block text-sm leading-snug ${isActive ? 'font-bold text-red-700' : 'font-semibold text-slate-800'}`}>
+                        {dept.nameEn}
+                      </span>
+                      <span className="block text-[11px] text-slate-400 truncate">{dept.nameTh}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mega Menu: เอกสารภายใน (desktop, full width) */}
       {openMenu === 'dept' && (
         <div className="hidden lg:block absolute left-0 right-0 top-14 mt-px bg-white border-b border-slate-200 shadow-xl z-40">
           <div className="max-w-[1280px] mx-auto px-6 py-5">
@@ -636,21 +687,49 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             <Home className={`w-4 h-4 ${isHomeActive ? 'text-red-600' : 'text-slate-500'}`} />
             <span>{HOME_LABEL}</span>
           </button>
-          {showDashboard && (
-            <button
-              onClick={() => goTo(DASHBOARD_TAB)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg border-l-4 text-sm text-left cursor-pointer ${
-                isDashboardActive
-                  ? 'bg-red-50 text-red-700 font-bold border-red-600'
-                  : 'border-transparent text-slate-700 font-medium hover:bg-slate-50'
-              }`}
-            >
-              <LayoutDashboard className={`w-4 h-4 ${isDashboardActive ? 'text-red-600' : 'text-slate-500'}`} />
-              <span>{DASHBOARD_LABEL}</span>
-            </button>
+          {/* Accordion: หน่วยงาน */}
+          <button
+            onClick={() => setMobileSection(prev => (prev === 'org' ? null : 'org'))}
+            aria-expanded={mobileSection === 'org'}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border-l-4 border-transparent text-sm text-left cursor-pointer hover:bg-slate-50 ${
+              isDeptActive ? 'text-red-700 font-bold' : 'text-slate-700 font-medium'
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Building2 className={`w-4 h-4 ${isDeptActive ? 'text-red-600' : 'text-slate-500'}`} />
+              {DEPT_GROUP_LABEL}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${mobileSection === 'org' ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {mobileSection === 'org' && (
+            <div className="pl-3 pb-1 space-y-0.5">
+              {departments.map(dept => {
+                const Icon = DEPT_ICONS[dept.id] || Laptop;
+                const isActive = isDeptActive && activeDept?.id === dept.id;
+                return (
+                  <button
+                    key={dept.id}
+                    onClick={() => openDept(dept.id)}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg border-l-4 text-left cursor-pointer ${
+                      isActive
+                        ? 'bg-red-50 text-red-700 font-bold border-red-600'
+                        : 'border-transparent text-slate-700 font-medium hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-red-600' : 'text-slate-400'}`} />
+                    <span className="min-w-0">
+                      <span className="block text-xs truncate">{dept.nameEn}</span>
+                      <span className="block text-[11px] text-slate-400 font-normal truncate">{dept.nameTh}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
 
-          {/* Accordion: หน่วยงานองค์กร */}
+          {/* Accordion: เอกสารภายใน */}
           <button
             onClick={() => setMobileSection(prev => (prev === 'dept' ? null : 'dept'))}
             aria-expanded={mobileSection === 'dept'}
