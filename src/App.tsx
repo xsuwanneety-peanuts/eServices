@@ -4,8 +4,9 @@
  */
 
 import React, { useState } from 'react';
-import { AppProvider, DASHBOARD_TAB, useApp } from './context/AppContext';
-import { ManagementDashboardView } from './components/ManagementDashboardView';
+import { AppProvider, DEPARTMENT_TAB, DOCS_TAB, useApp } from './context/AppContext';
+import { DepartmentWorkspaceView } from './components/DepartmentWorkspaceView';
+import { InternalDocsView } from './components/InternalDocsView';
 import { AuthGate, FullScreenLoader, useAuth } from './components/AuthGate';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
@@ -23,7 +24,7 @@ import { ConfirmDialogHost } from './components/ConfirmDialog';
 import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
 
 const AppContent: React.FC = () => {
-  const { activeTab, toast, dataReady, employees, isLinkedAccount, isDisabledAccount, canAccessTab } = useApp();
+  const { activeTab, toast, dataReady, employees, isLinkedAccount, isDisabledAccount } = useApp();
   const { user, isAdminLogin, signOutUser } = useAuth();
   const [isScrolled, setIsScrolled] = useState(false);
 
@@ -114,7 +115,8 @@ const AppContent: React.FC = () => {
           {activeTab === 'employee_directory' && <EmployeeDirectoryView />}
           {activeTab === 'knowledge_base' && <KnowledgeBaseView />}
           {activeTab === 'assistance' && <AssistanceView />}
-          {activeTab === DASHBOARD_TAB && canAccessTab(DASHBOARD_TAB) && <ManagementDashboardView />}
+          {activeTab === DOCS_TAB && <InternalDocsView />}
+          {activeTab === DEPARTMENT_TAB && <DepartmentWorkspaceView />}
         </div>
       </main>
 

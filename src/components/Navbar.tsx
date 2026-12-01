@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DASHBOARD_TAB, useApp } from '../context/AppContext';
+import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { useAuth } from './AuthGate';
 import { ENV_BADGE, FIREBASE_PROJECT_ID, IS_PRODUCTION } from '../lib/firebase';
-import { MenuItemPermission } from '../types';
+import { DepartmentId } from '../types';
+import { DEPT_ICONS } from '../utils/departmentIcons';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import companyLogo from '../assets/company-logo.png';
 
@@ -15,8 +16,6 @@ import {
   X,
   Home,
   FileText,
-  Pencil,
-  Plus,
   BookOpen,
   Sparkles,
   LogOut,
@@ -24,7 +23,8 @@ import {
   ShieldCheck,
   GitBranch,
   Contact,
-  LayoutDashboard,
+  Building2,
+  Laptop,
 } from 'lucide-react';
 
 
@@ -35,10 +35,10 @@ const ADMIN_NAV_ITEMS = [
   { tab: 'employee_directory', name: 'Employee Directory', icon: Contact },
 ];
 
-const FORMS_GROUP_LABEL = 'แบบฟอร์ม';
+const DEPT_GROUP_LABEL = 'หน่วยงาน';
+const FORMS_GROUP_LABEL = 'เอกสารภายใน';
 const ADMIN_GROUP_LABEL = 'การจัดการระบบ';
 const HOME_LABEL = 'เมนูของฉัน';
-const DASHBOARD_LABEL = 'แดชบอร์ด';
 const KB_LABEL = 'Knowledge Base';
 const KNOWLEDGE_LABEL = 'Knowledge';
 const ASSIST_LABEL = 'Assistance';
@@ -46,10 +46,11 @@ const ASSIST_LABEL = 'Assistance';
 // The Knowledge menu: articles, and the assistant that answers from them
 const KNOWLEDGE_ITEMS = [
   { tab: 'knowledge_base', name: KB_LABEL, hint: 'บทความและคู่มือของแต่ละหน่วยงาน', icon: BookOpen },
+  { tab: DOCS_TAB, name: FORMS_GROUP_LABEL, hint: 'แบบฟอร์มสำหรับส่งคำร้อง', icon: FileText },
   { tab: 'assistance', name: ASSIST_LABEL, hint: 'ถาม AI จากคลังความรู้และเอกสารของคุณ', icon: Sparkles },
 ];
 
-type OpenMenu = 'dept' | 'knowledge' | 'admin' | 'notif' | 'profile' | 'mobile' | null;
+type OpenMenu = 'org' | 'knowledge' | 'admin' | 'notif' | 'profile' | 'mobile' | null;
 
 interface NavbarProps {
   /** True once the main content has been scrolled, used to show the navbar shadow. */
@@ -76,11 +77,9 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     setSelectedNotificationId,
     activeTab,
     setActiveTab,
-    offeredForms,
-    setFillingFormId,
-    setFormBuilder,
-    canManageForms,
-    canEditForm,
+    departments,
+    activeDeptFilter,
+    setActiveDeptFilter,
     activeArticleId,
     setActiveArticleId,
     isAdminLogin,
@@ -111,7 +110,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     showToast(`ดาวน์โหลดสำรองข้อมูลแล้ว (พนักงาน ${employees.length} คน, คำร้อง ${requests.length} รายการ)`, 'success');
   };
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [mobileSection, setMobileSection] = useState<'dept' | 'knowledge' | 'admin' | null>(null);
+  const [mobileSection, setMobileSection] = useState<'org' | 'knowledge' | 'admin' | null>(null);
   const headerRef = useRef<HTMLElement>(null);
 
   // Bell badge: approvals waiting on me + unseen progress on my own requests
@@ -136,20 +135,11 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     setOpenMenu(null);
   };
 
-  // The แบบฟอร์ม menu opens a form straight away, on top of whatever page is showing
-  const openForm = (formId: string) => {
-    setFillingFormId(formId);
-    setOpenMenu(null);
+  const openDept = (dept: DepartmentId) => {
+    setActiveDeptFilter(dept);
+    goTo(DEPARTMENT_TAB);
   };
-  const editForm = (form: MenuItemPermission) => {
-    setFormBuilder({ deptId: form.ownerDepartmentId, form });
-    setOpenMenu(null);
-  };
-  const newForm = () => {
-    setFormBuilder({ deptId: currentUser.departmentId, form: null });
-    setOpenMenu(null);
-  };
-  const canBuildForms = canManageForms(currentUser.departmentId);
+
 
   // Close any open menu on outside click or Escape
   useEffect(() => {
@@ -173,11 +163,12 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
   }, [openMenu]);
 
   const isHomeActive = activeTab === 'my_workspace';
-  const isDashboardActive = activeTab === DASHBOARD_TAB;
-  const showDashboard = canAccessTab(DASHBOARD_TAB);
+  const isDeptActive = activeTab === DEPARTMENT_TAB;
+  const activeDept = isDeptActive ? departments.find(d => d.id === activeDeptFilter) : undefined;
   const isKbActive = activeTab === 'knowledge_base';
   const isAssistActive = activeTab === 'assistance';
-  const isKnowledgeActive = isKbActive || isAssistActive;
+  const isDocsActive = activeTab === DOCS_TAB;
+  const isKnowledgeActive = isKbActive || isAssistActive || isDocsActive;
   const activeArticle = isKbActive ? KNOWLEDGE_ARTICLES.find(a => a.id === activeArticleId) : undefined;
   // System-management screens this user may open
   const adminItems = ADMIN_NAV_ITEMS.filter(item => canAccessTab(item.tab));
@@ -190,8 +181,10 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
         : [KNOWLEDGE_LABEL, KB_LABEL]
     : isAssistActive
       ? [KNOWLEDGE_LABEL, ASSIST_LABEL]
-    : isDashboardActive
-      ? [DASHBOARD_LABEL]
+    : isDocsActive
+      ? [KNOWLEDGE_LABEL, FORMS_GROUP_LABEL]
+    : activeDept
+      ? [DEPT_GROUP_LABEL, activeDept.nameEn]
     : activeAdminItem
       ? [ADMIN_GROUP_LABEL, activeAdminItem.name]
       : [HOME_LABEL];
@@ -254,27 +247,16 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             <span>{HOME_LABEL}</span>
           </button>
 
-          {showDashboard && (
-            <button
-              onClick={() => goTo(DASHBOARD_TAB)}
-              aria-current={isDashboardActive ? 'page' : undefined}
-              className={topLinkClass(isDashboardActive)}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-              <span>{DASHBOARD_LABEL}</span>
-            </button>
-          )}
-
           <button
-            onClick={() => toggleMenu('dept')}
+            onClick={() => toggleMenu('org')}
             aria-haspopup="true"
-            aria-expanded={openMenu === 'dept'}
-            className={topLinkClass(false, openMenu === 'dept')}
+            aria-expanded={openMenu === 'org'}
+            className={topLinkClass(isDeptActive, openMenu === 'org')}
           >
-            <FileText className="w-4 h-4" />
-            <span>{FORMS_GROUP_LABEL}</span>
+            <Building2 className="w-4 h-4" />
+            <span>{DEPT_GROUP_LABEL}</span>
             <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${openMenu === 'dept' ? 'rotate-180' : ''}`}
+              className={`w-3.5 h-3.5 transition-transform ${openMenu === 'org' ? 'rotate-180' : ''}`}
             />
           </button>
 
@@ -293,7 +275,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             </button>
 
             {openMenu === 'knowledge' && (
-              <div className="absolute left-0 top-full mt-px w-80 bg-white rounded-b-2xl shadow-xl border border-slate-200 border-t-0 py-2 z-50">
+              <div className="absolute left-0 top-full mt-px w-80 max-h-[75vh] overflow-y-auto bg-white rounded-b-2xl shadow-xl border border-slate-200 border-t-0 py-2 z-50">
                 {KNOWLEDGE_ITEMS.map(item => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.tab;
@@ -315,6 +297,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                     </button>
                   );
                 })}
+
               </div>
             )}
           </div>
@@ -565,55 +548,40 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
         </div>
       </div>
 
-      {/* Mega Menu: แบบฟอร์ม (desktop, full width) */}
-      {openMenu === 'dept' && (
+      {/* Mega Menu: หน่วยงาน (desktop, full width) */}
+      {openMenu === 'org' && (
         <div className="hidden lg:block absolute left-0 right-0 top-14 mt-px bg-white border-b border-slate-200 shadow-xl z-40">
           <div className="max-w-[1280px] mx-auto px-6 py-5">
-            <div className="pb-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              {FORMS_GROUP_LABEL}
-            </div>
-            <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
-              {offeredForms.map(form => (
-                <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
+            <div className="pb-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">{DEPT_GROUP_LABEL}</div>
+            <div className="grid grid-cols-3 xl:grid-cols-4 gap-2">
+              {departments.map(dept => {
+                const Icon = DEPT_ICONS[dept.id] || Laptop;
+                const isActive = isDeptActive && activeDept?.id === dept.id;
+                return (
                   <button
-                    onClick={() => openForm(form.id)}
-                    className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer"
+                    key={dept.id}
+                    onClick={() => openDept(dept.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border-l-4 text-left transition-colors cursor-pointer ${
+                      isActive ? 'bg-red-50 border-red-600' : 'border-transparent hover:bg-slate-50'
+                    }`}
                   >
-                    <span className="w-9 h-9 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                      <FileText className="w-4 h-4" />
+                    <span
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                        isActive ? 'bg-white text-red-600' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-slate-800 leading-snug">{form.menuName}</span>
-                      {form.description && (
-                        <span className="block text-[11px] text-slate-400 truncate">{form.description}</span>
-                      )}
+                      <span className={`block text-sm leading-snug ${isActive ? 'font-bold text-red-700' : 'font-semibold text-slate-800'}`}>
+                        {dept.nameEn}
+                      </span>
+                      <span className="block text-[11px] text-slate-400 truncate">{dept.nameTh}</span>
                     </span>
                   </button>
-                  {canEditForm(form) && (
-                    <button
-                      type="button"
-                      onClick={() => editForm(form)}
-                      title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      className="p-2 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {offeredForms.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
-              {canBuildForms && (
-                <button
-                  onClick={newForm}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                >
-                  <span className="w-9 h-9 rounded-lg border border-dashed border-red-300 flex items-center justify-center shrink-0">
-                    <Plus className="w-4 h-4" />
-                  </span>
-                  สร้างแบบฟอร์มใหม่
-                </button>
-              )}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -636,77 +604,45 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             <Home className={`w-4 h-4 ${isHomeActive ? 'text-red-600' : 'text-slate-500'}`} />
             <span>{HOME_LABEL}</span>
           </button>
-          {showDashboard && (
-            <button
-              onClick={() => goTo(DASHBOARD_TAB)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg border-l-4 text-sm text-left cursor-pointer ${
-                isDashboardActive
-                  ? 'bg-red-50 text-red-700 font-bold border-red-600'
-                  : 'border-transparent text-slate-700 font-medium hover:bg-slate-50'
-              }`}
-            >
-              <LayoutDashboard className={`w-4 h-4 ${isDashboardActive ? 'text-red-600' : 'text-slate-500'}`} />
-              <span>{DASHBOARD_LABEL}</span>
-            </button>
-          )}
-
-          {/* Accordion: หน่วยงานองค์กร */}
+          {/* Accordion: หน่วยงาน */}
           <button
-            onClick={() => setMobileSection(prev => (prev === 'dept' ? null : 'dept'))}
-            aria-expanded={mobileSection === 'dept'}
-            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border-l-4 border-transparent text-sm text-left cursor-pointer hover:bg-slate-50 text-slate-700 font-medium"
+            onClick={() => setMobileSection(prev => (prev === 'org' ? null : 'org'))}
+            aria-expanded={mobileSection === 'org'}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border-l-4 border-transparent text-sm text-left cursor-pointer hover:bg-slate-50 ${
+              isDeptActive ? 'text-red-700 font-bold' : 'text-slate-700 font-medium'
+            }`}
           >
             <span className="flex items-center gap-2.5">
-              <FileText className="w-4 h-4 text-slate-500" />
-              {FORMS_GROUP_LABEL}
+              <Building2 className={`w-4 h-4 ${isDeptActive ? 'text-red-600' : 'text-slate-500'}`} />
+              {DEPT_GROUP_LABEL}
             </span>
             <ChevronDown
-              className={`w-4 h-4 text-slate-400 transition-transform ${mobileSection === 'dept' ? 'rotate-180' : ''}`}
+              className={`w-4 h-4 text-slate-400 transition-transform ${mobileSection === 'org' ? 'rotate-180' : ''}`}
             />
           </button>
-          {mobileSection === 'dept' && (
-            <div className="pl-3 pb-1 space-y-0.5 flex flex-col">
-              {offeredForms.map(form => (
-                <div key={form.id} className="flex items-center gap-1 rounded-lg hover:bg-slate-50">
+          {mobileSection === 'org' && (
+            <div className="pl-3 pb-1 space-y-0.5">
+              {departments.map(dept => {
+                const Icon = DEPT_ICONS[dept.id] || Laptop;
+                const isActive = isDeptActive && activeDept?.id === dept.id;
+                return (
                   <button
-                    onClick={() => openForm(form.id)}
-                    className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer"
+                    key={dept.id}
+                    onClick={() => openDept(dept.id)}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg border-l-4 text-left cursor-pointer ${
+                      isActive
+                        ? 'bg-red-50 text-red-700 font-bold border-red-600'
+                        : 'border-transparent text-slate-700 font-medium hover:bg-slate-50'
+                    }`}
                   >
-                    <span className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                      <FileText className="w-4 h-4" />
-                    </span>
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-red-600' : 'text-slate-400'}`} />
                     <span className="min-w-0">
-                      <span className="block text-xs font-semibold text-slate-800 leading-snug">{form.menuName}</span>
-                      {form.description && (
-                        <span className="block text-[11px] text-slate-400 truncate">{form.description}</span>
-                      )}
+                      <span className="block text-xs truncate">{dept.nameEn}</span>
+                      <span className="block text-[11px] text-slate-400 font-normal truncate">{dept.nameTh}</span>
                     </span>
                   </button>
-                  {canEditForm(form) && (
-                    <button
-                      type="button"
-                      onClick={() => editForm(form)}
-                      title={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      aria-label={`แก้ไขแบบฟอร์ม ${form.menuName}`}
-                      className="p-2 mr-1 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {offeredForms.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">ยังไม่มีแบบฟอร์ม</p>}
-              {canBuildForms && (
-                <button
-                  onClick={newForm}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                >
-                  <span className="w-8 h-8 rounded-lg border border-dashed border-red-300 flex items-center justify-center shrink-0">
-                    <Plus className="w-4 h-4" />
-                  </span>
-                  สร้างแบบฟอร์มใหม่
-                </button>
-              )}
+                );
+              })}
             </div>
           )}
 
@@ -745,6 +681,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                   </button>
                 );
               })}
+
             </div>
           )}
 
