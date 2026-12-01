@@ -170,7 +170,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const tasks = useMemo(() => teamTasks.filter(t => t.departmentId === dept?.id), [teamTasks, dept?.id]);
   const members = useMemo(() => teamOrder(employees.filter(e => e.departmentId === dept?.id)), [employees, dept?.id]);
 
-  // New work: a request that reaches the department (not one I sent), or a task someone else added just now
+  // New work: a request that reaches the department (mine included), or a task added just now
   useEffect(() => {
     const ids = [...work.map(r => `r:${r.id}`), ...tasks.map(t => `t:${t.id}`)];
     if (seen.current === null) {
@@ -178,10 +178,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
       return;
     }
     const known = seen.current;
-    const me = currentUser.email.toLowerCase();
     const arrived =
-      work.some(r => !known.has(`r:${r.id}`) && isOpenRequest(r) && r.requestorEmail?.toLowerCase() !== me) ||
-      tasks.some(t => !known.has(`t:${t.id}`) && t.createdBy?.toLowerCase() !== me && taskAgeHours(t) < 0.25);
+      work.some(r => !known.has(`r:${r.id}`) && isOpenRequest(r)) ||
+      tasks.some(t => !known.has(`t:${t.id}`) && taskAgeHours(t) < 0.25);
     ids.forEach(id => known.add(id));
     if (arrived && soundOn) playChime();
   }, [work, tasks]);
