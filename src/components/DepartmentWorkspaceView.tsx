@@ -19,7 +19,6 @@ import { TeamTaskModal } from './TeamTaskModal';
 import {
   AlertTriangle,
   CalendarDays,
-  Inbox,
   KanbanSquare,
   Laptop,
   ListTodo,
@@ -27,15 +26,14 @@ import {
   Plus,
   Settings,
   Table2,
-  UserX,
 } from 'lucide-react';
 
-// หน่วยงาน › one department, in four tabs (after the user's TeamFlow design): งานขาเข้า (open work
-// nobody has started), บอร์ดติดตามงาน (columns the team moves cards between), ตารางงานทั้งหมด,
+// หน่วยงาน › one department, in three tabs (after the user's TeamFlow design): บอร์ดติดตามงาน
+// (columns the team moves cards between; รับงาน on what nobody has started), ตารางงานทั้งหมด,
 // and ตั้งค่าหน่วยงาน (the team list, and Microsoft 365 once IT allows it). The board and the
 // table hold requests and tasks the team adds by hand (teamTasks): work that is not a document.
 
-type DeptTab = 'inbox' | 'board' | 'table' | 'settings';
+type DeptTab = 'board' | 'table' | 'settings';
 type Channel = 'all' | 'form' | 'email' | 'task';
 
 const card = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs';
@@ -102,8 +100,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
     canAddTeamTask,
     canEditTeamTask,
     saveTeamTask,
+    currentUser,
   } = useApp();
-  const [tab, setTab] = useState<DeptTab>('inbox');
+  const [tab, setTab] = useState<DeptTab>('board');
   const [channel, setChannel] = useState<Channel>('all');
   const [holder, setHolder] = useState('all');
   const [sort, setSort] = useState<'age' | 'updated' | 'overdue'>('overdue');
@@ -113,9 +112,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus } | null>(null);
 
   const dept = departments.find(d => d.id === activeDeptFilter) ?? departments[0];
-  // Each department opens on its incoming work, with no filters left over
+  // Each department opens on its board, with no filters left over
   useEffect(() => {
-    setTab('inbox');
+    setTab('board');
     setHolder('all');
     setChannel('all');
   }, [dept?.id]);
@@ -223,7 +222,21 @@ export const DepartmentWorkspaceView: React.FC = () => {
           )}
         </p>
         {isOpenRequest(r) && workColumn(r) === 'done' && <p className="text-[11px] text-amber-700">ทำเสร็จแล้ว รอปิดคำร้อง</p>}
-        {moveRequest(r)}
+        <div className="flex items-center gap-2">
+          {moveRequest(r)}
+          {canMoveWork(r) && workColumn(r) === 'todo' && (
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              setWorkStatus(r.id, 'doing');
+            }}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
+          >
+            รับงาน
+          </button>
+          )}
+        </div>
       </div>
     );
   };
@@ -251,7 +264,21 @@ export const DepartmentWorkspaceView: React.FC = () => {
       <p className="text-[11px] text-slate-500 truncate">
         {t.assigneeName ?? <span className="text-amber-700 font-bold">ยังไม่มีผู้รับผิดชอบ</span>}
       </p>
-      {moveTask(t)}
+      <div className="flex items-center gap-2">
+        {moveTask(t)}
+        {canEditTeamTask(t) && t.workStatus === 'todo' && (
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              saveTeamTask({ ...t, workStatus: 'doing', assigneeEmail: t.assigneeEmail || currentUser.email }, t.id);
+            }}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
+          >
+            รับงาน
+          </button>
+        )}
+      </div>
     </div>
   );
 
@@ -307,16 +334,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
   );
 
   const TABS: { key: DeptTab; label: string; icon: React.ElementType; count?: number }[] = [
-    { key: 'inbox', label: 'งานขาเข้า', icon: Inbox, count: work.filter(r => isOpenRequest(r) && workColumn(r) === 'todo').length },
     { key: 'board', label: 'บอร์ดติดตามงาน', icon: KanbanSquare, count: open.length + tasks.filter(t => t.workStatus !== 'done').length },
     { key: 'table', label: 'ตารางงานทั้งหมด', icon: Table2, count: work.length + tasks.length },
     { key: 'settings', label: 'ตั้งค่าหน่วยงาน', icon: Settings },
   ];
-
-  // ---- งานขาเข้า: open requests nobody has started ----
-  const inbox = filteredWork
-    .filter(r => isOpenRequest(r) && workColumn(r) === 'todo')
-    .sort((a, b) => ageOf(b).hours - ageOf(a).hours);
 
   // ---- ตารางงานทั้งหมด: requests and tasks together ----
   const rows: Row[] = [
@@ -402,52 +423,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
       </div>
 
       {tab !== 'settings' && filters}
-
-      {tab === 'inbox' && (
-        <div className={`${card} p-2 sm:p-3`}>
-          {inbox.length === 0 ? (
-            <p className="p-6 text-center text-xs text-slate-400">ไม่มีงานรอรับ</p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {inbox.map(r => {
-                const who = holderOf(r);
-                return (
-                  <div key={r.id} className="px-2 py-2.5 flex items-center justify-between gap-3">
-                    <button type="button" onClick={() => setActiveRequestId(r.id)} className="min-w-0 text-left cursor-pointer">
-                      <span className="block text-[11px] font-bold text-red-700">
-                        {r.code} · {r.category}
-                      </span>
-                      <span className="block text-sm font-semibold text-slate-800 truncate">{r.title}</span>
-                      <span className="block text-xs text-slate-400 truncate">
-                        จาก {r.requestorName} ·{' '}
-                        {who ? (
-                          <>ผู้รับผิดชอบ {who}</>
-                        ) : (
-                          <span className="text-amber-700 font-bold">
-                            <UserX className="w-3 h-3 inline -mt-0.5" /> ยังไม่มีผู้รับผิดชอบ
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                    <span className="flex items-center gap-2 shrink-0">
-                      {ageBadge(r)}
-                      {canMoveWork(r) && (
-                        <button
-                          type="button"
-                          onClick={() => setWorkStatus(r.id, 'doing')}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
-                        >
-                          รับงาน
-                        </button>
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
 
       {tab === 'board' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
