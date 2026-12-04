@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { useApp } from '../context/AppContext';
 import { DepartmentId, TeamTask, WorkStatus } from '../types';
-import { WORK_COLUMNS, taskAssigneeEmails, taskAssigneeNames, workLabel } from '../utils/workBoard';
+import { WORK_COLUMNS, WORK_TONE, taskAssigneeEmails, taskAssigneeNames, workLabel } from '../utils/workBoard';
 import { closeOnBackdrop } from './backdrop';
 import { askConfirm } from './ConfirmDialog';
 import { RichTextEditor, RichTextView } from './RichText';
@@ -93,9 +93,15 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task: givenTask, 
                   {task.project}
                 </p>
               )}
-              <h3 className="mt-1 text-lg font-bold text-slate-900 leading-snug">{task.title}</h3>
+              <h3 className="mt-1 flex items-start gap-2 text-lg font-bold text-slate-900 leading-snug">
+                <span title={workLabel(task.workStatus)} aria-label={workLabel(task.workStatus)} className={`mt-2 w-2.5 h-2.5 rounded-full shrink-0 ${WORK_TONE[task.workStatus]}`} />
+                {task.title}
+              </h3>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{workLabel(task.workStatus)}</span>
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                  <span className={`w-2 h-2 rounded-full ${WORK_TONE[task.workStatus]}`} />
+                  {workLabel(task.workStatus)}
+                </span>
                 <span className="text-slate-500">ความคืบหน้า {task.workStatus === 'done' ? 100 : task.progress ?? 0}%</span>
                 {task.dueDate && (
                   <span className="inline-flex items-center gap-1 text-slate-500">

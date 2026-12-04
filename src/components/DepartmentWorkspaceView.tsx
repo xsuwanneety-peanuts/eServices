@@ -5,6 +5,7 @@ import { ROLE_LABELS } from '../utils/approvers';
 import { DeptIcon } from './DeptIcon';
 import {
   FRESH_HOURS,
+  WORK_TONE,
   WORK_COLUMNS,
   ageOf,
   ageText,
@@ -48,13 +49,6 @@ type DeptTab = 'board' | 'table' | 'settings';
 type Channel = 'all' | 'form' | 'email' | 'task';
 
 const card = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs';
-
-const COLUMN_TONE: Record<WorkStatus, string> = {
-  todo: 'bg-slate-400',
-  doing: 'bg-sky-500',
-  waiting: 'bg-amber-500',
-  done: 'bg-emerald-500',
-};
 
 const CHANNELS: [Channel, string][] = [
   ['all', 'ทั้งหมด'],
@@ -597,7 +591,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
               >
                 <div className="flex items-center justify-between px-1">
                   <span className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                    <span className={`w-2 h-2 rounded-full ${COLUMN_TONE[col.key]}`} />
+                    <span className={`w-2 h-2 rounded-full ${WORK_TONE[col.key]}`} />
                     {col.label}
                   </span>
                   <span className="text-[11px] text-slate-500">{colWork.length + colTasks.length} งาน</span>
@@ -682,7 +676,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
                                 Team Task
                               </span>
                             )}
-                            <span className="flex items-start gap-1 text-slate-800 font-semibold">
+                            <span className="flex items-start gap-1.5 text-slate-800 font-semibold">
+                              <span title={workLabel(row.status)} aria-label={workLabel(row.status)} className={`mt-1 w-2 h-2 rounded-full shrink-0 ${WORK_TONE[row.status]}`} />
                               <span className="line-clamp-2">{row.kind === 'request' ? row.r.title : row.t.title}</span>
                             </span>
                             {row.kind === 'task' && row.t.project && channel !== 'task' && (
