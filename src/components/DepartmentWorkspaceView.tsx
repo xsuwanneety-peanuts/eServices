@@ -30,6 +30,7 @@ import {
   BellRing,
   CalendarDays,
   ChevronDown,
+  FolderKanban,
   KanbanSquare,
   ListTodo,
   Mail,
@@ -49,6 +50,24 @@ type DeptTab = 'board' | 'table' | 'settings';
 type Channel = 'all' | 'form' | 'email' | 'task';
 
 const card = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs';
+
+// Each project in Team Tasks gets its own colour, so the sections are told apart at a glance
+const PROJECT_TONES = [
+  { head: 'bg-sky-50', edge: 'border-sky-500', row: 'border-sky-200', text: 'text-sky-900', icon: 'text-sky-600', fill: 'bg-sky-500', btn: 'text-sky-700 border-sky-200 hover:bg-sky-100' },
+  { head: 'bg-violet-50', edge: 'border-violet-500', row: 'border-violet-200', text: 'text-violet-900', icon: 'text-violet-600', fill: 'bg-violet-500', btn: 'text-violet-700 border-violet-200 hover:bg-violet-100' },
+  { head: 'bg-amber-50', edge: 'border-amber-500', row: 'border-amber-200', text: 'text-amber-900', icon: 'text-amber-600', fill: 'bg-amber-500', btn: 'text-amber-700 border-amber-200 hover:bg-amber-100' },
+  { head: 'bg-teal-50', edge: 'border-teal-500', row: 'border-teal-200', text: 'text-teal-900', icon: 'text-teal-600', fill: 'bg-teal-500', btn: 'text-teal-700 border-teal-200 hover:bg-teal-100' },
+  { head: 'bg-pink-50', edge: 'border-pink-500', row: 'border-pink-200', text: 'text-pink-900', icon: 'text-pink-600', fill: 'bg-pink-500', btn: 'text-pink-700 border-pink-200 hover:bg-pink-100' },
+  { head: 'bg-indigo-50', edge: 'border-indigo-500', row: 'border-indigo-200', text: 'text-indigo-900', icon: 'text-indigo-600', fill: 'bg-indigo-500', btn: 'text-indigo-700 border-indigo-200 hover:bg-indigo-100' },
+];
+const NO_PROJECT_TONE = { head: 'bg-slate-50', edge: 'border-slate-400', row: 'border-slate-200', text: 'text-slate-700', icon: 'text-slate-400', fill: 'bg-slate-500', btn: 'text-slate-600 border-slate-200 hover:bg-slate-100' };
+/** The same project keeps the same colour: picked from its name. */
+const projectTone = (name: string) => {
+  if (!name) return NO_PROJECT_TONE;
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PROJECT_TONES[h % PROJECT_TONES.length];
+};
 
 const CHANNELS: [Channel, string][] = [
   ['all', 'ทั้งหมด'],
@@ -461,8 +480,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
     );
 
   /** Team Tasks: one header per project (name, tasks done, average progress), its tasks under it. */
-  const renderRows = (draw: (row: Row) => React.ReactNode) => {
-    if (channel !== 'task') return rows.map(draw);
+  const renderRows = (draw: (row: Row, edge?: string) => React.ReactNode) => {
+    if (channel !== 'task') return rows.map(row => draw(row));
     const groups = new Map<string, Row[]>();
     rows.forEach(row => {
       const name = (row.kind === 'task' && row.t.project) || '';
@@ -470,7 +489,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
     });
     // Projects by name, tasks without one last
     const names = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'th')));
-    return names.map(name => {
+    return names.map((name, i) => {
+      const tone = projectTone(name);
       // Finished tasks last in their project
       const list = [...groups.get(name)!].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'));
       const all = tasks.filter(t => (t.project ?? '') === name);
@@ -488,15 +508,22 @@ export const DepartmentWorkspaceView: React.FC = () => {
         });
       return (
         <React.Fragment key={`project:${name}`}>
-          <tr onClick={toggle} aria-expanded={!shut} className="border-t border-slate-200 bg-sky-50/60 hover:bg-sky-50 cursor-pointer">
-            <td colSpan={7} className="px-2 py-2">
+          {/* A gap above every project but the first, so each reads as its own section */}
+          {i > 0 && (
+            <tr aria-hidden>
+              <td colSpan={7} className="h-5 p-0" />
+            </tr>
+          )}
+          <tr onClick={toggle} aria-expanded={!shut} className={`${tone.head} cursor-pointer hover:brightness-[0.98]`}>
+            <td colSpan={7} className={`px-3 py-2.5 border-l-4 ${tone.edge}`}>
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800">
+                <span className={`inline-flex items-center gap-1.5 text-sm font-bold ${tone.text}`}>
                   <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${shut ? '-rotate-90' : ''}`} />
+                  <FolderKanban className={`w-4 h-4 ${tone.icon}`} />
                   {name || 'ไม่มีโปรเจกต์'}
                 </span>
-                <span className="text-[11px] text-slate-500">
-                  เสร็จ {done}/{all.length} งาน
+                <span className="px-2 py-0.5 rounded-full bg-white/80 text-[11px] font-semibold text-slate-600">
+                  {all.length} Task · เสร็จ {done}
                 </span>
                 {canAdd && name && (
                   <button
@@ -505,22 +532,22 @@ export const DepartmentWorkspaceView: React.FC = () => {
                       e.stopPropagation();
                       setTaskModal({ project: name });
                     }}
-                    className="sm:order-last sm:ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-sky-700 bg-white border border-sky-200 hover:bg-sky-100 cursor-pointer"
+                    className={`sm:order-last sm:ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border cursor-pointer ${tone.btn}`}
                   >
                     <Plus className="w-3.5 h-3.5" />
                     เพิ่ม Task
                   </button>
                 )}
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="block w-28 h-1.5 rounded-full bg-white border border-sky-100 overflow-hidden">
-                    <span className={`block h-full rounded-full ${percent >= 100 ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${percent}%` }} />
+                  <span className="block w-28 h-1.5 rounded-full bg-white overflow-hidden">
+                    <span className={`block h-full rounded-full ${percent >= 100 ? 'bg-emerald-500' : tone.fill}`} style={{ width: `${percent}%` }} />
                   </span>
                   <span className="text-[11px] font-bold text-slate-600">{percent}%</span>
                 </span>
               </span>
             </td>
           </tr>
-          {!shut && list.map(draw)}
+          {!shut && list.map(row => draw(row, tone.row))}
         </React.Fragment>
       );
     });
@@ -657,7 +684,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {renderRows(row => {
+                  {renderRows((row, edge) => {
                     const updates = (row.kind === 'request' ? row.r.progressUpdates : row.t.updates) ?? [];
                     const latest = [...updates].reverse().find(u => !u.system) ?? updates[updates.length - 1];
                     const progress =
@@ -673,8 +700,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
                           title="กดเพื่อเปิด"
                           className={`border-t border-slate-100 cursor-pointer ${row.kind === 'task' ? 'hover:bg-sky-50/50' : 'hover:bg-red-50/40'}`}
                         >
-                          <td className="px-2 py-2 align-top">
-                            {row.kind === 'request' ? (
+                          <td className={`px-2 py-2 align-top ${edge ? `pl-3 border-l-4 ${edge}` : ''}`}>
+                            {channel === 'task' ? null : row.kind === 'request' ? (
                               <span className="block text-[11px] font-bold text-red-700">{row.r.code}</span>
                             ) : (
                               <span className="block text-[11px] font-bold text-sky-700">
