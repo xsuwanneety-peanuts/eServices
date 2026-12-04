@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { DocumentRequest, ProgressUpdate, TeamTask, UserPersona, WorkStatus } from '../types';
+import { DocumentRequest, TeamTask, UserPersona, WorkStatus } from '../types';
 import { ROLE_LABELS } from '../utils/approvers';
 import { DeptIcon } from './DeptIcon';
 import {
@@ -23,14 +23,12 @@ import {
 } from '../utils/workBoard';
 import { TeamTaskModal } from './TeamTaskModal';
 import { categoryLabel } from '../utils/emailTickets';
-import { askConfirm } from './ConfirmDialog';
 import { playChime } from '../utils/chime';
 import {
   AlertTriangle,
   BellRing,
   CalendarDays,
   ChevronDown,
-  SquareArrowOutUpRight,
   KanbanSquare,
   ListTodo,
   Mail,
@@ -123,11 +121,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
     canEditTeamTask,
     saveTeamTask,
     currentUser,
-    canUpdateProgress,
-    addRequestUpdate,
-    addTaskUpdate,
-    canChangeUpdate,
-    changeProgressUpdate,
   } = useApp();
   const [tab, setTab] = useState<DeptTab>('table');
   const [channel, setChannel] = useState<Channel>('all');
@@ -137,14 +130,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
   /** What is being dragged: 'r:<request id>' or 't:<task id>'. */
   const [dragging, setDragging] = useState<string | null>(null);
   const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus; project?: string } | null>(null);
-  // ตารางงานทั้งหมด: the row opened to show its progress history, and the update being typed
-  const [expanded, setExpanded] = useState<string | null>(null);
   // Team Tasks grouped by project: the projects folded shut
   const [foldedProjects, setFoldedProjects] = useState<Set<string>>(new Set());
-  const [updateText, setUpdateText] = useState('');
-  const [updatePercent, setUpdatePercent] = useState('');
-  // A progress note being reworded in place
-  const [editingUpdate, setEditingUpdate] = useState<{ id: string; text: string } | null>(null);
   // A ding when new work comes in while the page is open (each person can turn it off)
   const [soundOn, setSoundOn] = useState(readSoundOn);
   /** What was already on this department's page; null until the first look. */
@@ -223,14 +210,19 @@ export const DepartmentWorkspaceView: React.FC = () => {
       </span>
     );
   };
-  const dueBadge = (t: TeamTask) =>
-    freshBell(taskAgeHours(t)) ??
-    (t.dueDate ? (
+  /** A task's due date (red with a warning once past); none = nothing. */
+  const dueDateBadge = (t: TeamTask) =>
+    t.dueDate ? (
       <span className={`text-[11px] font-bold whitespace-nowrap ${taskOverdue(t) ? 'text-red-700' : 'text-slate-500'}`}>
         {taskOverdue(t) ? <AlertTriangle className="w-3 h-3 inline -mt-0.5 mr-0.5" /> : <CalendarDays className="w-3 h-3 inline -mt-0.5 mr-0.5" />}
         {dueText(t.dueDate)}
       </span>
-    ) : null);
+    ) : null;
+  /** Board card corner: the red bell while new, else its due date. */
+  const dueBadge = (t: TeamTask) => freshBell(taskAgeHours(t)) ?? dueDateBadge(t);
+  /** How long a task has been on the board: the red bell while new, else its age. */
+  const taskAgeBadge = (t: TeamTask) =>
+    freshBell(taskAgeHours(t)) ?? <span className="text-[11px] font-bold whitespace-nowrap text-slate-500">{ageText(taskAgeHours(t))}</span>;
 
   const columnSelect = (value: WorkStatus, label: string, onChange: (s: WorkStatus) => void) => (
     <select
@@ -497,7 +489,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
       return (
         <React.Fragment key={`project:${name}`}>
           <tr onClick={toggle} aria-expanded={!shut} className="border-t border-slate-200 bg-sky-50/60 hover:bg-sky-50 cursor-pointer">
-            <td colSpan={6} className="px-2 py-2">
+            <td colSpan={7} className="px-2 py-2">
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800">
                   <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${shut ? '-rotate-90' : ''}`} />
@@ -532,152 +524,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
         </React.Fragment>
       );
     });
-  };
-
-  const progressPanel = (row: Row, updates: ProgressUpdate[]) => {
-    const canWrite = row.kind === 'request' ? canUpdateProgress(row.r) : canEditTeamTask(row.t);
-    const save = () => {
-      if (row.kind === 'request') addRequestUpdate(row.r.id, updateText);
-      else addTaskUpdate(row.t.id, updateText, updatePercent === '' ? undefined : Number(updatePercent));
-      setUpdateText('');
-      setUpdatePercent('');
-    };
-    const ready = !!updateText.trim() || (row.kind === 'task' && updatePercent !== '');
-    return (
-      <tr className="bg-slate-50">
-        <td colSpan={6} className="px-4 pb-4 pt-1">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <p className="text-xs font-bold text-slate-700">ประวัติความคืบหน้า</p>
-            <button
-              type="button"
-              onClick={() => (row.kind === 'request' ? setActiveRequestId(row.r.id) : setTaskModal({ task: row.t }))}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 shadow-xs hover:bg-slate-50 hover:border-slate-400 cursor-pointer"
-            >
-              <SquareArrowOutUpRight className="w-3.5 h-3.5" />
-              เปิด
-            </button>
-          </div>
-          {updates.length === 0 ? (
-            <p className="text-[11px] text-slate-400 mb-2">ยังไม่มีอัปเดต</p>
-          ) : (
-            <ol className="ml-1.5 border-l-2 border-slate-200 pl-3 space-y-1.5 mb-3 max-h-56 overflow-y-auto">
-              {[...updates].reverse().map(u => {
-                const target = row.kind === 'request' ? { kind: 'request' as const, id: row.r.id } : { kind: 'task' as const, id: row.t.id };
-                if (editingUpdate?.id === u.id) {
-                  return (
-                    <li key={u.id} className="relative text-xs">
-                      <span className="absolute -left-[18px] top-2 w-2 h-2 rounded-full bg-sky-500" />
-                      <form
-                        onSubmit={e => {
-                          e.preventDefault();
-                          if (!editingUpdate.text.trim()) return;
-                          changeProgressUpdate(target, u.id, editingUpdate.text);
-                          setEditingUpdate(null);
-                        }}
-                        className="flex flex-wrap items-center gap-1.5"
-                      >
-                        <input
-                          value={editingUpdate.text}
-                          onChange={e => setEditingUpdate({ id: u.id, text: e.target.value })}
-                          aria-label="แก้ไขอัปเดต"
-                          autoFocus
-                          className="flex-1 min-w-48 px-2 py-1 border border-slate-300 rounded-lg bg-white text-xs focus:outline-hidden focus:border-red-500"
-                        />
-                        <button type="submit" className="px-2 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer">
-                          บันทึก
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingUpdate(null)}
-                          className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:bg-slate-100 cursor-pointer"
-                        >
-                          ยกเลิก
-                        </button>
-                      </form>
-                    </li>
-                  );
-                }
-                return (
-                  <li key={u.id} className="relative text-xs group">
-                    <span className={`absolute -left-[18px] top-1 w-2 h-2 rounded-full ${u.system ? 'bg-slate-300' : 'bg-sky-500'}`} />
-                    <span className={u.system ? 'text-slate-500' : 'text-slate-800'}>{u.text}</span>
-                    <span className="text-[11px] text-slate-400">
-                      {u.percent !== undefined && <> · {u.percent}%</>} · {u.system ? `${u.by} (ระบบ)` : u.by} · {timeAgo(u.at)}
-                      {u.editedAt && <> · แก้ไขแล้ว</>}
-                    </span>
-                    {canChangeUpdate(u) && (
-                      <span className="ml-2 inline-flex gap-2 text-[11px]">
-                        <button
-                          type="button"
-                          onClick={() => setEditingUpdate({ id: u.id, text: u.text })}
-                          className="font-semibold text-slate-500 hover:text-red-700 cursor-pointer"
-                        >
-                          แก้ไข
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await askConfirm({
-                              title: 'ลบอัปเดตนี้?',
-                              message: `"${u.text}"\n\nลบแล้วกู้คืนไม่ได้`,
-                              confirmLabel: 'ลบอัปเดต',
-                              danger: true,
-                            });
-                            if (ok) changeProgressUpdate(target, u.id, null);
-                          }}
-                          className="font-semibold text-slate-500 hover:text-rose-700 cursor-pointer"
-                        >
-                          ลบ
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          {canWrite && (
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                if (ready) save();
-              }}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <input
-                value={updateText}
-                onChange={e => setUpdateText(e.target.value)}
-                placeholder="พิมพ์อัปเดต เช่น ส่งเอกสารให้ฝ่ายเคลมแล้ว"
-                aria-label="อัปเดตความคืบหน้า"
-                className="flex-1 min-w-48 px-3 py-1.5 border border-slate-300 rounded-lg bg-white text-xs focus:outline-hidden focus:border-red-500"
-              />
-              {row.kind === 'task' && (
-                <select
-                  value={updatePercent}
-                  onChange={e => setUpdatePercent(e.target.value)}
-                  aria-label="ความคืบหน้า (%)"
-                  className="px-2 py-1.5 border border-slate-300 rounded-lg bg-white text-xs"
-                >
-                  <option value="">% คงเดิม</option>
-                  {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
-                    <option key={p} value={p}>
-                      {p}%
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button
-                type="submit"
-                disabled={!ready}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer disabled:opacity-40 disabled:cursor-default"
-              >
-                บันทึกอัปเดต
-              </button>
-            </form>
-          )}
-        </td>
-      </tr>
-    );
   };
 
   const dropOn = (col: WorkStatus) => {
@@ -798,7 +644,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
             <p className="p-6 text-center text-xs text-slate-400">ไม่มีงาน</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[880px]">
+              <table className="w-full text-xs min-w-[960px]">
                 <thead>
                   <tr className="text-left text-slate-400">
                     <th className="font-medium px-2 py-1.5 w-[24%]">งาน</th>
@@ -806,29 +652,26 @@ export const DepartmentWorkspaceView: React.FC = () => {
                     <th className="font-medium px-2 py-1.5 w-32">ความคืบหน้า</th>
                     <th className="font-medium px-2 py-1.5 w-[26%]">อัปเดตล่าสุด</th>
                     <th className="font-medium px-2 py-1.5">สถานะงาน</th>
-                    <th className="font-medium px-2 py-1.5 text-right">อายุงาน / ครบกำหนด</th>
+                    <th className="font-medium px-2 py-1.5 text-right whitespace-nowrap">อายุงาน</th>
+                    <th className="font-medium px-2 py-1.5 text-right whitespace-nowrap">ครบกำหนด</th>
                   </tr>
                 </thead>
                 <tbody>
                   {renderRows(row => {
-                    const isOpen = expanded === row.key;
                     const updates = (row.kind === 'request' ? row.r.progressUpdates : row.t.updates) ?? [];
                     const latest = [...updates].reverse().find(u => !u.system) ?? updates[updates.length - 1];
                     const progress =
                       row.kind === 'request'
                         ? { label: `ขั้น ${stepProgress(row.r).done}/${stepProgress(row.r).total}`, percent: stepProgress(row.r).percent }
                         : { label: `${row.t.workStatus === 'done' ? 100 : row.t.progress ?? 0}%`, percent: row.t.workStatus === 'done' ? 100 : row.t.progress ?? 0 };
-                    const toggle = () => {
-                      setExpanded(isOpen ? null : row.key);
-                      setUpdateText('');
-                      setUpdatePercent('');
-                    };
+                    // A row opens its pop-up: the request's details, or the task with its updates
+                    const open = () => (row.kind === 'request' ? setActiveRequestId(row.r.id) : setTaskModal({ task: row.t }));
                     return (
                       <React.Fragment key={row.key}>
                         <tr
-                          onClick={toggle}
-                          aria-expanded={isOpen}
-                          className={`border-t border-slate-100 cursor-pointer ${isOpen ? 'bg-slate-50' : row.kind === 'task' ? 'hover:bg-sky-50/50' : 'hover:bg-red-50/40'}`}
+                          onClick={open}
+                          title="กดเพื่อเปิด"
+                          className={`border-t border-slate-100 cursor-pointer ${row.kind === 'task' ? 'hover:bg-sky-50/50' : 'hover:bg-red-50/40'}`}
                         >
                           <td className="px-2 py-2 align-top">
                             {row.kind === 'request' ? (
@@ -840,7 +683,6 @@ export const DepartmentWorkspaceView: React.FC = () => {
                               </span>
                             )}
                             <span className="flex items-start gap-1 text-slate-800 font-semibold">
-                              <ChevronDown className={`w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                               <span className="line-clamp-2">{row.kind === 'request' ? row.r.title : row.t.title}</span>
                             </span>
                             {row.kind === 'task' && row.t.project && channel !== 'task' && (
@@ -879,10 +721,12 @@ export const DepartmentWorkspaceView: React.FC = () => {
                             )}
                           </td>
                           <td className="px-2 py-2 align-top text-right">
-                            {row.kind === 'request' ? ageBadge(row.r) : dueBadge(row.t)}
+                            {row.kind === 'request' ? ageBadge(row.r) : taskAgeBadge(row.t)}
+                          </td>
+                          <td className="px-2 py-2 align-top text-right">
+                            {(row.kind === 'task' && dueDateBadge(row.t)) || <span className="text-[11px] text-slate-300">—</span>}
                           </td>
                         </tr>
-                        {isOpen && progressPanel(row, updates)}
                       </React.Fragment>
                     );
                   })}
