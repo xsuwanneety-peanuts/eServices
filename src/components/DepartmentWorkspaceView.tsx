@@ -551,9 +551,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
             <button
               type="button"
               onClick={() => (row.kind === 'request' ? setActiveRequestId(row.r.id) : setTaskModal({ task: row.t }))}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-800 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 shadow-xs hover:bg-slate-50 hover:border-slate-400 cursor-pointer"
             >
-              <SquareArrowOutUpRight className="w-3 h-3" />
+              <SquareArrowOutUpRight className="w-3.5 h-3.5" />
               เปิด
             </button>
           </div>
