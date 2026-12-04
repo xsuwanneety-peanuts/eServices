@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { useApp } from '../context/AppContext';
 import { DepartmentId, TeamTask, WorkStatus } from '../types';
-import { WORK_COLUMNS, taskAssigneeEmails } from '../utils/workBoard';
+import { WORK_COLUMNS, taskAssigneeEmails, taskAssigneeNames, workLabel } from '../utils/workBoard';
 import { closeOnBackdrop } from './backdrop';
 import { askConfirm } from './ConfirmDialog';
 import { RichTextEditor, RichTextView } from './RichText';
-import { FolderKanban, Trash2, X } from 'lucide-react';
+import { CalendarDays, FolderKanban, Pencil, Trash2, X } from 'lucide-react';
 
 // Add or change a task on a department's work board: something to do that is not a document.
 // A task may belong to a project (the heading it is grouped under) and have several people on it.
@@ -35,8 +35,11 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
   const [workStatus, setWorkStatus] = useState<WorkStatus>(task?.workStatus ?? startStatus);
   const [dueDate, setDueDate] = useState(task?.dueDate ?? '');
   const [error, setError] = useState('');
+  // An existing task opens to read; แก้ไข switches to the form. A new one starts as the form.
+  const [editing, setEditing] = useState(!task);
 
-  const editable = !task || canEditTeamTask(task);
+  const canEdit = !task || canEditTeamTask(task);
+  const editable = editing && canEdit;
   const members = employees.filter(e => e.departmentId === departmentId && !e.disabled && e.email);
   // Projects this department already uses, offered while typing
   const projects = [...new Set(teamTasks.filter(t => t.departmentId === departmentId && t.project).map(t => t.project!))].sort((a, b) =>
@@ -72,12 +75,70 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
     <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" {...closeOnBackdrop(onClose)}>
       <form onSubmit={submit} className="w-full max-w-2xl bg-white rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <h2 className="text-base font-bold text-slate-900">{task ? 'Task' : 'เพิ่ม Task'}</h2>
+          <h2 className="text-base font-bold text-slate-900">{!task ? 'เพิ่ม Task' : editing ? 'แก้ไข Task' : 'Task'}</h2>
           <button type="button" onClick={onClose} aria-label="ปิด" className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        {task && !editing && (
+          <div className="px-5 py-4 space-y-4">
+            <div>
+              {task.project && (
+                <p className="flex items-center gap-1.5 text-xs font-bold text-sky-800">
+                  <FolderKanban className="w-4 h-4" />
+                  {task.project}
+                </p>
+              )}
+              <h3 className="mt-1 text-lg font-bold text-slate-900 leading-snug">{task.title}</h3>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{workLabel(task.workStatus)}</span>
+                <span className="text-slate-500">ความคืบหน้า {task.workStatus === 'done' ? 100 : task.progress ?? 0}%</span>
+                {task.dueDate && (
+                  <span className="inline-flex items-center gap-1 text-slate-500">
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    ครบกำหนด {new Date(task.dueDate + 'T00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-500 mb-1">รายละเอียด</p>
+              {task.noteContent ? (
+                <RichTextView content={task.noteContent} />
+              ) : task.note ? (
+                <p className="text-sm text-slate-700 whitespace-pre-line">{task.note}</p>
+              ) : (
+                <p className="text-sm text-slate-400">ยังไม่มีรายละเอียด</p>
+              )}
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-500 mb-1">ผู้รับผิดชอบ</p>
+              {taskAssigneeNames(task).length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {taskAssigneeNames(task).map(name => (
+                    <span key={name} className="px-2.5 py-1 rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-amber-700 font-semibold">ยังไม่มีผู้รับผิดชอบ</p>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400">
+              เพิ่มโดย {task.createdByName} · {task.createdAt}
+              {task.updatedByName && task.updatedAt !== task.createdAt && (
+                <>
+                  {' '}
+                  · แก้ล่าสุดโดย {task.updatedByName} · {task.updatedAt}
+                </>
+              )}
+            </p>
+          </div>
+        )}
+
+        {editing && (
         <div className="px-5 py-4 space-y-4 text-xs">
           {/* The project is the heading the task sits under */}
           <div className="rounded-xl bg-sky-50/70 border border-sky-100 p-3">
@@ -222,6 +283,7 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
           )}
           {error && <p className="text-rose-600 font-semibold">{error}</p>}
         </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 px-5 py-3 border-t border-slate-100">
           {task && canDeleteTeamTask(task) ? (
@@ -237,9 +299,19 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
             <span />
           )}
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">
+            <button type="button" onClick={() => (task && editing ? setEditing(false) : onClose())} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">
               {editable ? 'ยกเลิก' : 'ปิด'}
             </button>
+            {!editing && canEdit && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                แก้ไข
+              </button>
+            )}
             {editable && (
               <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer">
                 บันทึก

@@ -30,7 +30,7 @@ import {
   BellRing,
   CalendarDays,
   ChevronDown,
-  ExternalLink,
+  SquareArrowOutUpRight,
   KanbanSquare,
   ListTodo,
   Mail,
@@ -553,8 +553,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
               onClick={() => (row.kind === 'request' ? setActiveRequestId(row.r.id) : setTaskModal({ task: row.t }))}
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-800 cursor-pointer"
             >
-              <ExternalLink className="w-3 h-3" />
-              {row.kind === 'request' ? 'เปิดคำร้อง' : 'แก้ไขงาน'}
+              <SquareArrowOutUpRight className="w-3 h-3" />
+              เปิด
             </button>
           </div>
           {updates.length === 0 ? (
