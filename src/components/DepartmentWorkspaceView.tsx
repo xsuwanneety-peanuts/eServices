@@ -52,21 +52,20 @@ type Channel = 'all' | 'form' | 'email' | 'task';
 const card = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs';
 
 // Each project in Team Tasks gets its own colour, so the sections are told apart at a glance
+// Far-apart hues in this order, so projects next to each other never look alike
 const PROJECT_TONES = [
   { head: 'bg-sky-50', edge: 'border-sky-500', row: 'border-sky-200', text: 'text-sky-900', icon: 'text-sky-600', fill: 'bg-sky-500', btn: 'text-sky-700 border-sky-200 hover:bg-sky-100' },
-  { head: 'bg-violet-50', edge: 'border-violet-500', row: 'border-violet-200', text: 'text-violet-900', icon: 'text-violet-600', fill: 'bg-violet-500', btn: 'text-violet-700 border-violet-200 hover:bg-violet-100' },
   { head: 'bg-amber-50', edge: 'border-amber-500', row: 'border-amber-200', text: 'text-amber-900', icon: 'text-amber-600', fill: 'bg-amber-500', btn: 'text-amber-700 border-amber-200 hover:bg-amber-100' },
-  { head: 'bg-teal-50', edge: 'border-teal-500', row: 'border-teal-200', text: 'text-teal-900', icon: 'text-teal-600', fill: 'bg-teal-500', btn: 'text-teal-700 border-teal-200 hover:bg-teal-100' },
+  { head: 'bg-violet-50', edge: 'border-violet-500', row: 'border-violet-200', text: 'text-violet-900', icon: 'text-violet-600', fill: 'bg-violet-500', btn: 'text-violet-700 border-violet-200 hover:bg-violet-100' },
+  { head: 'bg-emerald-50', edge: 'border-emerald-500', row: 'border-emerald-200', text: 'text-emerald-900', icon: 'text-emerald-600', fill: 'bg-emerald-500', btn: 'text-emerald-700 border-emerald-200 hover:bg-emerald-100' },
   { head: 'bg-pink-50', edge: 'border-pink-500', row: 'border-pink-200', text: 'text-pink-900', icon: 'text-pink-600', fill: 'bg-pink-500', btn: 'text-pink-700 border-pink-200 hover:bg-pink-100' },
-  { head: 'bg-indigo-50', edge: 'border-indigo-500', row: 'border-indigo-200', text: 'text-indigo-900', icon: 'text-indigo-600', fill: 'bg-indigo-500', btn: 'text-indigo-700 border-indigo-200 hover:bg-indigo-100' },
+  { head: 'bg-orange-50', edge: 'border-orange-500', row: 'border-orange-200', text: 'text-orange-900', icon: 'text-orange-600', fill: 'bg-orange-500', btn: 'text-orange-700 border-orange-200 hover:bg-orange-100' },
 ];
 const NO_PROJECT_TONE = { head: 'bg-slate-50', edge: 'border-slate-400', row: 'border-slate-200', text: 'text-slate-700', icon: 'text-slate-400', fill: 'bg-slate-500', btn: 'text-slate-600 border-slate-200 hover:bg-slate-100' };
-/** The same project keeps the same colour: picked from its name. */
-const projectTone = (name: string) => {
+/** A project's colour: by its place among all the department's projects (A–Z), so no two share one until there are more projects than colours. */
+const projectTone = (name: string, allNames: string[]) => {
   if (!name) return NO_PROJECT_TONE;
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return PROJECT_TONES[h % PROJECT_TONES.length];
+  return PROJECT_TONES[Math.max(0, allNames.indexOf(name)) % PROJECT_TONES.length];
 };
 
 const CHANNELS: [Channel, string][] = [
@@ -488,9 +487,11 @@ export const DepartmentWorkspaceView: React.FC = () => {
       groups.set(name, [...(groups.get(name) ?? []), row]);
     });
     // Projects by name, tasks without one last
+    // Every project of the department, not only those shown, so a filter does not change colours
+    const projectNames = [...new Set(tasks.map(t => t.project ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
     const names = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'th')));
     return names.map((name, i) => {
-      const tone = projectTone(name);
+      const tone = projectTone(name, projectNames);
       // Finished tasks last in their project
       const list = [...groups.get(name)!].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'));
       const all = tasks.filter(t => (t.project ?? '') === name);
