@@ -102,6 +102,8 @@ export interface TeamTask {
   id: string;
   departmentId: DepartmentId;
   title: string;
+  /** The project it belongs to (free text, shared by tasks with the same name); unset = no project. */
+  project?: string;
   note?: string;
   assigneeEmail?: string;
   assigneeName?: string;

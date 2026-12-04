@@ -351,7 +351,7 @@ interface AppContextType {
   canEditTeamTask: (task: TeamTask) => boolean;
   canDeleteTeamTask: (task: TeamTask) => boolean;
   saveTeamTask: (
-    input: Pick<TeamTask, 'departmentId' | 'title' | 'note' | 'assigneeEmail' | 'workStatus' | 'dueDate'>,
+    input: Pick<TeamTask, 'departmentId' | 'title' | 'project' | 'note' | 'assigneeEmail' | 'workStatus' | 'dueDate'>,
     existingId?: string
   ) => void;
   deleteTeamTask: (id: string) => void;
@@ -1494,6 +1494,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const fields = {
       ...input,
       title: input.title.trim(),
+      project: input.project?.trim() || undefined,
       note: input.note?.trim() || undefined,
       assigneeEmail: assignee?.email.toLowerCase(),
       assigneeName: assignee?.name,

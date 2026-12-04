@@ -137,6 +137,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus } | null>(null);
   // ตารางงานทั้งหมด: the row opened to show its progress history, and the update being typed
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Team Tasks grouped by project: the projects folded shut
+  const [foldedProjects, setFoldedProjects] = useState<Set<string>>(new Set());
   const [updateText, setUpdateText] = useState('');
   const [updatePercent, setUpdatePercent] = useState('');
   // A progress note being reworded in place
@@ -324,6 +326,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
         {dueBadge(t)}
       </div>
       <p className="text-sm font-semibold text-slate-800 leading-snug line-clamp-2">{t.title}</p>
+      {t.project && (
+        <span className="inline-block text-[11px] font-bold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200">{t.project}</span>
+      )}
       {t.note && <p className="text-[11px] text-slate-500 line-clamp-2">{t.note}</p>}
       <p className="text-[11px] text-slate-500 truncate">
         {t.assigneeName ?? <span className="text-amber-700 font-bold">ยังไม่มีผู้รับผิดชอบ</span>}
@@ -455,6 +460,58 @@ export const DepartmentWorkspaceView: React.FC = () => {
           ? Number(b.overdue) - Number(a.overdue) || b.hours - a.hours
           : b.hours - a.hours
     );
+
+  /** Team Tasks: one header per project (name, tasks done, average progress), its tasks under it. */
+  const renderRows = (draw: (row: Row) => React.ReactNode) => {
+    if (channel !== 'task') return rows.map(draw);
+    const groups = new Map<string, Row[]>();
+    rows.forEach(row => {
+      const name = (row.kind === 'task' && row.t.project) || '';
+      groups.set(name, [...(groups.get(name) ?? []), row]);
+    });
+    // Projects by name, tasks without one last
+    const names = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'th')));
+    return names.map(name => {
+      const list = groups.get(name)!;
+      const all = tasks.filter(t => (t.project ?? '') === name);
+      const done = all.filter(t => t.workStatus === 'done').length;
+      const percent = all.length
+        ? Math.round(all.reduce((sum, t) => sum + (t.workStatus === 'done' ? 100 : t.progress ?? 0), 0) / all.length)
+        : 0;
+      const shut = foldedProjects.has(name);
+      const toggle = () =>
+        setFoldedProjects(prev => {
+          const next = new Set(prev);
+          if (next.has(name)) next.delete(name);
+          else next.add(name);
+          return next;
+        });
+      return (
+        <React.Fragment key={`project:${name}`}>
+          <tr onClick={toggle} aria-expanded={!shut} className="border-t border-slate-200 bg-sky-50/60 hover:bg-sky-50 cursor-pointer">
+            <td colSpan={6} className="px-2 py-2">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800">
+                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${shut ? '-rotate-90' : ''}`} />
+                  {name || 'ไม่มีโปรเจกต์'}
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  เสร็จ {done}/{all.length} งาน
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="block w-28 h-1.5 rounded-full bg-white border border-sky-100 overflow-hidden">
+                    <span className={`block h-full rounded-full ${percent >= 100 ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${percent}%` }} />
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-600">{percent}%</span>
+                </span>
+              </span>
+            </td>
+          </tr>
+          {!shut && list.map(draw)}
+        </React.Fragment>
+      );
+    });
+  };
 
   const progressPanel = (row: Row, updates: ProgressUpdate[]) => {
     const canWrite = row.kind === 'request' ? canUpdateProgress(row.r) : canEditTeamTask(row.t);
@@ -732,14 +789,14 @@ export const DepartmentWorkspaceView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(row => {
+                  {renderRows(row => {
                     const isOpen = expanded === row.key;
                     const updates = (row.kind === 'request' ? row.r.progressUpdates : row.t.updates) ?? [];
                     const latest = [...updates].reverse().find(u => !u.system) ?? updates[updates.length - 1];
                     const progress =
                       row.kind === 'request'
                         ? { label: `ขั้น ${stepProgress(row.r).done}/${stepProgress(row.r).total}`, percent: stepProgress(row.r).percent }
-                        : { label: `${row.t.progress ?? 0}%`, percent: row.t.progress ?? 0 };
+                        : { label: `${row.t.workStatus === 'done' ? 100 : row.t.progress ?? 0}%`, percent: row.t.workStatus === 'done' ? 100 : row.t.progress ?? 0 };
                     const toggle = () => {
                       setExpanded(isOpen ? null : row.key);
                       setUpdateText('');
@@ -765,6 +822,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
                               <ChevronDown className={`w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                               <span className="line-clamp-2">{row.kind === 'request' ? row.r.title : row.t.title}</span>
                             </span>
+                            {row.kind === 'task' && row.t.project && channel !== 'task' && (
+                              <span className="block ml-[18px] text-[11px] text-sky-700">{row.t.project}</span>
+                            )}
                           </td>
                           <td className="px-2 py-2 align-top text-slate-600 whitespace-nowrap">
                             {row.kind === 'request' ? holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '') : row.t.assigneeName ?? '—'}
