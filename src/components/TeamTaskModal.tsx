@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
 import { useApp } from '../context/AppContext';
 import { DepartmentId, TeamTask, WorkStatus } from '../types';
-import { WORK_COLUMNS, taskAssigneeEmails, taskAssigneeNames, workLabel } from '../utils/workBoard';
+import { WORK_COLUMNS, WORK_TONE, taskAssigneeEmails, taskAssigneeNames, workLabel } from '../utils/workBoard';
 import { closeOnBackdrop } from './backdrop';
 import { askConfirm } from './ConfirmDialog';
 import { RichTextEditor, RichTextView } from './RichText';
+import { ProgressThread } from './ProgressThread';
 import { CalendarDays, FolderKanban, Pencil, Trash2, X } from 'lucide-react';
 
 // Add or change a task on a department's work board: something to do that is not a document.
@@ -25,8 +26,10 @@ interface Props {
 const input =
   'w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm text-slate-800 focus:outline-hidden focus:border-red-500 disabled:bg-slate-50';
 
-export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus = 'todo', startProject = '', onClose }) => {
+export const TeamTaskModal: React.FC<Props> = ({ departmentId, task: givenTask, startStatus = 'todo', startProject = '', onClose }) => {
   const { employees, teamTasks, saveTeamTask, deleteTeamTask, canEditTeamTask, canDeleteTeamTask } = useApp();
+  // The task as it stands now (updates written in this pop-up show at once)
+  const task = givenTask ? teamTasks.find(t => t.id === givenTask.id) ?? givenTask : undefined;
   const [project, setProject] = useState(task?.project ?? startProject);
   const [title, setTitle] = useState(task?.title ?? '');
   const [note, setNote] = useState(task?.note ?? '');
@@ -90,9 +93,15 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
                   {task.project}
                 </p>
               )}
-              <h3 className="mt-1 text-lg font-bold text-slate-900 leading-snug">{task.title}</h3>
+              <h3 className="mt-1 flex items-start gap-2 text-lg font-bold text-slate-900 leading-snug">
+                <span title={workLabel(task.workStatus)} aria-label={workLabel(task.workStatus)} className={`mt-2 w-2.5 h-2.5 rounded-full shrink-0 ${WORK_TONE[task.workStatus]}`} />
+                {task.title}
+              </h3>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{workLabel(task.workStatus)}</span>
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                  <span className={`w-2 h-2 rounded-full ${WORK_TONE[task.workStatus]}`} />
+                  {workLabel(task.workStatus)}
+                </span>
                 <span className="text-slate-500">ความคืบหน้า {task.workStatus === 'done' ? 100 : task.progress ?? 0}%</span>
                 {task.dueDate && (
                   <span className="inline-flex items-center gap-1 text-slate-500">
@@ -125,6 +134,9 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
               ) : (
                 <p className="text-sm text-amber-700 font-semibold">ยังไม่มีผู้รับผิดชอบ</p>
               )}
+            </div>
+            <div className="pt-3 border-t border-slate-100">
+              <ProgressThread updates={task.updates ?? []} target={{ kind: 'task', id: task.id }} canWrite={canEditTeamTask(task)} />
             </div>
             <p className="text-[11px] text-slate-400">
               เพิ่มโดย {task.createdByName} · {task.createdAt}

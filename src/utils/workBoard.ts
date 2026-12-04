@@ -13,6 +13,14 @@ export const WORK_COLUMNS: { key: WorkStatus; label: string }[] = [
   { key: 'done', label: 'เสร็จสิ้น' },
 ];
 
+/** The colour of each column's dot (board headings, task names). */
+export const WORK_TONE: Record<WorkStatus, string> = {
+  todo: 'bg-slate-400',
+  doing: 'bg-sky-500',
+  waiting: 'bg-amber-500',
+  done: 'bg-emerald-500',
+};
+
 export const workLabel = (status: WorkStatus) => WORK_COLUMNS.find(c => c.key === status)?.label ?? status;
 
 export const isOpenRequest = (r: DocumentRequest) => r.status === 'pending' || r.status === 'in_review';
