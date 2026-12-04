@@ -5,10 +5,10 @@ Directors want to find bottlenecks: which department open work is waiting on. Te
 
 ## Goals
 - Top-level menu "แดชบอร์ด", visible to ผู้บริหาร (role director/admin) and ผู้ดูแลระบบ only (`isSystemAdmin` in AppContext). Others do not see the menu and cannot open the tab.
-- KPI row (requests): ค้างทั้งหมด, เกินกำหนด, รอเฉลี่ย (days), คอขวดอันดับ 1.
-- One row per department with open requests: bar (not overdue / overdue, hatched red), count (overdue in red), average wait, longest wait; sorted by count, most first.
+- KPI row: ค้างทั้งหมด, เกินกำหนด, Task โปรเจกต์ค้าง, คอขวดอันดับ 1. No day counts anywhere (user, 2026-12-04).
+- One row per department with open requests or unfinished Team Tasks: bar (not overdue / overdue, hatched red), คำร้องค้าง, เกินกำหนด, Task ค้าง (overdue in red); sorted by open requests, most first.
 - Click a department: one card with its name, then
-  - คำร้อง: code, title, current step title, days waiting (red + warning icon when overdue).
+  - คำร้อง: code, title, current step title, badge เกินกำหนด / ตามกำหนด; overdue first.
   - งานโปรเจกต์ (Team Tasks): each project with unfinished tasks: open tasks (overdue in red), average progress bar, nearest due date (red when past). Empty → "ไม่มีโปรเจกต์ที่ยังไม่จบ".
 
 ## Non-goals

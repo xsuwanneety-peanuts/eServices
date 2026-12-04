@@ -12,14 +12,16 @@ export type DeptRequestRow = { id: string; code: string; title: string; step: st
 export type DeptProjectRow = { name: string; open: number; overdue: number; percent: number; nextDue?: string; late: boolean };
 export type DeptStat = {
   deptId: DepartmentId | typeof UNKNOWN_DEPT;
+  /** Open requests waiting at this department, and how many of them are past their SLA. */
   open: number;
   overdue: number;
-  avgDays: number;
-  maxDays: number;
+  /** Unfinished Team Tasks of this department, and how many are past their due date. */
+  tasksOpen: number;
+  tasksOverdue: number;
   requests: DeptRequestRow[];
   projects: DeptProjectRow[];
 };
-export type BottleneckStats = { total: number; overdue: number; avgDays: number; rows: DeptStat[] };
+export type BottleneckStats = { total: number; overdue: number; tasksOpen: number; tasksOverdue: number; rows: DeptStat[] };
 
 const DAY_MS = 86_400_000;
 const todayKey = (now: Date) =>
@@ -66,6 +68,11 @@ export const bottleneckStats = (
   const today = todayKey(now);
   const byDept = new Map<DeptStat['deptId'], DeptRequestRow[]>();
 
+  // Departments with unfinished Team Tasks show up even when no request waits there
+  teamTasks.forEach(t => {
+    if (t.workStatus !== 'done' && !byDept.has(t.departmentId)) byDept.set(t.departmentId, []);
+  });
+
   requests.filter(isOpenRequest).forEach(r => {
     const step = r.steps[r.currentStepIndex];
     const dept = step?.approverDepartmentId ?? deptOf.get((step?.approverEmail ?? '').toLowerCase()) ?? UNKNOWN_DEPT;
@@ -82,24 +89,26 @@ export const bottleneckStats = (
 
   const rows: DeptStat[] = [...byDept.entries()]
     .map(([deptId, list]) => {
-      const days = list.map(x => x.days);
+      const projects = deptId === UNKNOWN_DEPT ? [] : projectsOf(teamTasks.filter(t => t.departmentId === deptId), today);
       return {
         deptId,
         open: list.length,
         overdue: list.filter(x => x.overdue).length,
-        avgDays: average(days),
-        maxDays: Math.max(...days),
-        requests: [...list].sort((a, b) => b.days - a.days),
-        projects: deptId === UNKNOWN_DEPT ? [] : projectsOf(teamTasks.filter(t => t.departmentId === deptId), today),
+        tasksOpen: projects.reduce((n, p) => n + p.open, 0),
+        tasksOverdue: projects.reduce((n, p) => n + p.overdue, 0),
+        // overdue first, then the one waiting longest
+        requests: [...list].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.days - a.days),
+        projects,
       };
     })
-    .sort((a, b) => b.open - a.open || b.overdue - a.overdue);
+    .sort((a, b) => b.open - a.open || b.overdue - a.overdue || b.tasksOpen - a.tasksOpen);
 
   const all = rows.flatMap(x => x.requests);
   return {
     total: all.length,
     overdue: all.filter(x => x.overdue).length,
-    avgDays: average(all.map(x => x.days)),
+    tasksOpen: rows.reduce((n, x) => n + x.tasksOpen, 0),
+    tasksOverdue: rows.reduce((n, x) => n + x.tasksOverdue, 0),
     rows,
   };
 };
