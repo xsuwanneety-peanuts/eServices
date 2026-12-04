@@ -136,7 +136,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'open' | 'all' | WorkStatus>('open');
   /** What is being dragged: 'r:<request id>' or 't:<task id>'. */
   const [dragging, setDragging] = useState<string | null>(null);
-  const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus } | null>(null);
+  const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus; project?: string } | null>(null);
   // ตารางงานทั้งหมด: the row opened to show its progress history, and the update being typed
   const [expanded, setExpanded] = useState<string | null>(null);
   // Team Tasks grouped by project: the projects folded shut
@@ -506,6 +506,19 @@ export const DepartmentWorkspaceView: React.FC = () => {
                 <span className="text-[11px] text-slate-500">
                   เสร็จ {done}/{all.length} งาน
                 </span>
+                {canAdd && name && (
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setTaskModal({ project: name });
+                    }}
+                    className="sm:order-last sm:ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-sky-700 bg-white border border-sky-200 hover:bg-sky-100 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    เพิ่ม Task
+                  </button>
+                )}
                 <span className="inline-flex items-center gap-1.5">
                   <span className="block w-28 h-1.5 rounded-full bg-white border border-sky-100 overflow-hidden">
                     <span className={`block h-full rounded-full ${percent >= 100 ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${percent}%` }} />
@@ -937,6 +950,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
           departmentId={dept.id}
           task={taskModal.task}
           startStatus={taskModal.status}
+          startProject={taskModal.project}
           onClose={() => setTaskModal(null)}
         />
       )}

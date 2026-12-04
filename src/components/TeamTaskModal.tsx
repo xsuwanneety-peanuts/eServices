@@ -17,15 +17,17 @@ interface Props {
   task?: TeamTask;
   /** Column a new task starts in. */
   startStatus?: WorkStatus;
+  /** Project a new task starts in (added from a project heading). */
+  startProject?: string;
   onClose: () => void;
 }
 
 const input =
   'w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm text-slate-800 focus:outline-hidden focus:border-red-500 disabled:bg-slate-50';
 
-export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus = 'todo', onClose }) => {
+export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus = 'todo', startProject = '', onClose }) => {
   const { employees, teamTasks, saveTeamTask, deleteTeamTask, canEditTeamTask, canDeleteTeamTask } = useApp();
-  const [project, setProject] = useState(task?.project ?? '');
+  const [project, setProject] = useState(task?.project ?? startProject);
   const [title, setTitle] = useState(task?.title ?? '');
   const [note, setNote] = useState(task?.note ?? '');
   const [noteContent, setNoteContent] = useState<JSONContent | undefined>(task?.noteContent);
@@ -91,6 +93,7 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
               disabled={!editable}
               placeholder="เช่น ย้ายระบบเคลม (เว้นว่างได้)"
               className={`${input} text-base font-bold`}
+              autoFocus={!task && !startProject}
             />
             <datalist id="task-project-options">
               {projects.map(p => (
@@ -113,7 +116,7 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
               disabled={!editable}
               placeholder="เช่น โทรตามเอกสารเคลมลูกค้า ก"
               className={input}
-              autoFocus
+              autoFocus={!!task || !!startProject}
             />
           </div>
 
