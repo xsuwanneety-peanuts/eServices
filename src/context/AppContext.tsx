@@ -80,6 +80,8 @@ const ADMIN_TABS = ['access_control', 'workflow_builder', 'employee_directory'];
 export const DEPARTMENT_TAB = 'department_view';
 /** Knowledge › เอกสารภายใน: the forms page. */
 export const DOCS_TAB = 'internal_docs';
+/** แดชบอร์ด: where open work waits, by department. Directors and admins only. */
+export const DASHBOARD_TAB = 'dashboard';
 
 const UNASSIGNED_APPROVER = 'ยังไม่ได้กำหนดผู้อนุมัติ';
 
@@ -1755,7 +1757,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         isSystemAdmin,
         isAdminLogin,
-        canAccessTab: (tab: string) => canUserAccessTab(isAdminLogin, tab),
+        canAccessTab: (tab: string) =>
+          tab === DASHBOARD_TAB ? isSystemAdmin : canUserAccessTab(isAdminLogin, tab),
         canApprove,
         canActOnRequest,
         canForwardRequest,
