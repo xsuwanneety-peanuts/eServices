@@ -14,6 +14,8 @@ import {
   isOpenRequest,
   parseStamp,
   stepProgress,
+  taskAssigneeEmails,
+  taskAssigneeNames,
   ticketCategoryOf,
   timeAgo,
   workColumn,
@@ -28,7 +30,7 @@ import {
   BellRing,
   CalendarDays,
   ChevronDown,
-  ExternalLink,
+  SquareArrowOutUpRight,
   KanbanSquare,
   ListTodo,
   Mail,
@@ -134,7 +136,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'open' | 'all' | WorkStatus>('open');
   /** What is being dragged: 'r:<request id>' or 't:<task id>'. */
   const [dragging, setDragging] = useState<string | null>(null);
-  const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus } | null>(null);
+  const [taskModal, setTaskModal] = useState<{ task?: TeamTask; status?: WorkStatus; project?: string } | null>(null);
   // ตารางงานทั้งหมด: the row opened to show its progress history, and the update being typed
   const [expanded, setExpanded] = useState<string | null>(null);
   // Team Tasks grouped by project: the projects folded shut
@@ -195,10 +197,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
       (holder === 'all' || holderOf(r) === holder)
   );
   const filteredTasks = tasks.filter(
-    t => (channel === 'all' || channel === 'task') && (holder === 'all' || t.assigneeName === holder)
+    t => (channel === 'all' || channel === 'task') && (holder === 'all' || taskAssigneeNames(t).includes(holder))
   );
   const holders = [
-    ...new Set([...open.map(holderOf), ...tasks.filter(t => t.workStatus !== 'done').map(t => t.assigneeName ?? '')].filter(Boolean)),
+    ...new Set([...open.map(holderOf), ...tasks.filter(t => t.workStatus !== 'done').flatMap(taskAssigneeNames)].filter(Boolean)),
   ];
   const canAdd = canAddTeamTask(dept.id);
 
@@ -325,13 +327,11 @@ export const DepartmentWorkspaceView: React.FC = () => {
         </span>
         {dueBadge(t)}
       </div>
+      {t.project && <p className="text-xs font-bold text-sky-800 truncate">{t.project}</p>}
       <p className="text-sm font-semibold text-slate-800 leading-snug line-clamp-2">{t.title}</p>
-      {t.project && (
-        <span className="inline-block text-[11px] font-bold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200">{t.project}</span>
-      )}
       {t.note && <p className="text-[11px] text-slate-500 line-clamp-2">{t.note}</p>}
       <p className="text-[11px] text-slate-500 truncate">
-        {t.assigneeName ?? <span className="text-amber-700 font-bold">ยังไม่มีผู้รับผิดชอบ</span>}
+        {taskAssigneeNames(t).join(', ') || <span className="text-amber-700 font-bold">ยังไม่มีผู้รับผิดชอบ</span>}
       </p>
       <div className="flex items-center gap-2">
         {moveTask(t)}
@@ -340,7 +340,15 @@ export const DepartmentWorkspaceView: React.FC = () => {
             type="button"
             onClick={e => {
               e.stopPropagation();
-              saveTeamTask({ ...t, workStatus: 'doing', assigneeEmail: t.assigneeEmail || currentUser.email }, t.id);
+              saveTeamTask(
+                {
+                  ...t,
+                  workStatus: 'doing',
+                  // Nobody on it yet: it is the taker's
+                  assigneeEmails: taskAssigneeEmails(t).length ? taskAssigneeEmails(t) : [currentUser.email],
+                },
+                t.id
+              );
             }}
             className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
           >
@@ -362,10 +370,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
             : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer'
         }
       >
-        {small ? '+ เพิ่มงาน' : (
+        {small ? '+ เพิ่ม Task' : (
           <>
             <Plus className="w-3.5 h-3.5" />
-            เพิ่มงาน
+            เพิ่ม Task
           </>
         )}
       </button>
@@ -498,6 +506,19 @@ export const DepartmentWorkspaceView: React.FC = () => {
                 <span className="text-[11px] text-slate-500">
                   เสร็จ {done}/{all.length} งาน
                 </span>
+                {canAdd && name && (
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setTaskModal({ project: name });
+                    }}
+                    className="sm:order-last sm:ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-sky-700 bg-white border border-sky-200 hover:bg-sky-100 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    เพิ่ม Task
+                  </button>
+                )}
                 <span className="inline-flex items-center gap-1.5">
                   <span className="block w-28 h-1.5 rounded-full bg-white border border-sky-100 overflow-hidden">
                     <span className={`block h-full rounded-full ${percent >= 100 ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${percent}%` }} />
@@ -530,10 +551,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
             <button
               type="button"
               onClick={() => (row.kind === 'request' ? setActiveRequestId(row.r.id) : setTaskModal({ task: row.t }))}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-800 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 shadow-xs hover:bg-slate-50 hover:border-slate-400 cursor-pointer"
             >
-              <ExternalLink className="w-3 h-3" />
-              {row.kind === 'request' ? 'เปิดคำร้อง' : 'แก้ไขงาน'}
+              <SquareArrowOutUpRight className="w-3.5 h-3.5" />
+              เปิด
             </button>
           </div>
           {updates.length === 0 ? (
@@ -827,7 +848,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
                             )}
                           </td>
                           <td className="px-2 py-2 align-top text-slate-600 whitespace-nowrap">
-                            {row.kind === 'request' ? holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '') : row.t.assigneeName ?? '—'}
+                            {row.kind === 'request' ? holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '') : taskAssigneeNames(row.t).join(', ') || '—'}
                           </td>
                           <td className="px-2 py-2 align-top">
                             <span className="text-slate-700 font-semibold">{progress.label}</span>
@@ -929,6 +950,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
           departmentId={dept.id}
           task={taskModal.task}
           startStatus={taskModal.status}
+          startProject={taskModal.project}
           onClose={() => setTaskModal(null)}
         />
       )}

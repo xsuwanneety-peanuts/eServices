@@ -351,7 +351,11 @@ interface AppContextType {
   canEditTeamTask: (task: TeamTask) => boolean;
   canDeleteTeamTask: (task: TeamTask) => boolean;
   saveTeamTask: (
-    input: Pick<TeamTask, 'departmentId' | 'title' | 'project' | 'note' | 'assigneeEmail' | 'workStatus' | 'dueDate'>,
+    input: Pick<TeamTask, 'departmentId' | 'title' | 'project' | 'note' | 'noteContent' | 'workStatus' | 'dueDate'> & {
+      /** The people on it; a task saved before several were allowed passes assigneeEmail instead. */
+      assigneeEmails?: string[];
+      assigneeEmail?: string;
+    },
     existingId?: string
   ) => void;
   deleteTeamTask: (id: string) => void;
@@ -1490,14 +1494,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const now = new Date();
     const p = (n: number) => String(n).padStart(2, '0');
     const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
-    const assignee = employees.find(e => e.email.toLowerCase() === (input.assigneeEmail ?? '').toLowerCase());
+    // The people on it, in the order picked; emails not in the Employee Directory are dropped
+    const people = (input.assigneeEmails ?? (input.assigneeEmail ? [input.assigneeEmail] : []))
+      .map(email => employees.find(e => e.email.toLowerCase() === email.toLowerCase()))
+      .filter((e): e is UserPersona => !!e);
     const fields = {
       ...input,
       title: input.title.trim(),
       project: input.project?.trim() || undefined,
       note: input.note?.trim() || undefined,
-      assigneeEmail: assignee?.email.toLowerCase(),
-      assigneeName: assignee?.name,
+      assigneeEmails: people.map(p => p.email.toLowerCase()),
+      assigneeNames: people.map(p => p.name),
+      assigneeEmail: people[0]?.email.toLowerCase(),
+      assigneeName: people[0]?.name,
       dueDate: input.dueDate || undefined,
       updatedAt: stamp,
       updatedByName: currentUser.name,

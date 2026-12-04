@@ -104,7 +104,13 @@ export interface TeamTask {
   title: string;
   /** The project it belongs to (free text, shared by tasks with the same name); unset = no project. */
   project?: string;
+  /** Details as plain text (shown on cards); `noteContent` keeps the formatting. */
   note?: string;
+  noteContent?: JSONContent;
+  /** The people on it (sign-in emails, lower case, and their names, in the same order). */
+  assigneeEmails?: string[];
+  assigneeNames?: string[];
+  /** First of the people on it; tasks saved before several were allowed have only these. */
   assigneeEmail?: string;
   assigneeName?: string;
   workStatus: WorkStatus;
