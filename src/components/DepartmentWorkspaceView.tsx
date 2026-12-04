@@ -443,7 +443,12 @@ export const DepartmentWorkspaceView: React.FC = () => {
     })),
   ]
     .filter(row =>
-      statusFilter === 'all' ? true : statusFilter === 'open' ? row.status !== 'done' : row.status === statusFilter
+      // Under Team Tasks a finished task stays in its project ("ยังไม่เสร็จ" hides finished requests only)
+      statusFilter === 'all' || (statusFilter === 'open' && channel === 'task')
+        ? true
+        : statusFilter === 'open'
+          ? row.status !== 'done'
+          : row.status === statusFilter
     )
     .sort((a, b) =>
       sort === 'newest'
@@ -466,7 +471,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
     // Projects by name, tasks without one last
     const names = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'th')));
     return names.map(name => {
-      const list = groups.get(name)!;
+      // Finished tasks last in their project
+      const list = [...groups.get(name)!].sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'));
       const all = tasks.filter(t => (t.project ?? '') === name);
       const done = all.filter(t => t.workStatus === 'done').length;
       const percent = all.length
