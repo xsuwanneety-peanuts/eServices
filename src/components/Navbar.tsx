@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
+import { DASHBOARD_TAB, DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { useAuth } from './AuthGate';
 import { ENV_BADGE, FIREBASE_PROJECT_ID, IS_PRODUCTION } from '../lib/firebase';
 import { DepartmentId } from '../types';
@@ -24,6 +24,7 @@ import {
   GitBranch,
   Contact,
   Building2,
+  LayoutDashboard,
 } from 'lucide-react';
 
 
@@ -38,6 +39,7 @@ const DEPT_GROUP_LABEL = 'หน่วยงาน';
 const FORMS_GROUP_LABEL = 'เอกสารภายใน';
 const ADMIN_GROUP_LABEL = 'การจัดการระบบ';
 const HOME_LABEL = 'เมนูของฉัน';
+const DASHBOARD_LABEL = 'แดชบอร์ด';
 const KB_LABEL = 'Knowledge Base';
 const KNOWLEDGE_LABEL = 'Knowledge';
 const ASSIST_LABEL = 'Assistance';
@@ -162,6 +164,8 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
   }, [openMenu]);
 
   const isHomeActive = activeTab === 'my_workspace';
+  const canSeeDashboard = canAccessTab(DASHBOARD_TAB);
+  const isDashboardActive = activeTab === DASHBOARD_TAB;
   const isDeptActive = activeTab === DEPARTMENT_TAB;
   const activeDept = isDeptActive ? departments.find(d => d.id === activeDeptFilter) : undefined;
   const isKbActive = activeTab === 'knowledge_base';
@@ -186,6 +190,8 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
       ? [DEPT_GROUP_LABEL, activeDept.nameEn]
     : activeAdminItem
       ? [ADMIN_GROUP_LABEL, activeAdminItem.name]
+    : isDashboardActive
+      ? [DASHBOARD_LABEL]
       : [HOME_LABEL];
 
   const topLinkClass = (isActive: boolean, isOpen = false) =>
@@ -246,6 +252,17 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             <Home className="w-4 h-4" />
             <span>{HOME_LABEL}</span>
           </button>
+
+          {canSeeDashboard && (
+            <button
+              onClick={() => goTo(DASHBOARD_TAB)}
+              aria-current={isDashboardActive ? 'page' : undefined}
+              className={topLinkClass(isDashboardActive)}
+            >
+              <LayoutDashboard className="w-4 h-4" />
+              <span>{DASHBOARD_LABEL}</span>
+            </button>
+          )}
 
           <div className="relative flex">
             <button
@@ -608,6 +625,19 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
             <Home className={`w-4 h-4 ${isHomeActive ? 'text-red-600' : 'text-slate-500'}`} />
             <span>{HOME_LABEL}</span>
           </button>
+          {canSeeDashboard && (
+            <button
+              onClick={() => goTo(DASHBOARD_TAB)}
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg border-l-4 text-sm text-left cursor-pointer ${
+                isDashboardActive
+                  ? 'bg-red-50 text-red-700 font-bold border-red-600'
+                  : 'border-transparent text-slate-700 font-medium hover:bg-slate-50'
+              }`}
+            >
+              <LayoutDashboard className={`w-4 h-4 ${isDashboardActive ? 'text-red-600' : 'text-slate-500'}`} />
+              <span>{DASHBOARD_LABEL}</span>
+            </button>
+          )}
           {/* Accordion: หน่วยงาน */}
           <button
             onClick={() => setMobileSection(prev => (prev === 'org' ? null : 'org'))}
