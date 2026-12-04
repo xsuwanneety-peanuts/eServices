@@ -21,9 +21,10 @@ const input =
   'w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm text-slate-800 focus:outline-hidden focus:border-red-500 disabled:bg-slate-50';
 
 export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus = 'todo', onClose }) => {
-  const { employees, saveTeamTask, deleteTeamTask, canEditTeamTask, canDeleteTeamTask } = useApp();
+  const { employees, teamTasks, saveTeamTask, deleteTeamTask, canEditTeamTask, canDeleteTeamTask } = useApp();
   const [title, setTitle] = useState(task?.title ?? '');
   const [note, setNote] = useState(task?.note ?? '');
+  const [project, setProject] = useState(task?.project ?? '');
   const [assigneeEmail, setAssigneeEmail] = useState(task?.assigneeEmail ?? '');
   const [workStatus, setWorkStatus] = useState<WorkStatus>(task?.workStatus ?? startStatus);
   const [dueDate, setDueDate] = useState(task?.dueDate ?? '');
@@ -31,11 +32,15 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
 
   const editable = !task || canEditTeamTask(task);
   const members = employees.filter(e => e.departmentId === departmentId && !e.disabled && e.email);
+  // Projects this department already uses, offered while typing
+  const projects = [...new Set(teamTasks.filter(t => t.departmentId === departmentId && t.project).map(t => t.project!))].sort((a, b) =>
+    a.localeCompare(b, 'th')
+  );
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!title.trim()) return setError('กรุณาใส่ชื่องาน');
-    saveTeamTask({ departmentId, title, note, assigneeEmail, workStatus, dueDate }, task?.id);
+    saveTeamTask({ departmentId, title, project, note, assigneeEmail, workStatus, dueDate }, task?.id);
     onClose();
   };
 
@@ -79,6 +84,25 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task, startStatus
               className={input}
               autoFocus
             />
+          </div>
+          <div>
+            <label htmlFor="task-project" className="block font-semibold text-slate-700 mb-1">
+              โปรเจกต์
+            </label>
+            <input
+              id="task-project"
+              list="task-project-options"
+              value={project}
+              onChange={e => setProject(e.target.value)}
+              disabled={!editable}
+              placeholder="เช่น ย้ายระบบเคลม (เว้นว่างได้)"
+              className={input}
+            />
+            <datalist id="task-project-options">
+              {projects.map(p => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
           </div>
           <div>
             <label htmlFor="task-note" className="block font-semibold text-slate-700 mb-1">
