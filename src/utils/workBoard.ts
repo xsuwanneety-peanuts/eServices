@@ -1,4 +1,4 @@
-import type { DepartmentId, DocumentRequest, UserPersona, WorkStatus } from '../types';
+import type { DepartmentId, DocumentRequest, TeamTask, UserPersona, WorkStatus } from '../types';
 import { EMAIL_TICKET_CATEGORIES, categoryFromSubject } from './emailTickets';
 
 // The work board on each department's page (หน่วยงาน): every request that people in the department
@@ -38,6 +38,10 @@ export const handledBy = (r: DocumentRequest, dept: DepartmentId, deptOf: Map<st
   }
   return r.steps.slice(1).some(ours);
 };
+
+/** The people on a team task (older tasks have one, in assigneeEmail/assigneeName). */
+export const taskAssigneeEmails = (t: TeamTask): string[] => t.assigneeEmails ?? (t.assigneeEmail ? [t.assigneeEmail] : []);
+export const taskAssigneeNames = (t: TeamTask): string[] => t.assigneeNames ?? (t.assigneeName ? [t.assigneeName] : []);
 
 /** Who holds the request now: the current step's person, or '' when nobody is named yet. */
 export const holderOf = (r: DocumentRequest) => {

@@ -14,6 +14,8 @@ import {
   isOpenRequest,
   parseStamp,
   stepProgress,
+  taskAssigneeEmails,
+  taskAssigneeNames,
   ticketCategoryOf,
   timeAgo,
   workColumn,
@@ -195,10 +197,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
       (holder === 'all' || holderOf(r) === holder)
   );
   const filteredTasks = tasks.filter(
-    t => (channel === 'all' || channel === 'task') && (holder === 'all' || t.assigneeName === holder)
+    t => (channel === 'all' || channel === 'task') && (holder === 'all' || taskAssigneeNames(t).includes(holder))
   );
   const holders = [
-    ...new Set([...open.map(holderOf), ...tasks.filter(t => t.workStatus !== 'done').map(t => t.assigneeName ?? '')].filter(Boolean)),
+    ...new Set([...open.map(holderOf), ...tasks.filter(t => t.workStatus !== 'done').flatMap(taskAssigneeNames)].filter(Boolean)),
   ];
   const canAdd = canAddTeamTask(dept.id);
 
@@ -325,13 +327,11 @@ export const DepartmentWorkspaceView: React.FC = () => {
         </span>
         {dueBadge(t)}
       </div>
+      {t.project && <p className="text-xs font-bold text-sky-800 truncate">{t.project}</p>}
       <p className="text-sm font-semibold text-slate-800 leading-snug line-clamp-2">{t.title}</p>
-      {t.project && (
-        <span className="inline-block text-[11px] font-bold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200">{t.project}</span>
-      )}
       {t.note && <p className="text-[11px] text-slate-500 line-clamp-2">{t.note}</p>}
       <p className="text-[11px] text-slate-500 truncate">
-        {t.assigneeName ?? <span className="text-amber-700 font-bold">ยังไม่มีผู้รับผิดชอบ</span>}
+        {taskAssigneeNames(t).join(', ') || <span className="text-amber-700 font-bold">ยังไม่มีผู้รับผิดชอบ</span>}
       </p>
       <div className="flex items-center gap-2">
         {moveTask(t)}
@@ -340,7 +340,15 @@ export const DepartmentWorkspaceView: React.FC = () => {
             type="button"
             onClick={e => {
               e.stopPropagation();
-              saveTeamTask({ ...t, workStatus: 'doing', assigneeEmail: t.assigneeEmail || currentUser.email }, t.id);
+              saveTeamTask(
+                {
+                  ...t,
+                  workStatus: 'doing',
+                  // Nobody on it yet: it is the taker's
+                  assigneeEmails: taskAssigneeEmails(t).length ? taskAssigneeEmails(t) : [currentUser.email],
+                },
+                t.id
+              );
             }}
             className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer"
           >
@@ -362,10 +370,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
             : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer'
         }
       >
-        {small ? '+ เพิ่มงาน' : (
+        {small ? '+ เพิ่ม Task' : (
           <>
             <Plus className="w-3.5 h-3.5" />
-            เพิ่มงาน
+            เพิ่ม Task
           </>
         )}
       </button>
@@ -827,7 +835,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
                             )}
                           </td>
                           <td className="px-2 py-2 align-top text-slate-600 whitespace-nowrap">
-                            {row.kind === 'request' ? holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '') : row.t.assigneeName ?? '—'}
+                            {row.kind === 'request' ? holderOf(row.r) || (isOpenRequest(row.r) ? '—' : '') : taskAssigneeNames(row.t).join(', ') || '—'}
                           </td>
                           <td className="px-2 py-2 align-top">
                             <span className="text-slate-700 font-semibold">{progress.label}</span>
