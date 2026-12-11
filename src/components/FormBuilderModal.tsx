@@ -19,7 +19,8 @@ import { askConfirm } from './ConfirmDialog';
 type FieldDraft = CustomFormInput['fields'][number] & { optionsText: string };
 type StepDraft = CustomFormInput['steps'][number];
 
-const FIELD_TYPES: FormFieldType[] = ['text', 'textarea', 'number', 'date', 'select', 'file'];
+const FIELD_TYPES: FormFieldType[] = ['text', 'textarea', 'number', 'date', 'select', 'checkbox', 'file'];
+const hasOptions = (type: FormFieldType) => type === 'select' || type === 'checkbox';
 const APPROVER_TYPES: StepApproverType[] = ['reports_to', 'reports_to_2', 'employee'];
 
 const move = <T,>(list: T[], index: number, delta: number): T[] => {
@@ -98,7 +99,7 @@ export const FormBuilderModal: React.FC<{
         .split(',')
         .map(o => o.trim())
         .filter(Boolean);
-    if (fields.some(f => f.type === 'select' && options(f).length === 0)) {
+    if (fields.some(f => hasOptions(f.type) && options(f).length === 0)) {
       return setError('ช่องแบบตัวเลือกต้องมีตัวเลือกอย่างน้อย 1 รายการ (คั่นด้วยจุลภาค)');
     }
     if (steps.length === 0 && !requesterAddsSteps) {
@@ -120,7 +121,7 @@ export const FormBuilderModal: React.FC<{
         fields: fields.map(({ optionsText, ...f }) => ({
           ...f,
           label: f.label.trim(),
-          options: f.type === 'select' ? options({ ...f, optionsText }) : undefined,
+          options: hasOptions(f.type) ? options({ ...f, optionsText }) : undefined,
         })),
         steps: steps.map(s => ({
           ...s,
@@ -330,7 +331,7 @@ export const FormBuilderModal: React.FC<{
                       บังคับกรอก
                     </label>
                   </div>
-                  {field.type === 'select' && (
+                  {hasOptions(field.type) && (
                     <div className="pl-7">
                       <input
                         value={field.optionsText}

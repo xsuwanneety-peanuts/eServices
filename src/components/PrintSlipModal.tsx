@@ -6,6 +6,8 @@ import { MemoDocument } from './MemoDocument';
 import { ItRequestDocument } from './ItRequestDocument';
 import { PoRequestDocument } from './PoRequestDocument';
 import { QuotationDocument } from './QuotationDocument';
+import { IncidentDocument } from './IncidentDocument';
+import { isIncidentRequest } from '../utils/incident';
 import companyLogo from '../assets/company-logo.png';
 import {
   X,
@@ -195,6 +197,7 @@ export const PrintSlipModal: React.FC = () => {
   const isItRequest = !!activeRequest.itRequest;
   const isPoRequest = !!activeRequest.poRequest;
   const isQuotation = !!activeRequest.quotation;
+  const isIncident = isIncidentRequest(activeRequest);
   const Paper = isMemo
     ? MemoDocument
     : isItRequest
@@ -203,7 +206,9 @@ export const PrintSlipModal: React.FC = () => {
         ? PoRequestDocument
         : isQuotation
           ? QuotationDocument
-          : SlipDocument;
+          : isIncident
+            ? IncidentDocument
+            : SlipDocument;
   const fileName = isMemo
     ? activeRequest.memo!.docNo.startsWith('MEMO-')
       ? `${activeRequest.memo!.docNo}.pdf`
@@ -243,7 +248,9 @@ export const PrintSlipModal: React.FC = () => {
                     ? 'P&O Business Requirement (JRF)'
                     : isQuotation
                       ? 'ข้อเสนอการประกันภัย (Quotation)'
-                      : 'เอกสารคำร้องอิเล็กทรอนิกส์ (Official e-Slip)'}
+                      : isIncident
+                        ? 'IT Incident Report'
+                        : 'เอกสารคำร้องอิเล็กทรอนิกส์ (Official e-Slip)'}
             </h3>
           </div>
           <div className="flex items-center space-x-2">
