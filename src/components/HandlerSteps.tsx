@@ -37,6 +37,10 @@ interface HandlerStepsProps {
   inputClass: string;
   /** False on a form with only fixed steps: just the path preview is shown. */
   allowAdd?: boolean;
+  /** What the person filling it in is called in the path preview (default ผู้ยื่น). */
+  requesterLabel?: string;
+  /** The rows are the form's own steps: fill in a person for each, but add, remove or reorder none. */
+  locked?: boolean;
 }
 
 /**
@@ -51,6 +55,8 @@ export const HandlerSteps: React.FC<HandlerStepsProps> = ({
   label,
   inputClass,
   allowAdd = true,
+  requesterLabel = 'ผู้ยื่น',
+  locked = false,
 }) => {
   const { employees, departments, currentUser } = useApp();
 
@@ -77,7 +83,11 @@ export const HandlerSteps: React.FC<HandlerStepsProps> = ({
       {allowAdd && (
       <section className="pt-1">
         <p className="font-semibold text-slate-700">{heading}</p>
-        <p className="text-slate-500 mb-2">เลือกได้จากทุกหน่วยงาน กี่คนก็ได้ คำร้องจะส่งต่อตามลำดับจากบนลงล่าง</p>
+        <p className="text-slate-500 mb-2">
+          {locked
+            ? 'เลือกพนักงานให้ครบทุกขั้น เลือกได้จากทุกหน่วยงาน ส่งต่อตามลำดับจากบนลงล่าง'
+            : 'เลือกได้จากทุกหน่วยงาน กี่คนก็ได้ ส่งต่อตามลำดับจากบนลงล่าง'}
+        </p>
         <div className="space-y-2">
           {handlers.map((handler, index) => {
             const people = pickable.filter(e => !handler.departmentId || e.departmentId === handler.departmentId);
@@ -89,6 +99,7 @@ export const HandlerSteps: React.FC<HandlerStepsProps> = ({
                     {index + 1}
                   </span>
                   <span className="font-semibold text-slate-700">{title}</span>
+                  {!locked && (
                   <span className="ml-auto flex items-center">
                     <button
                       type="button"
@@ -118,6 +129,7 @@ export const HandlerSteps: React.FC<HandlerStepsProps> = ({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <select
@@ -161,6 +173,7 @@ export const HandlerSteps: React.FC<HandlerStepsProps> = ({
             );
           })}
         </div>
+        {!locked && (
         <button
           type="button"
           onClick={() => setHandlers(prev => [...prev, newHandler()])}
@@ -169,6 +182,7 @@ export const HandlerSteps: React.FC<HandlerStepsProps> = ({
           <Plus className="w-4 h-4" />
           เพิ่ม{heading}
         </button>
+        )}
       </section>
       )}
 
@@ -177,7 +191,7 @@ export const HandlerSteps: React.FC<HandlerStepsProps> = ({
         <p className="font-semibold text-slate-700 mb-1.5">เส้นทางอนุมัติ</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700">
-            ผู้ยื่น: <strong>{currentUser.name}</strong>
+            {requesterLabel}: <strong>{currentUser.name}</strong>
           </span>
           {fixedSteps.map(step => (
             <React.Fragment key={step.key}>

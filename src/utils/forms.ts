@@ -6,8 +6,16 @@ export const FIELD_TYPE_LABELS: Record<FormFieldType, string> = {
   number: 'ตัวเลข',
   date: 'วันที่',
   select: 'ตัวเลือก (dropdown)',
+  checkbox: 'ติ๊กเลือกได้หลายข้อ',
   file: 'แนบไฟล์',
 };
+
+/** How the ticked boxes of a 'checkbox' field are kept in its answer, e.g. "ระบบล่ม, ระบบช้า". */
+export const CHECKBOX_SEPARATOR = ', ';
+
+/** The ticked choices of a 'checkbox' answer. */
+export const checkedOptions = (answer: string): string[] =>
+  answer ? answer.split(CHECKBOX_SEPARATOR).map(o => o.trim()).filter(Boolean) : [];
 
 /** Prefix for form codes such as HR-FORM-01. */
 export const FORM_CODE_PREFIX: Record<DepartmentId, string> = {
@@ -65,6 +73,7 @@ export const DEFAULT_RUNNING_DIGITS = 4;
  *   IT & Request    ITR-2026-00001
  *   P&O JRF         JRF-2026-00001 (its saved prefix)
  *   Quotation       QUO-2026-00001
+ *   IT Incident     INC-2026-00001
  *   Ticket Request  TICKET-2026-00001 (a form-builder form saved with the prefix "Ticket")
  * Earlier numbers are counted without regard to case, so Ticket-2026-0001 is followed by
  * TICKET-2026-00002. Every other form uses its own prefix and 4 digits.
@@ -76,6 +85,7 @@ export const requestNumbering = (
   if (form?.template === 'it_request') return { prefix: 'ITR', digits: 5 };
   if (form?.template === 'po_request') return { prefix: form.docPrefix ?? '', digits: 5 };
   if (form?.template === 'quotation') return { prefix: 'QUO', digits: 5 };
+  if (form?.docPrefix?.toUpperCase() === 'INC') return { prefix: 'INC', digits: 5 };
   if (form?.docPrefix?.toLowerCase() === 'ticket') return { prefix: 'TICKET', digits: 5 };
   return { prefix: form?.docPrefix ?? '', digits: DEFAULT_RUNNING_DIGITS };
 };

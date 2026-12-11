@@ -37,6 +37,7 @@ import {
   poAnswers,
   poDetails,
 } from '../utils/poRequest';
+import { INCIDENT_FORM, INCIDENT_SEED_MARKER, INCIDENT_WORKFLOW } from '../utils/incident';
 import {
   QUOTATION_FORM,
   QUOTATION_SEED_MARKER,
@@ -572,6 +573,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           1300
         )
       )
+      .then(() =>
+        seedCollectionsOnce(
+          { menuPermissions: [INCIDENT_FORM], workflows: [INCIDENT_WORKFLOW] },
+          INCIDENT_SEED_MARKER,
+          1400
+        )
+      )
       .catch(handleWriteError);
   }, [isAdminLogin]);
 
@@ -1090,7 +1098,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setEmailNotifications(prev => [emailNotif, ...prev]);
     }
 
-    showToast(`สร้างคำร้อง ${doc.code} สำเร็จ — แจ้งเตือนผู้อนุมัติลำดับถัดไปในระบบแล้ว`, 'success');
+    showToast(
+      doc.itilCategory === 'incident'
+        ? `บันทึก ${doc.code} แล้ว — แจ้งผู้ดำเนินการลำดับถัดไปในระบบแล้ว`
+        : `สร้างคำร้อง ${doc.code} สำเร็จ — แจ้งเตือนผู้อนุมัติลำดับถัดไปในระบบแล้ว`,
+      'success'
+    );
     return doc;
   };
 

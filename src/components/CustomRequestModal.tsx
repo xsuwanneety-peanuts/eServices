@@ -3,7 +3,9 @@ import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { MenuItemPermission } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
-import { isTitleField, nextRequestCodeFor } from '../utils/forms';
+import { CHECKBOX_SEPARATOR, checkedOptions, isTitleField, nextRequestCodeFor } from '../utils/forms';
+import { INCIDENT_FORM_ID, INCIDENT_RECORDER_TITLE } from '../utils/incident';
+import { CORPORATE_DEPARTMENTS } from '../data/mockData';
 import { HandlerDraft, HandlerSteps, handlersToSteps, newHandler } from './HandlerSteps';
 import { DraftNotice, SaveDraftButton, useFormDraft } from './FormDraft';
 import { FilePicker, PickedFile } from './FilePicker';
@@ -18,6 +20,11 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
   // Every request already has its own title box, so a form field that only asks for the title again is left out
   const fields = (form.fields ?? []).filter(f => !isTitleField(f.label));
   const addsSteps = !!form.requesterAddsSteps;
+  const isIncident = form.id === INCIDENT_FORM_ID;
+  // Fixed steps whose person the requester fills in: one locked row each, titled as the step
+  const pickSteps = (workflow?.steps ?? []).filter(step => step.approverType === 'requester_picks');
+  const picking = pickSteps.length > 0;
+  const stepLabel = picking ? (n: number) => pickSteps[n - 1]?.title ?? handlerLabel(n) : handlerLabel;
 
   const draft = useFormDraft<{
     title: string;
@@ -29,9 +36,14 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
   const [values, setValues] = useState<Record<string, string>>(draft.restored?.values ?? {});
   // Files picked in "แนบไฟล์" fields, by field id
   const [files, setFiles] = useState<Record<string, PickedFile[]>>(draft.restored?.files ?? {});
-  const [handlers, setHandlers] = useState<HandlerDraft[]>(
-    draft.restored?.handlers ?? (addsSteps ? [newHandler()] : [])
-  );
+  const [handlers, setHandlers] = useState<HandlerDraft[]>(() => {
+    const restored = draft.restored?.handlers;
+    if (picking) {
+      // One row per step; a draft saved before the steps changed keeps only what still lines up
+      return pickSteps.map((_, i) => restored?.[i] ?? newHandler());
+    }
+    return restored ?? (addsSteps ? [newHandler()] : []);
+  });
   const [error, setError] = useState('');
   // Files still being saved: sending waits for them
   const [uploading, setUploading] = useState(0);
@@ -47,11 +59,14 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
 
   // The form's own steps, resolved for the person filling it in
   const fixedSteps = (workflow?.steps ?? [])
-    .filter(step => step.approverType !== 'requester')
+    .filter(step => step.approverType !== 'requester' && step.approverType !== 'requester_picks')
     .map(step => ({
       key: step.id,
       title: step.title,
-      name: resolveStepApprover(step, currentUser.id, employees)?.name,
+      name:
+        step.approverType === 'department' && step.approverDepartmentId
+          ? `ทีม ${CORPORATE_DEPARTMENTS.find(d => d.id === step.approverDepartmentId)?.nameEn ?? step.approverDepartmentId}`
+          : resolveStepApprover(step, currentUser.id, employees)?.name,
     }));
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -60,11 +75,22 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
     if (!title.trim()) return setError('กรุณากรอกหัวเรื่อง');
     const missing = fields.find(f => f.required && !answerOf(f.id, f.type));
     if (missing) {
-      return setError(missing.type === 'file' ? `กรุณาแนบไฟล์ "${missing.label}"` : `กรุณากรอก "${missing.label}"`);
+      return setError(
+        missing.type === 'file'
+          ? `กรุณาแนบไฟล์ "${missing.label}"`
+          : missing.type === 'checkbox'
+            ? `กรุณาเลือก "${missing.label}" อย่างน้อย 1 ข้อ`
+            : `กรุณากรอก "${missing.label}"`
+      );
     }
     if (!workflow) return setError('แบบฟอร์มนี้ยังไม่มีขั้นตอนอนุมัติ กรุณาติดต่อผู้ดูแลระบบ');
-    if (handlers.some(h => !h.employeeId)) return setError('กรุณาเลือกผู้ดำเนินการให้ครบทุกขั้น หรือลบขั้นที่ไม่ใช้');
-    if (fixedSteps.length === 0 && handlers.length === 0) {
+    if (picking) {
+      const missingStep = pickSteps.find((_, i) => !handlers[i]?.employeeId);
+      if (missingStep) return setError(`กรุณาเลือก${missingStep.title}`);
+    } else if (handlers.some(h => !h.employeeId)) {
+      return setError('กรุณาเลือกผู้ดำเนินการให้ครบทุกขั้น หรือลบขั้นที่ไม่ใช้');
+    }
+    if (!picking && fixedSteps.length === 0 && handlers.length === 0) {
       return setError('กรุณาเพิ่มผู้ดำเนินการอย่างน้อย 1 คน');
     }
 
@@ -82,14 +108,15 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
         // A shared form has no owning department: the request belongs to the requester's own
         departmentId: currentUser.departmentId,
         workflowId: workflow.id,
-        itilCategory: 'service_request',
+        itilCategory: form.id === INCIDENT_FORM_ID ? 'incident' : 'service_request',
         formId: form.id,
         answers,
         details: answers.map(a => `${a.label}: ${a.value}`).join('\n'),
         ...(attachments.length ? { attachments } : {}),
       },
-      {},
-      handlersToSteps(handlers, handlerLabel)
+      // Picked people fill the form's own steps; otherwise they are steps added after them
+      picking ? Object.fromEntries(pickSteps.map((step, i) => [step.id, handlers[i].employeeId])) : {},
+      picking ? [] : handlersToSteps(handlers, stepLabel)
     );
     draft.sent();
     onClose();
@@ -151,7 +178,8 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
               id="cr-title"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              placeholder="สรุปสั้น ๆ ว่าขออะไร"
+              // "ขออะไร" doesn't fit an incident record, so it gets no hint
+              placeholder={isIncident ? undefined : 'สรุปสั้น ๆ ว่าขออะไร'}
               className={inputClass}
             />
           </div>
@@ -162,10 +190,39 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
             const set = (v: string) => setValues(prev => ({ ...prev, [field.id]: v }));
             return (
               <div key={field.id}>
-                <label htmlFor={id} className="block font-semibold text-slate-700 mb-1">
+                <label
+                  {...(field.type === 'checkbox' ? { id } : { htmlFor: id })}
+                  className="block font-semibold text-slate-700 mb-1"
+                >
                   {field.label} {field.required && <span className="text-rose-600">*</span>}
+                  {field.type === 'checkbox' && <span className="font-normal text-slate-500"> (เลือกได้หลายข้อ)</span>}
                 </label>
-                {field.type === 'file' ? (
+                {field.type === 'checkbox' ? (
+                  <div role="group" aria-labelledby={id} className="grid sm:grid-cols-2 gap-x-3 gap-y-1.5">
+                    {(field.options ?? []).map(option => {
+                      const ticked = checkedOptions(value);
+                      const on = ticked.includes(option);
+                      return (
+                        <label key={option} className="flex items-start gap-2 text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={() =>
+                              // Kept in the order the form lists them, whatever order they were ticked
+                              set(
+                                (field.options ?? [])
+                                  .filter(o => (o === option ? !on : ticked.includes(o)))
+                                  .join(CHECKBOX_SEPARATOR)
+                              )
+                            }
+                            className="mt-0.5 w-3.5 h-3.5 accent-red-600 cursor-pointer"
+                          />
+                          <span>{option}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : field.type === 'file' ? (
                   <FilePicker
                     id={id}
                     files={files[field.id] ?? []}
@@ -200,10 +257,12 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
             handlers={handlers}
             setHandlers={setHandlers}
             fixedSteps={fixedSteps}
-            heading="ผู้ดำเนินการ"
-            label={handlerLabel}
+            heading={picking ? 'ผู้ดำเนินการแต่ละขั้น' : 'ผู้ดำเนินการ'}
+            label={stepLabel}
             inputClass={inputClass}
-            allowAdd={addsSteps}
+            allowAdd={addsSteps || picking}
+            locked={picking}
+            {...(isIncident ? { requesterLabel: INCIDENT_RECORDER_TITLE } : {})}
           />
 
           {error && (
@@ -228,7 +287,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
             className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-red-600 hover:bg-red-700 text-white shadow-xs cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
-            ส่งคำร้อง
+            {isIncident ? 'ส่งบันทึก' : 'ส่งคำร้อง'}
           </button>
         </div>
       </form>

@@ -478,7 +478,7 @@ export interface KbAttachment {
 }
 
 /** 'file' lets the requester pick files; only their names and sizes are kept for now (no upload yet). */
-export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'file';
+export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'file';
 
 /** One input on a department-built form. */
 export interface FormFieldDefinition {
@@ -486,7 +486,7 @@ export interface FormFieldDefinition {
   label: string;
   type: FormFieldType;
   required: boolean;
-  /** Choices for a 'select' field. */
+  /** Choices for a 'select' field (pick one) or a 'checkbox' field (tick any number). */
   options?: string[];
 }
 

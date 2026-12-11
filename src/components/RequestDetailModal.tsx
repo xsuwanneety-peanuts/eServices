@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { ProgressThread } from './ProgressThread';
 import { ItStepPanel } from './ItStepPanel';
 import { RequestDetails } from './RequestDetails';
+import { isIncidentRequest } from '../utils/incident';
 import { ForwardPanel } from './ForwardPanel';
 import {
   X,
@@ -53,6 +54,7 @@ export const RequestDetailModal: React.FC = () => {
   }, [activeRequest?.id]);
 
   if (!activeRequest) return null;
+  const isIncident = isIncidentRequest(activeRequest);
 
   const currentStep = activeRequest.steps[activeRequest.currentStepIndex];
   const isPending = activeRequest.status === 'in_review' || activeRequest.status === 'pending';
@@ -136,10 +138,12 @@ export const RequestDetailModal: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="text-base font-bold tracking-tight">รายละเอียดคำร้อง</h3>
+                <h3 className="text-base font-bold tracking-tight">
+                  {isIncident ? 'รายละเอียด Incident' : 'รายละเอียดคำร้อง'}
+                </h3>
               </div>
               <p className="text-xs text-red-100">
-                รหัสคำร้อง: <strong className="text-white font-mono">{activeRequest.code}</strong> • {activeRequest.category}
+                {isIncident ? 'เลขที่' : 'รหัสคำร้อง'}: <strong className="text-white font-mono">{activeRequest.code}</strong> • {activeRequest.category}
               </p>
             </div>
           </div>
@@ -205,7 +209,7 @@ export const RequestDetailModal: React.FC = () => {
                 className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 shadow-xs transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4 text-slate-600" />
-                <span>ใบคำร้อง / PDF</span>
+                <span>{isIncident ? 'รายงาน / PDF' : 'ใบคำร้อง / PDF'}</span>
               </button>
             </div>
           </div>

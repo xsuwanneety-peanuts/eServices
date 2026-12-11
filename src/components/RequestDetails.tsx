@@ -3,6 +3,7 @@ import { DocumentRequest } from '../types';
 import { requestDetailSections } from '../utils/requestDetails';
 import { Download, FileText, Loader2, Paperclip } from 'lucide-react';
 import { downloadRequestFile } from '../utils/requestFiles';
+import { isIncidentRequest } from '../utils/incident';
 
 /** What the request says, as labelled fields in titled groups (the same look for every form). */
 export const RequestDetails: React.FC<{ request: DocumentRequest }> = ({ request }) => {
@@ -29,7 +30,7 @@ export const RequestDetails: React.FC<{ request: DocumentRequest }> = ({ request
         className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-sm font-bold text-slate-900 flex items-center gap-1.5"
       >
         <FileText className="w-4 h-4 text-red-600" />
-        รายละเอียดคำร้อง
+        {isIncidentRequest(request) ? 'รายละเอียดเหตุการณ์' : 'รายละเอียดคำร้อง'}
       </h4>
 
       <div className="divide-y divide-slate-100">
