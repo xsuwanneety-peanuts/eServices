@@ -5,13 +5,12 @@ import { DepartmentId, UserPersona } from '../types';
 import { ROLE_LABELS, wouldCreateCycle } from '../utils/approvers';
 import { ADMIN_EMAILS } from '../lib/firebase';
 import { isOfferedForm } from '../utils/forms';
-import { AccountSetup, MIN_PASSWORD_LENGTH, createLoginAccount } from '../utils/loginAccounts';
+import { createLoginAccount } from '../utils/loginAccounts';
 import { askConfirm } from './ConfirmDialog';
 import {
   Contact,
   KeyRound,
   Loader2,
-  Mail,
   Pencil,
   Plus,
   Search,
@@ -462,8 +461,7 @@ const EmployeeFormModal: React.FC<{ employee: UserPersona | null; onClose: () =>
   const [role, setRole] = useState<Role>(employee?.role === 'admin' ? 'director' : employee?.role ?? 'employee');
   const [reportsToId, setReportsToId] = useState(employee?.reportsToId ?? '');
   // Sign-in account: made here, so the admin does not also add the person in Firebase
-  const [accountSetup, setAccountSetup] = useState<AccountSetup>('reset_link');
-  const [password, setPassword] = useState('');
+  const [makeAccount, setMakeAccount] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const emailChanged = !isNew && email.trim().toLowerCase() !== employee.email.toLowerCase();
@@ -476,8 +474,8 @@ const EmployeeFormModal: React.FC<{ employee: UserPersona | null; onClose: () =>
       (!employee || !wouldCreateCycle(employee.id, e.id, employees))
   );
 
-  // Existing employee: make their account if it is missing, or send a new set-password link
-  const handleSendLink = async () => {
+  // Existing employee: make their account if it is missing
+  const handleMakeAccount = async () => {
     if (!employee || busy) return;
     setBusy(true);
     setError('');
@@ -486,8 +484,8 @@ const EmployeeFormModal: React.FC<{ employee: UserPersona | null; onClose: () =>
     if (!result.ok) return setError(result.message);
     showToast(
       result.created
-        ? `สร้างบัญชีและส่งลิงก์ตั้งรหัสผ่านไปที่ ${employee.email} แล้ว`
-        : `ส่งลิงก์ตั้งรหัสผ่านไปที่ ${employee.email} แล้ว`,
+        ? `สร้างบัญชีแล้ว ${employee.email} เข้าสู่ระบบด้วยอีเมลและรหัส OTP ได้เลย`
+        : `${employee.email} มีบัญชีอยู่แล้ว เข้าสู่ระบบด้วยอีเมลและรหัส OTP ได้เลย`,
       'success'
     );
   };
@@ -508,32 +506,21 @@ const EmployeeFormModal: React.FC<{ employee: UserPersona | null; onClose: () =>
       setError('อีเมลนี้มีพนักงานคนอื่นใช้อยู่แล้ว');
       return;
     }
-    if (isNew && accountSetup === 'set_password' && password.length < MIN_PASSWORD_LENGTH) {
-      setError(`รหัสผ่านเริ่มต้นต้องยาวอย่างน้อย ${MIN_PASSWORD_LENGTH} ตัวอักษร`);
-      return;
-    }
 
     // The account comes first: if it cannot be made, nothing is added and the admin can retry
     let accountNote = '';
-    if (isNew && accountSetup !== 'none') {
+    if (isNew && makeAccount) {
       setBusy(true);
       setError('');
-      const result = await createLoginAccount(
-        trimmedEmail,
-        accountSetup === 'set_password' ? password : undefined
-      );
+      const result = await createLoginAccount(trimmedEmail);
       setBusy(false);
       if (!result.ok) {
         setError(`${result.message} — ยังไม่ได้เพิ่มพนักงาน`);
         return;
       }
       accountNote = result.created
-        ? result.linkSent
-          ? ' สร้างบัญชีและส่งลิงก์ตั้งรหัสผ่านทางอีเมลแล้ว'
-          : ' สร้างบัญชีด้วยรหัสผ่านเริ่มต้นแล้ว'
-        : result.linkSent
-          ? ' อีเมลนี้มีบัญชีอยู่แล้ว ส่งลิงก์ตั้งรหัสผ่านให้แล้ว'
-          : ' อีเมลนี้มีบัญชีอยู่แล้ว รหัสผ่านเดิมไม่เปลี่ยน';
+        ? ' สร้างบัญชีแล้ว พนักงานเข้าสู่ระบบด้วยอีเมลและรหัส OTP ได้เลย'
+        : ' อีเมลนี้มีบัญชีอยู่แล้ว';
     }
 
     const data = {
@@ -686,60 +673,34 @@ const EmployeeFormModal: React.FC<{ employee: UserPersona | null; onClose: () =>
               บัญชีเข้าสู่ระบบ
             </legend>
             {isNew ? (
-              <>
-                {(
-                  [
-                    ['reset_link', 'ส่งลิงก์ให้พนักงานตั้งรหัสผ่านเองทางอีเมล', 'อีเมลต้องรับเมลได้จริง'],
-                    ['set_password', 'ตั้งรหัสผ่านเริ่มต้นให้', 'แจ้งรหัสให้พนักงานเอง เหมาะกับบัญชีทดสอบ'],
-                    ['none', 'ไม่สร้างบัญชีตอนนี้', 'มีบัญชีอยู่แล้ว หรือจะสร้างภายหลัง'],
-                  ] as [AccountSetup, string, string][]
-                ).map(([value, label, hint]) => (
-                  <label key={value} className="flex items-start gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="emp-account"
-                      value={value}
-                      checked={accountSetup === value}
-                      onChange={() => setAccountSetup(value)}
-                      className="mt-0.5 w-3.5 h-3.5 text-red-600 cursor-pointer"
-                    />
-                    <span>
-                      <span className="text-slate-800">{label}</span>
-                      <span className="block text-[11px] text-slate-400">{hint}</span>
-                    </span>
-                  </label>
-                ))}
-                {accountSetup === 'set_password' && (
-                  <div className="pl-5">
-                    <label htmlFor="emp-password" className="sr-only">
-                      รหัสผ่านเริ่มต้น
-                    </label>
-                    <input
-                      id="emp-password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      placeholder={`รหัสผ่านเริ่มต้น อย่างน้อย ${MIN_PASSWORD_LENGTH} ตัวอักษร`}
-                      className={inputClass}
-                    />
-                  </div>
-                )}
-              </>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={makeAccount}
+                  onChange={e => setMakeAccount(e.target.checked)}
+                  className="mt-0.5 w-3.5 h-3.5 accent-red-600 cursor-pointer"
+                />
+                <span>
+                  <span className="text-slate-800">สร้างบัญชีเข้าสู่ระบบให้เลย</span>
+                  <span className="block text-[11px] text-slate-400">
+                    พนักงานเข้าสู่ระบบด้วยอีเมลและรหัส OTP ที่ส่งทางอีเมล (อีเมลต้องรับเมลได้จริง)
+                  </span>
+                </span>
+              </label>
             ) : (
               <>
                 <p className="text-slate-600">
-                  สร้างบัญชีให้ถ้ายังไม่มี หรือส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่{' '}
+                  เข้าสู่ระบบด้วยอีเมลและรหัส OTP · สร้างบัญชีให้ถ้ายังไม่มี สำหรับ{' '}
                   <span className="font-mono text-slate-800">{employee.email}</span>
                 </p>
                 <button
                   type="button"
-                  onClick={handleSendLink}
+                  onClick={handleMakeAccount}
                   disabled={busy || emailChanged}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <Mail className="w-3.5 h-3.5" />
-                  ส่งลิงก์ตั้งรหัสผ่าน
+                  <KeyRound className="w-3.5 h-3.5" />
+                  สร้างบัญชีถ้ายังไม่มี
                 </button>
                 {emailChanged && (
                   <p className="text-[11px] text-amber-700">
