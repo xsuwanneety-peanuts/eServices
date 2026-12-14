@@ -1,9 +1,11 @@
 import type { KnowledgeArticle } from '../../src/types';
+import { parseServiceAccount, signInWithServiceAccount } from '../../otp-worker/src/google';
 import type { Env } from './env';
 
 // Reads Knowledge Base articles from Firestore over its REST API, signed in as the bot's own
 // Firebase account. The Firestore rules therefore still apply: the bot sees what any signed-in
-// employee sees for articles open to everyone.
+// employee sees for articles open to everyone. The system has no passwords (sign-in is by OTP), so
+// the bot signs in with a custom token made from the Firebase service-account key.
 
 interface Session {
   idToken: string;
@@ -17,22 +19,20 @@ const ARTICLES_TTL_MS = 5 * 60 * 1000;
 
 const signIn = async (env: Env, signal?: AbortSignal): Promise<string> => {
   if (session && session.expiresAt > Date.now() + 60_000) return session.idToken;
-  const res = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${env.FIREBASE_API_KEY}`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: env.BOT_EMAIL, password: env.BOT_PASSWORD, returnSecureToken: true }),
-      signal,
-    }
-  );
-  if (!res.ok) {
-    // Firebase names the reason, e.g. INVALID_LOGIN_CREDENTIALS or USER_DISABLED (no secrets in it)
-    const reason = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message;
-    throw new Error(`Bot sign-in failed (${res.status} ${reason ?? 'unknown'}) for ${env.BOT_EMAIL}`);
+  const fetchWithSignal: typeof fetch = (input, init) => fetch(input, { ...init, signal });
+  let data: { idToken: string; expiresIn: number };
+  try {
+    data = await signInWithServiceAccount(
+      parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT),
+      env.BOT_EMAIL,
+      env.FIREBASE_API_KEY,
+      fetchWithSignal
+    );
+  } catch (error) {
+    // The error's name and short status only: never any part of the key
+    throw new Error(`Bot sign-in failed (${(error as Error)?.message?.slice(0, 40) ?? 'unknown'})`);
   }
-  const data = (await res.json()) as { idToken: string; expiresIn: string };
-  session = { idToken: data.idToken, expiresAt: Date.now() + Number(data.expiresIn) * 1000 };
+  session = { idToken: data.idToken, expiresAt: Date.now() + data.expiresIn * 1000 };
   return session.idToken;
 };
 

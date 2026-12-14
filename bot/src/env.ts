@@ -12,9 +12,10 @@ export interface Env {
   GEMINI_API_KEY: string;
   /** Security token Teams shows when the outgoing webhook is created. */
   TEAMS_HMAC_SECRET: string;
-  /** The bot's own Firebase Authentication account, used to read the Knowledge Base. */
+  /** The bot's own Firebase Authentication account, used to read the Knowledge Base and write Tickets. */
   BOT_EMAIL: string;
-  BOT_PASSWORD: string;
+  /** The Firebase service-account key file (JSON) of FIREBASE_PROJECT_ID; the bot signs in with it. */
+  FIREBASE_SERVICE_ACCOUNT: string;
   /**
    * Optional: URL of a Teams Workflow ("Post to a channel when a webhook request is received").
    * Answers that take longer than Teams' 5 seconds are posted there instead of being dropped.

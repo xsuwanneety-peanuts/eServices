@@ -1,0 +1,40 @@
+# Cloudflare Worker that signs employees in with the company Backoffice OTP. Setup: otp-worker/README.md
+# The Firebase service-account key is a secret, never written here:
+#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT --env dev   (and --env uat)
+name = "jmi-eservice-otp"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[env.dev]
+name = "jmi-eservice-otp-dev"
+[env.dev.vars]
+OTP_API_URL = "https://backoffice.jaymartinsurance.co.th/page/login/service/getOTP.php"
+ALLOWED_ORIGINS = "http://localhost:3000"
+
+# Per-email limits: one code a minute, five tries a minute (Cloudflare periods are 10 or 60 s)
+[[env.dev.ratelimits]]
+name = "REQUEST_LIMITER"
+namespace_id = "1001"
+simple = { limit = 1, period = 60 }
+
+[[env.dev.ratelimits]]
+name = "VERIFY_LIMITER"
+namespace_id = "1002"
+simple = { limit = 5, period = 60 }
+
+[env.uat]
+name = "jmi-eservice-otp-uat"
+[env.uat.vars]
+OTP_API_URL = "https://backoffice.jaymartinsurance.co.th/page/login/service/getOTP.php"
+ALLOWED_ORIGINS = "https://xsuwanneety-peanuts.github.io"
+
+# Per-email limits: one code a minute, five tries a minute (Cloudflare periods are 10 or 60 s)
+[[env.uat.ratelimits]]
+name = "REQUEST_LIMITER"
+namespace_id = "2001"
+simple = { limit = 1, period = 60 }
+
+[[env.uat.ratelimits]]
+name = "VERIFY_LIMITER"
+namespace_id = "2002"
+simple = { limit = 5, period = 60 }
