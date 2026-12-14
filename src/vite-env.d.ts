@@ -13,6 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID: string;
   /** Comma-separated admin sign-in emails. */
   readonly VITE_ADMIN_EMAILS: string;
+  /** Address of the OTP sign-in Worker (otp-worker/), e.g. https://jmi-eservice-otp-dev.<account>.workers.dev */
+  readonly VITE_OTP_API_URL: string;
 }
 
 interface ImportMeta {
