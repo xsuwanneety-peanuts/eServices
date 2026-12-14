@@ -56,7 +56,11 @@ npx wrangler deploy
 npx wrangler secret put GEMINI_API_KEY
 npx wrangler secret put TEAMS_HMAC_SECRET
 npx wrangler secret put BOT_EMAIL
-npx wrangler secret put BOT_PASSWORD
+```
+
+กุญแจ service account ของ Firebase project เดียวกับใน `wrangler.toml` (Project settings > Service accounts > Generate new private key) ส่งไฟล์เข้าไปตรงๆ แล้วลบไฟล์ทิ้ง:
+```powershell
+Get-Content <ไฟล์กุญแจ>.json -Raw | npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
 ```
 
 ### 6. Workflow สำหรับส่งคำตอบขึ้นแชนเนล (แนะนำ)
@@ -135,5 +139,5 @@ Worker ตัวเดียวกันนี้รับเมลผ่าน 
 - **Gemini ไม่ว่าง:** Gemini แบบฟรีบางช่วงตอบ 503 "high demand" หรือเงียบไป บอทให้เวลาแต่ละโมเดล 8 วินาที แล้วลอง `gemini-flash-lite-latest` → `gemini-flash-latest` → โมเดลหลักอีกครั้ง ถ้าไม่ได้ทั้งหมดจะบอกให้ลองใหม่ (โมเดลชื่อตายตัวอย่าง `gemini-2.5-flash` ใช้กับ key ใหม่ไม่ได้แล้ว)
 - **ข้อมูลกับ Gemini แบบฟรี:** ตามเงื่อนไขของ Google ข้อมูลที่ส่งเข้า free tier อาจถูกนำไปใช้ปรับปรุงบริการ อย่าใส่ข้อมูลลับในบทความ "ทุกหน่วยงาน" (ใช้กับหน้า Assistance เช่นกัน)
 - **App Check:** ตอนนี้ Firestore ยังไม่บังคับ App Check บอทจึงอ่านได้ ถ้าวันหนึ่งเปิดบังคับ App Check ของ Firestore บอทจะอ่านบทความไม่ได้
-- **เปลี่ยนรหัสบัญชีบอท:** ต้อง `npx wrangler secret put BOT_PASSWORD` ใหม่ด้วย
+- **ไม่มีรหัสผ่านแล้ว:** ระบบเข้าด้วย OTP อย่างเดียว บอทเข้าบัญชี `BOT_EMAIL` ด้วยกุญแจ service account ถ้าสร้างกุญแจใหม่ ต้อง `wrangler secret put FIREBASE_SERVICE_ACCOUNT` ใหม่ด้วย (secret `BOT_PASSWORD` เดิมลบได้)
 - โค้ดคำสั่งของ AI ใช้ร่วมกับหน้า Assistance ที่ `src/utils/assistantPrompt.ts` แก้ที่เดียว ได้ผลทั้งสองที่

@@ -19,7 +19,11 @@ beforeAll(async () => {
 
 type Account = { uid: string; disabled?: boolean } | null;
 /** Fake Google + Backoffice. `accounts` answers successive lookups; `backoffice` answers each Backoffice call. */
-const world = (opts: { accounts?: Account[]; backoffice?: (body: string) => Response | Promise<Response> }) => {
+const world = (opts: {
+  accounts?: Account[];
+  employee?: { disabled?: boolean } | null;
+  backoffice?: (body: string) => Response | Promise<Response>;
+}) => {
   const accounts = [...(opts.accounts ?? [{ uid: 'u1' }])];
   const calls: { url: string; body: string }[] = [];
   const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -32,11 +36,17 @@ const world = (opts: { accounts?: Account[]; backoffice?: (body: string) => Resp
       const a = accounts.length > 1 ? accounts.shift()! : accounts[0];
       return new Response(JSON.stringify(a ? { users: [{ localId: a.uid, disabled: a.disabled }] } : {}));
     }
+    if (url.endsWith('documents:runQuery')) {
+      const e = opts.employee;
+      return new Response(JSON.stringify(e ? [{ document: { fields: { disabled: { booleanValue: !!e.disabled } } } }] : [{}]));
+    }
+    if (url.endsWith('/accounts')) return new Response(JSON.stringify({ localId: 'created-uid' }));
     if (url === OTP_URL) return opts.backoffice!(body);
     throw new Error('unexpected ' + url);
   }) as typeof fetch;
   const backofficeCalls = () => calls.filter(c => c.url === OTP_URL);
-  return { fetchFn, backofficeCalls };
+  const created = () => calls.filter(c => c.url.endsWith('/accounts'));
+  return { fetchFn, backofficeCalls, created };
 };
 
 const post = (path: string, body: unknown, origin = ORIGIN) =>
@@ -267,6 +277,39 @@ describe('rate limits (review #2, #4)', () => {
       w.fetchFn
     );
     expect(res.status).toBe(429);
+    expect(w.backofficeCalls()).toHaveLength(0);
+  });
+});
+
+
+describe('employees without an account yet (OTP only)', () => {
+  it('creates the account for an active employee, then sends the code', async () => {
+    const w = world({ accounts: [null], employee: {}, backoffice: sent('R') });
+    const res = await handle(post('/otp/request', { email: 'new@b.co' }), env, w.fetchFn);
+    expect(res.status).toBe(200);
+    expect(w.created()).toHaveLength(1);
+    expect(JSON.parse(w.created()[0].body).email).toBe('new@b.co');
+  });
+
+  it('404 and nothing created when the email is not in the directory', async () => {
+    const w = world({ accounts: [null], employee: null, backoffice: sent('R') });
+    const res = await handle(post('/otp/request', { email: 'stranger@b.co' }), env, w.fetchFn);
+    expect(res.status).toBe(404);
+    expect(w.created()).toHaveLength(0);
+    expect(w.backofficeCalls()).toHaveLength(0);
+  });
+
+  it('404 and nothing created for a switched-off employee', async () => {
+    const w = world({ accounts: [null], employee: { disabled: true }, backoffice: sent('R') });
+    const res = await handle(post('/otp/request', { email: 'gone@b.co' }), env, w.fetchFn);
+    expect(res.status).toBe(404);
+    expect(w.created()).toHaveLength(0);
+  });
+
+  it('404 for a switched-off employee even when the account exists', async () => {
+    const w = world({ accounts: [{ uid: 'u1' }], employee: { disabled: true }, backoffice: sent('R') });
+    const res = await handle(post('/otp/request', { email: 'gone@b.co' }), env, w.fetchFn);
+    expect(res.status).toBe(404);
     expect(w.backofficeCalls()).toHaveLength(0);
   });
 });

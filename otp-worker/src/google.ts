@@ -9,7 +9,13 @@ export interface ServiceAccount {
 
 /** The key file (JSON) as saved from the Firebase console; throws when a field is missing. */
 export const parseServiceAccount = (json: string): ServiceAccount => {
-  const data = JSON.parse(json) as Partial<ServiceAccount>;
+  let data: Partial<ServiceAccount>;
+  try {
+    data = JSON.parse(json) as Partial<ServiceAccount>;
+  } catch {
+    // JSON.parse messages quote the input: never let them carry part of the key
+    throw new Error('service account is not valid JSON');
+  }
   if (!data.project_id || !data.client_email || !data.private_key) throw new Error('service account incomplete');
   return { project_id: data.project_id, client_email: data.client_email, private_key: data.private_key };
 };
@@ -89,4 +95,68 @@ export const lookupUser = async (
   const data = (await res.json()) as { users?: { localId: string; disabled?: boolean }[] };
   const user = data.users?.[0];
   return user ? { uid: user.localId, disabled: user.disabled === true } : null;
+};
+
+/**
+ * The Employee Directory entry with this email (Firestore `employees`), read with the service
+ * account, or null when there is none. Throws when Google fails.
+ */
+export const findEmployee = async (
+  sa: ServiceAccount,
+  email: string,
+  fetchFn: typeof fetch = fetch
+): Promise<{ disabled: boolean } | null> => {
+  const token = await getAccessToken(sa, fetchFn);
+  const res = await fetchFn(
+    `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents:runQuery`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'employees' }],
+          where: { fieldFilter: { field: { fieldPath: 'email' }, op: 'EQUAL', value: { stringValue: email } } },
+          limit: 1,
+        },
+      }),
+    }
+  );
+  if (!res.ok) throw new Error(`employees ${res.status}`);
+  const rows = (await res.json()) as { document?: { fields?: { disabled?: { booleanValue?: boolean } } } }[];
+  const doc = rows.find(r => r.document)?.document;
+  return doc ? { disabled: doc.fields?.disabled?.booleanValue === true } : null;
+};
+
+/** Creates a sign-in account with no password (its email is proven by the OTP); returns its uid. */
+export const createUser = async (sa: ServiceAccount, email: string, fetchFn: typeof fetch = fetch): Promise<string> => {
+  const token = await getAccessToken(sa, fetchFn);
+  const res = await fetchFn(`https://identitytoolkit.googleapis.com/v1/projects/${sa.project_id}/accounts`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ email, emailVerified: true }),
+  });
+  if (!res.ok) throw new Error(`create ${res.status}`);
+  return ((await res.json()) as { localId: string }).localId;
+};
+
+/**
+ * Signs an existing account in with a custom token, for server code such as the Teams bot, so it
+ * needs no password. Returns the ID token (Firestore rules apply to it as to the person).
+ */
+export const signInWithServiceAccount = async (
+  sa: ServiceAccount,
+  email: string,
+  apiKey: string,
+  fetchFn: typeof fetch = fetch
+): Promise<{ idToken: string; expiresIn: number }> => {
+  const user = await lookupUser(sa, email, fetchFn);
+  if (!user || user.disabled) throw new Error('account missing or disabled');
+  const res = await fetchFn(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${apiKey}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: await createCustomToken(sa, user.uid), returnSecureToken: true }),
+  });
+  if (!res.ok) throw new Error(`custom sign-in ${res.status}`);
+  const data = (await res.json()) as { idToken: string; expiresIn: string };
+  return { idToken: data.idToken, expiresIn: Number(data.expiresIn) };
 };

@@ -1,5 +1,5 @@
 import type { Env, RateLimiter } from './env';
-import { createCustomToken, lookupUser, parseServiceAccount } from './google';
+import { createCustomToken, createUser, findEmployee, lookupUser, parseServiceAccount } from './google';
 import { checkProof, makeProof } from './proof';
 import { MESSAGES, corsHeaders, isOtp, normalizeEmail, parseRequestReply, parseVerifyReply } from './otp';
 
@@ -39,19 +39,25 @@ const withinLimit = async (limiter: RateLimiter | undefined, email: string) => {
   if (limiter && !(await limiter.limit({ key: email })).success) throw new Failure(429, MESSAGES.tooMany);
 };
 
-/** The account for this email, or a 404 when there is none or it is disabled. */
-const activeAccount = async (env: Env, email: string, fetchFn: typeof fetch) => {
+/**
+ * The account for this email, or a 404. Who may sign in: anyone with an enabled account, unless the
+ * Employee Directory has them switched off. An active employee with no account yet gets one when
+ * `create` is set (asking for a code), so admins only add people to the directory.
+ */
+const activeAccount = async (env: Env, email: string, fetchFn: typeof fetch, create = false) => {
   const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT);
-  const user = await lookupUser(sa, email, fetchFn);
-  if (!user || user.disabled) throw new Failure(404, MESSAGES.noAccount);
-  return { sa, uid: user.uid };
+  const [user, employee] = await Promise.all([lookupUser(sa, email, fetchFn), findEmployee(sa, email, fetchFn)]);
+  if (employee?.disabled || user?.disabled) throw new Failure(404, MESSAGES.noAccount);
+  if (user) return { sa, uid: user.uid };
+  if (!employee || !create) throw new Failure(404, MESSAGES.noAccount);
+  return { sa, uid: await createUser(sa, email, fetchFn) };
 };
 
 const requestOtp = async (body: Record<string, unknown>, env: Env, fetchFn: typeof fetch) => {
   const email = normalizeEmail(body.email);
   if (!email) throw new Failure(400, MESSAGES.badEmail);
   await withinLimit(env.REQUEST_LIMITER, email);
-  await activeAccount(env, email, fetchFn);
+  await activeAccount(env, email, fetchFn, true);
   const fields: Record<string, string> = { Email: email };
   if (body.resend === true) fields.OtpAgain = 'Y';
   const result = parseRequestReply(await callBackoffice(env, fields, fetchFn));
