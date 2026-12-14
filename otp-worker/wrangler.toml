@@ -1,0 +1,18 @@
+# Cloudflare Worker that signs employees in with the company Backoffice OTP. Setup: otp-worker/README.md
+# The Firebase service-account key is a secret, never written here:
+#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT --env dev   (and --env uat)
+name = "jmi-eservice-otp"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[env.dev]
+name = "jmi-eservice-otp-dev"
+[env.dev.vars]
+OTP_API_URL = "https://backoffice.jaymartinsurance.co.th/page/login/service/getOTP.php"
+ALLOWED_ORIGINS = "http://localhost:3000"
+
+[env.uat]
+name = "jmi-eservice-otp-uat"
+[env.uat.vars]
+OTP_API_URL = "https://backoffice.jaymartinsurance.co.th/page/login/service/getOTP.php"
+ALLOWED_ORIGINS = "https://xsuwanneety-peanuts.github.io"
