@@ -4,12 +4,14 @@ Employees sign in to JMI E-Service with their email and a 6-digit code sent by t
 Backoffice OTP API. This Cloudflare Worker sits between the web page and Backoffice:
 
 1. `POST /otp/request` `{ email, resend? }` checks that the email has an active Firebase account,
-   asks Backoffice to email a code, and returns Backoffice's reference `{ ref }`.
-2. `POST /otp/verify` `{ email, otp, ref }` asks Backoffice to check the code and, if it is right,
+   asks Backoffice to email a code, and returns Backoffice's reference with a proof `{ ref, proof }`. The proof (HMAC over email, ref
+   and expiry) ties the ref to that email for 10 minutes.
+2. `POST /otp/verify` `{ email, otp, ref, proof }` checks the proof, asks Backoffice to check the code and, if it is right,
    returns a Firebase custom token `{ token }` for the person's existing account. The page signs in
    with it, so rights, department and requests stay as they are.
 
-Only the pages in `ALLOWED_ORIGINS` may call it. It never stores codes and never logs emails,
+Only the pages in `ALLOWED_ORIGINS` may call it. Per email: one code a minute and five tries a
+minute (`[[ratelimits]]` in wrangler.toml); more gets 429. It never stores codes and never logs emails,
 codes, refs or tokens. Firestore rules are unchanged.
 
 ## Before the first deploy

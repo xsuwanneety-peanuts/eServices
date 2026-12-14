@@ -27,25 +27,29 @@ const call = async <T,>(path: string, body: unknown): Promise<T> => {
   return data;
 };
 
-/** Asks for a code by email; returns Backoffice's reference shown next to the code box. */
+/** Asks for a code by email; returns Backoffice's reference (shown next to the code box) and the
+ * Worker's proof that ties it to this email. */
 export const requestOtp = (email: string, resend: boolean) =>
-  call<{ ref: string }>('/otp/request', { email, resend });
+  call<{ ref: string; proof: string }>('/otp/request', { email, resend });
 
 /** Checks the code; returns the Firebase custom token to sign in with. */
-export const verifyOtp = async (email: string, otp: string, ref: string) =>
-  (await call<{ token: string }>('/otp/verify', { email, otp, ref })).token;
+export const verifyOtp = async (email: string, otp: string, ref: string, proof: string) =>
+  (await call<{ token: string }>('/otp/verify', { email, otp, ref, proof })).token;
 
 /** A code on its way, kept for this tab so a refresh does not lose it. */
 export interface PendingOtp {
   email: string;
   ref: string;
+  proof: string;
   sentAt: number;
+  /** "จดจำการเข้าสู่ระบบ" as ticked on the email step (not shown on the code step). */
+  remember: boolean;
 }
 
 export const loadPending = (): PendingOtp | null => {
   try {
     const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null') as PendingOtp | null;
-    if (!pending?.email || !pending.ref || Date.now() - pending.sentAt > PENDING_MAX_AGE_MS) return null;
+    if (!pending?.email || !pending.ref || !pending.proof || Date.now() - pending.sentAt > PENDING_MAX_AGE_MS) return null;
     return pending;
   } catch {
     return null;

@@ -96,9 +96,10 @@ const useResendWait = (sentAt: number | undefined) => {
 const SignInScreen: React.FC = () => {
   const [email, setEmail] = useState(readRememberedEmail);
   // On by default: signing in once per computer, as before
-  const [remember, setRemember] = useState(true);
   // A code on its way (kept through a refresh); null: asking for the email
   const [pending, setPending] = useState<PendingOtp | null>(loadPending);
+  // Kept with the pending code, so a refresh on the code step does not tick it again
+  const [remember, setRemember] = useState(() => pending?.remember ?? true);
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -115,8 +116,8 @@ const SignInScreen: React.FC = () => {
     setNotice('');
     setBusy(true);
     try {
-      const { ref } = await requestOtp(address, resend);
-      keepPending({ email: address, ref, sentAt: Date.now() });
+      const { ref, proof } = await requestOtp(address, resend);
+      keepPending({ email: address, ref, proof, sentAt: Date.now(), remember });
       setOtp('');
       setNotice(resend ? 'ส่งรหัส OTP ใหม่แล้ว' : '');
     } catch (err) {
@@ -146,11 +147,11 @@ const SignInScreen: React.FC = () => {
     }
     setBusy(true);
     try {
-      const token = await verifyOtp(pending.email, otp, pending.ref);
+      const token = await verifyOtp(pending.email, otp, pending.ref, pending.proof);
       // Remembered: stays signed in on this browser until signing out. Not remembered: only
       // until the tab or browser is closed (for shared computers)
-      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
-      saveRememberedEmail(remember ? pending.email : '');
+      await setPersistence(auth, pending.remember ? browserLocalPersistence : browserSessionPersistence);
+      saveRememberedEmail(pending.remember ? pending.email : '');
       await signInWithCustomToken(auth, token);
       savePending(null);
     } catch (err) {

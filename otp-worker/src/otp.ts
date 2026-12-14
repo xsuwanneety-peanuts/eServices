@@ -7,6 +7,7 @@ export const MESSAGES = {
   badOtp: 'กรุณาระบุรหัส OTP 6 หลัก',
   wrongOtp: 'รหัส OTP ไม่ถูกต้องหรือหมดอายุ',
   unavailable: 'ระบบส่งรหัส OTP ขัดข้อง กรุณาลองใหม่อีกครั้ง',
+  tooMany: 'ทำรายการบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
 } as const;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

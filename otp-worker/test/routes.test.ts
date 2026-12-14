@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { handle } from '../src/index';
 import type { Env } from '../src/env';
 import { MESSAGES } from '../src/otp';
+import { makeProof } from '../src/proof';
 import { jwtPart, makeKeys } from './keys';
 
 const ORIGIN = 'http://localhost:3000';
@@ -65,7 +66,9 @@ describe('POST /otp/request', () => {
     const w = world({ backoffice: sent('AB12CD') });
     const res = await handle(post('/otp/request', { email: ' Name@Jaymart.co.th ' }), env, w.fetchFn);
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ ref: 'AB12CD' });
+    const out = await json(res);
+    expect(out.ref).toBe('AB12CD');
+    expect(out.proof).toMatch(/^\d+\.[\w-]+$/);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
     expect(w.backofficeCalls()[0].body).toBe('Email=name%40jaymart.co.th');
   });
@@ -128,14 +131,16 @@ describe('POST /otp/verify', () => {
 
   it("401 with Backoffice's message when the code is wrong", async () => {
     const w = world({ backoffice: () => new Response(JSON.stringify({ status: 400, message: 'OTP หมดอายุ' })) });
-    const res = await handle(post('/otp/verify', { email: 'a@b.co', otp: '123456', ref: 'R' }), env, w.fetchFn);
+    const proof = await makeProof(env.FIREBASE_SERVICE_ACCOUNT, 'a@b.co', 'R');
+    const res = await handle(post('/otp/verify', { email: 'a@b.co', otp: '123456', ref: 'R', proof }), env, w.fetchFn);
     expect(res.status).toBe(401);
     expect((await json(res)).error).toBe('OTP หมดอายุ');
   });
 
   it('404 and no token when the account was disabled meanwhile', async () => {
     const w = world({ accounts: [{ uid: 'u1', disabled: true }], backoffice: ok });
-    const res = await handle(post('/otp/verify', { email: 'a@b.co', otp: '123456', ref: 'R' }), env, w.fetchFn);
+    const proof = await makeProof(env.FIREBASE_SERVICE_ACCOUNT, 'a@b.co', 'R');
+    const res = await handle(post('/otp/verify', { email: 'a@b.co', otp: '123456', ref: 'R', proof }), env, w.fetchFn);
     expect(res.status).toBe(404);
     expect(await json(res)).not.toHaveProperty('token');
   });
@@ -144,7 +149,12 @@ describe('POST /otp/verify', () => {
     spyLogs();
     const w = world({ accounts: [{ uid: 'uid-77' }], backoffice: ok });
     const res = await handle(
-      post('/otp/verify', { email: 'name@jaymart.co.th', otp: '123456', ref: 'AB12CD' }),
+      post('/otp/verify', {
+        email: 'name@jaymart.co.th',
+        otp: '123456',
+        ref: 'AB12CD',
+        proof: await makeProof(env.FIREBASE_SERVICE_ACCOUNT, 'name@jaymart.co.th', 'AB12CD'),
+      }),
       env,
       w.fetchFn
     );
@@ -183,5 +193,80 @@ describe('broken secret', () => {
     const res = await handle(post('/otp/request', { email: 'a@b.co' }), broken, world({}).fetchFn);
     expect(res.status).toBe(502);
     expect(seen.join('\n')).not.toContain('SECRETKEYM');
+  });
+});
+
+describe('signed ref (review #3)', () => {
+  const ok = () => new Response(JSON.stringify({ status: 200, message: 'success' }));
+
+  it('request returns a proof; verify accepts the matching email, ref and proof', async () => {
+    const w = world({ backoffice: sent('R1') });
+    const { ref, proof } = await json(await handle(post('/otp/request', { email: 'a@b.co' }), env, w.fetchFn));
+    expect(proof).toBeTruthy();
+    const w2 = world({ backoffice: ok });
+    const res = await handle(post('/otp/verify', { email: 'a@b.co', otp: '123456', ref, proof }), env, w2.fetchFn);
+    expect(res.status).toBe(200);
+  });
+
+  it("rejects someone else's ref and proof used with a victim's email, without calling Backoffice", async () => {
+    const w = world({ backoffice: sent('MINE') });
+    const mine = await json(await handle(post('/otp/request', { email: 'me@b.co' }), env, w.fetchFn));
+    const w2 = world({ backoffice: ok });
+    const res = await handle(
+      post('/otp/verify', { email: 'victim@b.co', otp: '123456', ref: mine.ref, proof: mine.proof }),
+      env,
+      w2.fetchFn
+    );
+    expect(res.status).toBe(401);
+    expect((await json(res)).error).toBe(MESSAGES.wrongOtp);
+    expect(w2.backofficeCalls()).toHaveLength(0);
+  });
+
+  it('rejects a missing proof', async () => {
+    const w = world({ backoffice: ok });
+    const res = await handle(post('/otp/verify', { email: 'a@b.co', otp: '123456', ref: 'R' }), env, w.fetchFn);
+    expect(res.status).toBe(401);
+    expect(w.backofficeCalls()).toHaveLength(0);
+  });
+
+  it('rejects a proof older than 10 minutes', async () => {
+    const w = world({ backoffice: sent('R2') });
+    const { ref, proof } = await json(await handle(post('/otp/request', { email: 'a@b.co' }), env, w.fetchFn));
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 10 * 60_000 + 1000);
+    const w2 = world({ backoffice: ok });
+    const res = await handle(post('/otp/verify', { email: 'a@b.co', otp: '123456', ref, proof }), env, w2.fetchFn);
+    vi.useRealTimers();
+    expect(res.status).toBe(401);
+    expect(w2.backofficeCalls()).toHaveLength(0);
+  });
+});
+
+describe('rate limits (review #2, #4)', () => {
+  const limiter = (allow: boolean) => {
+    const keys: string[] = [];
+    return { keys, limit: async ({ key }: { key: string }) => (keys.push(key), { success: allow }) };
+  };
+
+  it('429 on /otp/request over the per-email limit, without calling Backoffice', async () => {
+    const l = limiter(false);
+    const w = world({ backoffice: sent('X') });
+    const res = await handle(post('/otp/request', { email: ' A@B.co ' }), { ...env, REQUEST_LIMITER: l }, w.fetchFn);
+    expect(res.status).toBe(429);
+    expect((await json(res)).error).toBe(MESSAGES.tooMany);
+    expect(l.keys).toEqual(['a@b.co']);
+    expect(w.backofficeCalls()).toHaveLength(0);
+  });
+
+  it('429 on /otp/verify over the per-email limit, without calling Backoffice', async () => {
+    const l = limiter(false);
+    const w = world({ backoffice: () => new Response('{}') });
+    const res = await handle(
+      post('/otp/verify', { email: 'a@b.co', otp: '123456', ref: 'R', proof: 'x' }),
+      { ...env, VERIFY_LIMITER: l },
+      w.fetchFn
+    );
+    expect(res.status).toBe(429);
+    expect(w.backofficeCalls()).toHaveLength(0);
   });
 });

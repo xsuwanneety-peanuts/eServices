@@ -6,4 +6,12 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   /** Secret: the Firebase service-account key file, as JSON. */
   FIREBASE_SERVICE_ACCOUNT: string;
+  /** Rate limits per email (wrangler.toml [[ratelimits]]); skipped when not bound. */
+  REQUEST_LIMITER?: RateLimiter;
+  VERIFY_LIMITER?: RateLimiter;
+}
+
+/** Cloudflare's rate-limiting binding. */
+export interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }

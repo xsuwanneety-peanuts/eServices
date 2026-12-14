@@ -1,10 +1,12 @@
-import type { Env } from './env';
+import type { Env, RateLimiter } from './env';
 import { createCustomToken, lookupUser, parseServiceAccount } from './google';
+import { checkProof, makeProof } from './proof';
 import { MESSAGES, corsHeaders, isOtp, normalizeEmail, parseRequestReply, parseVerifyReply } from './otp';
 
 // Sign-in with the company Backoffice OTP:
-//   POST /otp/request {email, resend?} → {ref}     the employee gets a code by email
-//   POST /otp/verify  {email, otp, ref} → {token}  a Firebase custom token for their existing account
+//   POST /otp/request {email, resend?} → {ref, proof}     the employee gets a code by email
+//   POST /otp/verify  {email, otp, ref, proof} → {token}  a Firebase custom token for their account
+// The proof ties the ref to the email for 10 minutes; codes are rate-limited per email.
 // Only the web pages in ALLOWED_ORIGINS may call it. Never logs emails, codes, refs or tokens.
 
 const BACKOFFICE_TIMEOUT_MS = 15_000;
@@ -33,6 +35,10 @@ const callBackoffice = async (env: Env, fields: Record<string, string>, fetchFn:
   }
 };
 
+const withinLimit = async (limiter: RateLimiter | undefined, email: string) => {
+  if (limiter && !(await limiter.limit({ key: email })).success) throw new Failure(429, MESSAGES.tooMany);
+};
+
 /** The account for this email, or a 404 when there is none or it is disabled. */
 const activeAccount = async (env: Env, email: string, fetchFn: typeof fetch) => {
   const sa = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT);
@@ -44,18 +50,22 @@ const activeAccount = async (env: Env, email: string, fetchFn: typeof fetch) => 
 const requestOtp = async (body: Record<string, unknown>, env: Env, fetchFn: typeof fetch) => {
   const email = normalizeEmail(body.email);
   if (!email) throw new Failure(400, MESSAGES.badEmail);
+  await withinLimit(env.REQUEST_LIMITER, email);
   await activeAccount(env, email, fetchFn);
   const fields: Record<string, string> = { Email: email };
   if (body.resend === true) fields.OtpAgain = 'Y';
   const result = parseRequestReply(await callBackoffice(env, fields, fetchFn));
-  if (!result.ok) throw new Failure(502, result.message);
-  return { ref: result.ref };
+  if (!result.ok || !result.ref) throw new Failure(502, result.ok ? MESSAGES.unavailable : result.message);
+  return { ref: result.ref, proof: await makeProof(env.FIREBASE_SERVICE_ACCOUNT, email, result.ref) };
 };
 
 const verifyOtp = async (body: Record<string, unknown>, env: Env, fetchFn: typeof fetch) => {
   const email = normalizeEmail(body.email);
   if (!email) throw new Failure(400, MESSAGES.badEmail);
+  await withinLimit(env.VERIFY_LIMITER, email);
   if (!isOtp(body.otp) || typeof body.ref !== 'string' || body.ref === '') throw new Failure(400, MESSAGES.badOtp);
+  if (!(await checkProof(env.FIREBASE_SERVICE_ACCOUNT, email, body.ref, body.proof)))
+    throw new Failure(401, MESSAGES.wrongOtp);
   const result = parseVerifyReply(await callBackoffice(env, { Email: email, otp: body.otp, ref: body.ref }, fetchFn));
   if (!result.ok) throw new Failure(result.message === MESSAGES.unavailable ? 502 : 401, result.message);
   // Checked again after the code: an account disabled while the code was on its way gets no token
