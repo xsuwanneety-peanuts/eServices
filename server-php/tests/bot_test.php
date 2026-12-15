@@ -1,0 +1,351 @@
+<?php
+
+define('T_TEAMS_SECRET', base64_encode('teams-secret-bytes'));
+
+function bot_config($dir, $workflow = 'https://workflow.example/post')
+{
+    return array(
+        'SERVICE_ACCOUNT_JSON' => file_get_contents(__DIR__ . '/fixtures/test-service-account.json'),
+        'DATA_DIR' => $dir,
+        'FIREBASE_API_KEY' => 'WEBKEY',
+        'BOT_EMAIL' => 'teams-bot@jmi.local',
+        'AI_PROVIDER' => 'gemini',
+        'GEMINI_API_KEY' => 'GEMKEY',
+        'GEMINI_MODEL' => '',
+        'ANTHROPIC_API_KEY' => 'CLAUDEKEY',
+        'CLAUDE_MODEL' => '',
+        'TEAMS_HMAC_SECRET' => T_TEAMS_SECRET,
+        'TEAMS_WORKFLOW_URL' => $workflow,
+    );
+}
+
+/** The same settings with the Claude draft switched on. */
+function claude_config($dir, $workflow = 'https://workflow.example/post')
+{
+    $config = bot_config($dir, $workflow);
+    $config['AI_PROVIDER'] = 'claude';
+    return $config;
+}
+
+function signed($raw)
+{
+    return 'HMAC ' . base64_encode(hash_hmac('sha256', $raw, base64_decode(T_TEAMS_SECRET), true));
+}
+
+function fixed_clock()
+{
+    return function () {
+        return 1000.0;
+    };
+}
+
+function gemini_text($text)
+{
+    return array(200, array('candidates' => array(array('content' => array('parts' => array(array('text' => $text)))))));
+}
+
+/** A Claude reply: a (hidden) thinking block, then the answer text. */
+function claude_reply($text)
+{
+    return array(200, array(
+        'type' => 'message',
+        'role' => 'assistant',
+        'content' => array(array('type' => 'thinking', 'thinking' => '', 'signature' => 'sig'), array('type' => 'text', 'text' => $text)),
+        'stop_reason' => 'end_turn',
+    ));
+}
+
+/** Google, Firestore articles and the AI; $answers answer each AI call in turn (the last repeats), Gemini or Claude. */
+function bot_world($answers, &$calls, $articles = null)
+{
+    $state = array('answers' => $answers);
+    $next = function () use (&$state) {
+        return count($state['answers']) > 1 ? array_shift($state['answers']) : $state['answers'][0];
+    };
+    if ($articles === null) {
+        $articles = array(array('document' => array(
+            'name' => 'projects/p/databases/(default)/documents/kbArticles/a1',
+            'fields' => array(
+                'title' => array('stringValue' => 'ระเบียบการลาป่วยของบริษัท'),
+                'summary' => array('stringValue' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์'),
+                'tags' => array('arrayValue' => array('values' => array(array('stringValue' => 'ลา')))),
+                'visibility' => array('stringValue' => 'all'),
+            ),
+        )));
+    }
+    return fake_http(array(
+        array('oauth2.googleapis.com', array(200, array('access_token' => 'AT', 'expires_in' => 3600))),
+        array('accounts:lookup', array(200, array('users' => array(array('localId' => 'BOT'))))),
+        array('signInWithCustomToken', array(200, array('idToken' => 'BOTID', 'expiresIn' => '3600'))),
+        array('documents:runQuery', array(200, $articles)),
+        array('generativelanguage.googleapis.com', $next),
+        array('api.anthropic.com', $next),
+        array('workflow.example', array(202, '')),
+    ), $calls);
+}
+
+function teams_body($text, $name = 'Somchai')
+{
+    return json_encode(array('type' => 'message', 'text' => $text, 'from' => array('name' => $name)));
+}
+
+function calls_matching($calls, $part)
+{
+    $found = array();
+    foreach ($calls as $c) if (strpos($c['url'], $part) !== false) $found[] = $c;
+    return $found;
+}
+
+test('the bot texts match bot/src/index.ts', function () {
+    $expected = json_decode(file_get_contents(__DIR__ . '/fixtures/bot-texts.json'), true);
+    foreach ($expected as $key => $text) eq(bot_text($key), $text, $key);
+});
+
+test('Teams signature: right, wrong and missing', function () {
+    $raw = '{"text":"hi"}';
+    eq(verify_teams_signature($raw, signed($raw), T_TEAMS_SECRET), true);
+    eq(verify_teams_signature($raw . ' ', signed($raw), T_TEAMS_SECRET), false);
+    eq(verify_teams_signature($raw, null, T_TEAMS_SECRET), false);
+    eq(verify_teams_signature($raw, signed($raw), ''), false);
+});
+
+test('Teams signature matches the Worker', function () {
+    // verifyTeamsSignature in bot/src/teams.ts: base64(HMAC-SHA256(base64decode(secret), raw))
+    $raw = '{"text":"<at>น้องบอท</at> ลาป่วย"}';
+    $secret = base64_encode('0123456789abcdef0123456789abcdef');
+    eq(verify_teams_signature($raw, 'HMAC ' . base64_encode(hash_hmac('sha256', $raw, '0123456789abcdef0123456789abcdef', true)), $secret), true);
+});
+
+test('question cleanup drops the mention, tags and entities', function () {
+    eq(question_from_teams_text('<at>น้องบอท</at>&nbsp;ลาป่วย  ต้อง<b>แนบ</b> &amp; ส่ง?'), 'ลาป่วย ต้อง แนบ & ส่ง?');
+});
+
+test('401 without a valid signature, and nothing is called', function () {
+    $raw = teams_body('<at>บอท</at> ลาป่วย');
+    $out = bot_handle($raw, 'HMAC wrong', bot_config(temp_dir()), bot_world(array(gemini_text('x')), $calls), 1000, fixed_clock());
+    eq($out['reply'][0], 401);
+    eq(count($calls), 0);
+});
+
+test('a short question gets the help text', function () {
+    $raw = teams_body('<at>บอท</at> ?');
+    $out = bot_handle($raw, signed($raw), bot_config(temp_dir()), bot_world(array(gemini_text('x')), $calls), 1000, fixed_clock());
+    eq(json_decode($out['reply'][2], true), array('type' => 'message', 'text' => bot_text('HELP')));
+    eq($out['later'], null);
+});
+
+test('with a Workflow: replies at once, then posts the answer card', function () {
+    $raw = teams_body('<at>บอท</at> ลาป่วยต้องมีใบรับรองแพทย์ไหม');
+    $out = bot_handle($raw, signed($raw), bot_config(temp_dir()), bot_world(array(gemini_text('ต้องมีค่ะ')), $calls), 1000, fixed_clock());
+    eq(json_decode($out['reply'][2], true), array('type' => 'message', 'text' => bot_text('RECEIVED')));
+    eq(count($calls), 0, 'nothing asked before the reply');
+    call_user_func($out['later']);
+    $posts = calls_matching($calls, 'workflow.example');
+    eq(count($posts), 1);
+    $card = json_decode($posts[0]['body'], true);
+    eq($card['attachments'][0]['contentType'], 'application/vnd.microsoft.card.adaptive');
+    $blocks = $card['attachments'][0]['content']['body'];
+    eq($blocks[0]['text'], 'คำตอบสำหรับ คุณSomchai');
+    eq($blocks[1]['text'], '❓ ลาป่วยต้องมีใบรับรองแพทย์ไหม');
+    eq($blocks[2]['text'], 'ต้องมีค่ะ' . bot_text('FOOTER'));
+});
+
+test('without a Workflow: the answer is the reply', function () {
+    $raw = teams_body('<at>บอท</at> ลาป่วยต้องมีใบรับรองแพทย์ไหม');
+    $out = bot_handle($raw, signed($raw), bot_config(temp_dir(), ''), bot_world(array(gemini_text('ต้องมีค่ะ')), $calls), 1000, fixed_clock());
+    eq($out['later'], null);
+    eq(json_decode($out['reply'][2], true), array('type' => 'message', 'text' => 'ต้องมีค่ะ' . bot_text('FOOTER')));
+});
+
+// ---- Gemini (the default AI) ----
+
+test('Gemini is the default: it gets the bot rules, the closest article in full and the others by title', function () {
+    $answer = bot_answer('ลาป่วยต้องมีใบรับรองแพทย์ไหม', bot_config(temp_dir()), bot_world(array(gemini_text('ok')), $calls), temp_dir(), 1000, 30, fixed_clock());
+    eq($answer, 'ok');
+    eq(count(calls_matching($calls, 'api.anthropic.com')), 0, 'Claude not asked');
+    $asked = calls_matching($calls, 'generativelanguage');
+    eq(count($asked), 1);
+    ok(strpos($asked[0]['url'], 'models/gemini-3.1-flash-lite:generateContent') !== false, 'main model first');
+    eq($asked[0]['headers']['x-goog-api-key'], 'GEMKEY');
+    $sent = json_decode($asked[0]['body'], true);
+    eq($sent['systemInstruction']['parts'][0]['text'], bot_text('BOT_INSTRUCTION'));
+    eq($sent['generationConfig']['maxOutputTokens'], 1500);
+    $text = $sent['contents'][0]['parts'][0]['text'];
+    ok(strpos($text, "คำถามของผู้ใช้:\nลาป่วยต้องมีใบรับรองแพทย์ไหม") === 0, 'question first');
+    ok(strpos($text, '[บทความ Knowledge Base: ระเบียบการลาป่วยของบริษัท]') !== false, 'stored article in full');
+    ok(strpos($text, '[บทความอื่นใน Knowledge Base (มีแค่ชื่อ)]') !== false, 'other titles');
+});
+
+test('Gemini: a busy model falls back to the next one', function () {
+    $answer = bot_answer('ลาป่วย', bot_config(temp_dir()), bot_world(array(array(503, 'busy'), gemini_text('ตอบจากตัวสำรอง')), $calls), temp_dir(), 1000, 30, fixed_clock());
+    eq($answer, 'ตอบจากตัวสำรอง');
+    $asked = calls_matching($calls, 'generativelanguage');
+    ok(strpos($asked[1]['url'], 'models/gemini-flash-lite-latest:') !== false, 'fallback model');
+});
+
+test('Gemini: every model busy, out of quota or silent gives the matching Thai message', function () {
+    eq(bot_answer('ลาป่วย', bot_config(temp_dir()), bot_world(array(array(503, 'busy')), $c1), temp_dir(), 1000, 30, fixed_clock()),
+        'ตอนนี้ระบบ AI ของ Google มีคนใช้งานหนาแน่น ลองถามใหม่อีกสักครู่นะคะ');
+    eq(count(calls_matching($c1, 'generativelanguage')), 4, 'main, two fallbacks, main again');
+    eq(bot_answer('ลาป่วย', bot_config(temp_dir()), bot_world(array(array(429, 'quota')), $c2), temp_dir(), 1000, 30, fixed_clock()),
+        'ตอนนี้มีคนถามเยอะเกินโควตาฟรีของ AI ลองถามใหม่อีกสักครู่นะคะ');
+    eq(bot_answer('ลาป่วย', bot_config(temp_dir()), bot_world(array('down'), $c3), temp_dir(), 1000, 30, fixed_clock()),
+        'ตอนนี้ระบบ AI ของ Google ตอบช้ามาก ลองถามใหม่อีกสักครู่นะคะ');
+});
+
+test('AI_PROVIDER: only "claude" switches to Claude', function () {
+    eq(ai_provider(array()), 'gemini');
+    eq(ai_provider(array('AI_PROVIDER' => '')), 'gemini');
+    eq(ai_provider(array('AI_PROVIDER' => 'gemini')), 'gemini');
+    eq(ai_provider(array('AI_PROVIDER' => ' Claude ')), 'claude');
+    eq(ai_provider(array('AI_PROVIDER' => 'openai')), 'gemini');
+});
+
+// ---- Claude (draft, AI_PROVIDER 'claude') ----
+
+test('Claude gets the bot rules, the closest article in full and the others by title', function () {
+    $answer = bot_answer('ลาป่วยต้องมีใบรับรองแพทย์ไหม', claude_config(temp_dir()), bot_world(array(claude_reply('ok')), $calls), temp_dir(), 1000, 30, fixed_clock());
+    eq($answer, 'ok');
+    $asked = calls_matching($calls, 'api.anthropic.com');
+    eq(count($asked), 1);
+    eq($asked[0]['url'], 'https://api.anthropic.com/v1/messages');
+    eq($asked[0]['method'], 'POST');
+    eq($asked[0]['headers']['x-api-key'], 'CLAUDEKEY');
+    eq($asked[0]['headers']['anthropic-version'], '2026-10-21');
+    eq($asked[0]['headers']['anthropic-beta'], 'server-side-fallback-2026-07-01');
+    $sent = json_decode($asked[0]['body'], true);
+    eq($sent['model'], 'claude-opus-5-5');
+    eq($sent['system'], bot_text('BOT_INSTRUCTION'));
+    eq($sent['max_tokens'], 4096);
+    eq($sent['output_config'], array('effort' => 'low'));
+    eq($sent['fallbacks'], 'default');
+    // Rejected by the API version used: sampling settings and a thinking budget
+    foreach (array('temperature', 'top_p', 'top_k', 'thinking') as $field) ok(!isset($sent[$field]), $field . ' must not be sent');
+    eq(count($sent['messages']), 1);
+    eq($sent['messages'][0]['role'], 'user');
+    $text = $sent['messages'][0]['content'];
+    ok(strpos($text, "คำถามของผู้ใช้:\nลาป่วยต้องมีใบรับรองแพทย์ไหม") === 0, 'question first');
+    ok(strpos($text, '[บทความ Knowledge Base: ระเบียบการลาป่วยของบริษัท]') !== false, 'stored article in full');
+    ok(strpos($text, '[บทความอื่นใน Knowledge Base (มีแค่ชื่อ)]') !== false, 'other titles');
+});
+
+test('CLAUDE_MODEL picks another model', function () {
+    $config = claude_config(temp_dir());
+    $config['CLAUDE_MODEL'] = 'claude-sonnet-5-5';
+    bot_answer('ลาป่วย', $config, bot_world(array(claude_reply('ok')), $calls), temp_dir(), 1000, 30, fixed_clock());
+    $asked = calls_matching($calls, 'api.anthropic.com');
+    $sent = json_decode($asked[0]['body'], true);
+    eq($sent['model'], 'claude-sonnet-5-5');
+});
+
+test('models without server-side fallback get neither the field nor its beta header', function () {
+    $config = claude_config(temp_dir());
+    $config['CLAUDE_MODEL'] = 'claude-haiku-5-5';
+    bot_answer('ลาป่วย', $config, bot_world(array(claude_reply('ok')), $calls), temp_dir(), 1000, 30, fixed_clock());
+    $asked = calls_matching($calls, 'api.anthropic.com');
+    $sent = json_decode($asked[0]['body'], true);
+    eq($sent['model'], 'claude-haiku-5-5');
+    ok(!isset($sent['fallbacks']), 'no fallbacks field');
+    ok(!isset($asked[0]['headers']['anthropic-beta']), 'no beta header');
+});
+
+test("an API error gives Anthropic's reason, never the key", function () {
+    $body = json_encode(array('type' => 'error', 'error' => array('type' => 'invalid_request_error', 'message' => 'Your credit balance is too low to access the Anthropic API.')));
+    try {
+        claude_answer('s', 'q', claude_config(temp_dir()), bot_world(array(array(400, $body)), $calls), 2000.0, fixed_clock());
+        ok(false, 'no exception');
+    } catch (Exception $e) {
+        eq($e->getMessage(), 'Claude error 400: invalid_request_error: Your credit balance is too low to access the Anthropic API.');
+    }
+    eq(claude_error_reason('<html>'), '');
+});
+
+test('only text blocks make the answer (thinking and fallback blocks are skipped)', function () {
+    $reply = array(200, array('content' => array(
+        array('type' => 'thinking', 'thinking' => 'ไม่ควรเห็น', 'signature' => 's'),
+        array('type' => 'fallback', 'from' => array('model' => 'a'), 'to' => array('model' => 'b')),
+        array('type' => 'text', 'text' => 'ส่วนแรก '),
+        array('type' => 'text', 'text' => 'ส่วนหลัง'),
+    ), 'stop_reason' => 'end_turn'));
+    eq(bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array($reply), $calls), temp_dir(), 1000, 30, fixed_clock()), 'ส่วนแรก ส่วนหลัง');
+});
+
+test('a declined question gets a polite Thai answer', function () {
+    $reply = array(200, array('content' => array(), 'stop_reason' => 'refusal', 'stop_details' => array('type' => 'refusal', 'category' => null)));
+    eq(bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array($reply), $calls), temp_dir(), 1000, 30, fixed_clock()),
+        'ขอโทษค่ะ หนูตอบคำถามนี้ไม่ได้ ลองถามใหม่ด้วยคำอื่น หรือติดต่อหน่วยงานที่รับผิดชอบนะคะ');
+});
+
+test('an empty answer asks to rephrase', function () {
+    eq(bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array(claude_reply('  ')), $calls), temp_dir(), 1000, 30, fixed_clock()),
+        'ขอโทษค่ะ หนูหาคำตอบไม่ได้ ลองถามใหม่ด้วยคำอื่นนะคะ');
+});
+
+test('articles are read as the bot account and cached', function () {
+    $dir = temp_dir();
+    $http = bot_world(array(gemini_text('ok')), $calls);
+    bot_answer('ลาป่วย', bot_config($dir), $http, $dir, 1000, 30, fixed_clock());
+    bot_answer('ลาป่วย', bot_config($dir), $http, $dir, 1100, 30, fixed_clock());
+    $reads = calls_matching($calls, 'documents:runQuery');
+    eq(count($reads), 1);
+    eq($reads[0]['headers']['Authorization'], 'Bearer BOTID');
+});
+
+test('a busy or overloaded API is asked once more', function () {
+    foreach (array(429, 500, 503, 529) as $status) {
+        $answer = bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array(array($status, 'busy'), claude_reply('ตอบรอบสอง')), $calls), temp_dir(), 1000, 30, fixed_clock());
+        eq($answer, 'ตอบรอบสอง', 'status ' . $status);
+        eq(count(calls_matching($calls, 'api.anthropic.com')), 2, 'status ' . $status);
+    }
+});
+
+test('still busy, out of quota or silent after two tries gives the matching Thai message', function () {
+    eq(bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array(array(529, 'overloaded')), $c1), temp_dir(), 1000, 30, fixed_clock()),
+        'ตอนนี้ระบบ AI มีคนใช้งานหนาแน่น ลองถามใหม่อีกสักครู่นะคะ');
+    eq(count(calls_matching($c1, 'api.anthropic.com')), 2, 'two tries only');
+    eq(bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array(array(429, 'quota')), $c2), temp_dir(), 1000, 30, fixed_clock()),
+        'ตอนนี้มีคนถามเยอะเกินโควตาของ AI ลองถามใหม่อีกสักครู่นะคะ');
+    eq(bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array('down'), $c3), temp_dir(), 1000, 30, fixed_clock()),
+        'ตอนนี้ระบบ AI ตอบช้ามาก ลองถามใหม่อีกสักครู่นะคะ');
+});
+
+test('a wrong key, billing problem or bad request gives the sorry message once, without retrying', function () {
+    foreach (array(400, 401, 402, 403, 404) as $status) {
+        $GLOBALS['log_sink'] = array();
+        eq(bot_answer('ลาป่วย', claude_config(temp_dir()), bot_world(array(array($status, array('type' => 'error'))), $calls), temp_dir(), 1000, 30, fixed_clock()),
+            bot_text('FAILED'), 'status ' . $status);
+        eq(count(calls_matching($calls, 'api.anthropic.com')), 1, 'status ' . $status);
+        ok(strpos(implode("\n", $GLOBALS['log_sink']), 'CLAUDEKEY') === false, 'key in log');
+        unset($GLOBALS['log_sink']);
+    }
+});
+
+test('a spent budget says it took too long', function () {
+    $ticks = array(1000.0);
+    $clock = function () use (&$ticks) {
+        $t = $ticks[0];
+        $ticks[0] += 10;
+        return $t;
+    };
+    eq(bot_answer('ลาป่วย', bot_config(temp_dir()), bot_world(array(gemini_text('late')), $calls), temp_dir(), 1000, 5, $clock), bot_text('TOO_SLOW'));
+});
+
+test('a failure reading articles gives the sorry message and logs no question', function () {
+    $GLOBALS['log_sink'] = array();
+    $http = fake_http(array(array('oauth2', array(500, 'x'))), $calls);
+    eq(bot_answer('คำถามลับมาก', bot_config(temp_dir()), $http, temp_dir(), 1000, 30, fixed_clock()), bot_text('FAILED'));
+    ok(strpos(implode("\n", $GLOBALS['log_sink']), 'คำถามลับมาก') === false, 'question in log');
+    unset($GLOBALS['log_sink']);
+});
+
+test('Firestore typed values become plain values', function () {
+    eq(firestore_fields(array(
+        's' => array('stringValue' => 'a'),
+        'n' => array('integerValue' => '3'),
+        'b' => array('booleanValue' => true),
+        'l' => array('arrayValue' => array('values' => array(array('stringValue' => 'x')))),
+        'm' => array('mapValue' => array('fields' => array('k' => array('stringValue' => 'v')))),
+        'e' => array('arrayValue' => array()),
+        'z' => array('nullValue' => null),
+    )), array('s' => 'a', 'n' => 3.0, 'b' => true, 'l' => array('x'), 'm' => array('k' => 'v'), 'e' => array(), 'z' => null));
+});
