@@ -12,6 +12,7 @@ const newestFirst = (a: DocumentRequest, b: DocumentRequest) =>
 import { deleteRequestFile, filesInDraftState } from '../utils/requestFiles';
 import {
   FilePen,
+  FileText,
   Trash2,
   ChevronRight,
   ShieldCheck,
@@ -197,12 +198,14 @@ export const DashboardView: React.FC = () => {
       <div className={`grid grid-cols-1 gap-5 ${showQueue ? 'lg:grid-cols-5' : ''}`}>
       {/* Approver queue: requests whose current step is waiting on this user */}
       {showQueue && (
-        <div className="lg:col-span-2 flex flex-col bg-white rounded-2xl p-5 sm:p-6 border-2 border-red-300 shadow-sm space-y-3">
-          <div className="flex items-center space-x-2">
-            <ShieldCheck className="w-4 h-4 text-red-600" />
+        <div className="lg:col-span-2 flex flex-col bg-white rounded-2xl p-5 sm:p-6 border border-amber-200 border-t-4 border-t-amber-400 shadow-sm space-y-3">
+          <div className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-100">
+            <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </span>
             {/* An admin may act on every request waiting for approval, not only their own */}
-            <h2 className="text-base font-bold text-slate-900">{isAdminLogin ? 'คำร้องรออนุมัติ' : 'รอฉันอนุมัติ'}</h2>
-            <span className="text-xs bg-red-50 text-red-700 font-bold px-2 py-0.5 rounded-full">
+            <h2 className="text-base font-bold text-amber-900">{isAdminLogin ? 'คำร้องรออนุมัติ' : 'รอฉันอนุมัติ'}</h2>
+            <span className="text-xs bg-white border border-amber-200 text-amber-800 font-bold px-2 py-0.5 rounded-full">
               {approvalQueue.length}
             </span>
           </div>
@@ -245,11 +248,16 @@ export const DashboardView: React.FC = () => {
       )}
 
       {/* Main Section: Requests List */}
-      <div className={`${showQueue ? 'lg:col-span-3' : ''} min-w-0 flex flex-col lg:min-h-[47rem] bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-xs space-y-4`}>
+      <div className={`${showQueue ? 'lg:col-span-3' : ''} min-w-0 flex flex-col lg:min-h-[47rem] bg-white rounded-2xl p-4 sm:p-6 border border-emerald-200 border-t-4 border-t-emerald-400 shadow-xs space-y-4`}>
         {/* Controls Bar: title and search on one line, the filter tabs under them */}
         <div className="space-y-3 pb-3 border-b border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-base font-bold text-slate-900 whitespace-nowrap shrink-0">{showingDrafts ? 'ฉบับร่างของฉัน' : listTitle}</h2>
+            <h2 className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-100 text-base font-bold text-emerald-900 whitespace-nowrap shrink-0">
+              <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                {showingDrafts ? <FilePen className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+              </span>
+              {showingDrafts ? 'ฉบับร่างของฉัน' : listTitle}
+            </h2>
 
             {/* Search Input */}
             <div className="relative w-full sm:w-56 shrink-0">
@@ -284,7 +292,7 @@ export const DashboardView: React.FC = () => {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              รอตรวจสอบ ({pendingCount})
+              รออนุมัติ ({pendingCount})
             </button>
             <button
               onClick={() => setFilterStatus('approved')}
@@ -444,7 +452,7 @@ export const DashboardView: React.FC = () => {
                       {isApproved
                         ? 'อนุมัติแล้ว'
                         : isPending
-                        ? 'รอตรวจสอบ'
+                        ? 'รออนุมัติ'
                         : 'ตีกลับ'}
                     </span>
 

@@ -7,9 +7,9 @@ import { EMAIL_TICKET_CATEGORIES, categoryFromSubject } from './emailTickets';
 // rejected or sent back) always sit in เสร็จสิ้น.
 
 export const WORK_COLUMNS: { key: WorkStatus; label: string }[] = [
-  { key: 'todo', label: 'รอรับดำเนินการ' },
-  { key: 'doing', label: 'กำลังทำ' },
-  { key: 'waiting', label: 'รอตรวจ / รอตอบกลับ' },
+  { key: 'todo', label: 'เตรียมดำเนินการ' },
+  { key: 'doing', label: 'กำลังดำเนินการ' },
+  { key: 'waiting', label: 'รอตรวจ/รอตอบกลับ' },
   { key: 'done', label: 'เสร็จสิ้น' },
 ];
 

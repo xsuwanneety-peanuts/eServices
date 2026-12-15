@@ -30,6 +30,7 @@ import {
   BellRing,
   CalendarDays,
   ChevronDown,
+  FileText,
   FolderKanban,
   KanbanSquare,
   ListTodo,
@@ -72,7 +73,7 @@ const CHANNELS: [Channel, string][] = [
   ['all', 'ทั้งหมด'],
   ['form', 'แบบฟอร์ม'],
   ['email', 'อีเมล'],
-  ['task', 'Team Tasks'],
+  ['task', 'โปรเจกต์'],
 ];
 
 /** People with nobody above them in the department come first, then down the chain. */
@@ -88,6 +89,33 @@ const teamOrder = (members: UserPersona[]) => {
 };
 
 const channelOf = (r: DocumentRequest): Channel => (r.email ? 'email' : 'form');
+
+// One colour per kind of work, the same on the filter buttons, board cards and table rows
+const CHANNEL_TONE: Record<Channel, { dot: string; pill: string; on: string }> = {
+  all: { dot: 'bg-slate-400', pill: 'bg-slate-50 text-slate-700 border-slate-200', on: 'bg-slate-700 border-slate-700 text-white' },
+  form: { dot: 'bg-red-500', pill: 'bg-red-50 text-red-700 border-red-200', on: 'bg-red-600 border-red-600 text-white' },
+  email: { dot: 'bg-violet-500', pill: 'bg-violet-50 text-violet-700 border-violet-200', on: 'bg-violet-600 border-violet-600 text-white' },
+  task: { dot: 'bg-sky-500', pill: 'bg-sky-50 text-sky-700 border-sky-200', on: 'bg-sky-600 border-sky-600 text-white' },
+};
+const pillBase = 'inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-full border text-[11px] font-bold';
+
+/** The coloured label of a request: its code, with a form or mail icon. */
+const RequestPill: React.FC<{ r: DocumentRequest }> = ({ r }) => {
+  const Icon = r.email ? Mail : FileText;
+  return (
+    <span className={`${pillBase} ${CHANNEL_TONE[channelOf(r)].pill}`}>
+      <Icon className="w-3 h-3 shrink-0" />
+      <span className="truncate">{r.code}</span>
+    </span>
+  );
+};
+
+const TaskPill: React.FC = () => (
+  <span className={`${pillBase} ${CHANNEL_TONE.task.pill}`}>
+    <ListTodo className="w-3 h-3 shrink-0" />
+    Team Task
+  </span>
+);
 
 // ---- Tasks added by hand ----
 const todayKey = () => {
@@ -272,9 +300,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
         }`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold text-red-700 truncate">
-            {r.code}
-            {r.email && <Mail className="w-3 h-3 inline ml-1 -mt-0.5 text-slate-400" />}
+          <span className="min-w-0">
+            <RequestPill r={r} />
           </span>
           {ageBadge(r)}
         </div>
@@ -325,10 +352,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-sky-700 inline-flex items-center gap-1">
-          <ListTodo className="w-3 h-3" />
-          Team Task
-        </span>
+        <TaskPill />
         {dueBadge(t)}
       </div>
       {t.project && <p className="text-xs font-bold text-sky-800 truncate">{t.project}</p>}
@@ -390,10 +414,12 @@ export const DepartmentWorkspaceView: React.FC = () => {
           key={key}
           type="button"
           onClick={() => setChannel(key)}
-          className={`text-xs px-2.5 py-1 rounded-lg border cursor-pointer ${
-            channel === key ? 'bg-red-50 border-red-300 text-red-700 font-bold' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+          aria-pressed={channel === key}
+          className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full border cursor-pointer font-semibold ${
+            channel === key ? CHANNEL_TONE[key].on : `${CHANNEL_TONE[key].pill} hover:brightness-95`
           }`}
         >
+          <span className={`w-2 h-2 rounded-full ${channel === key ? 'bg-white' : CHANNEL_TONE[key].dot}`} />
           {label}
         </button>
       ))}
@@ -703,12 +729,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
                         >
                           <td className={`px-2 py-2 align-top ${edge ? `pl-3 border-l-4 ${edge}` : ''}`}>
                             {channel === 'task' ? null : row.kind === 'request' ? (
-                              <span className="block text-[11px] font-bold text-red-700">{row.r.code}</span>
+                              <span className="block mb-1"><RequestPill r={row.r} /></span>
                             ) : (
-                              <span className="block text-[11px] font-bold text-sky-700">
-                                <ListTodo className="w-3 h-3 inline -mt-0.5 mr-0.5" />
-                                Team Task
-                              </span>
+                              <span className="block mb-1"><TaskPill /></span>
                             )}
                             <span className="flex items-start gap-1.5 text-slate-800 font-semibold">
                               <span title={workLabel(row.status)} aria-label={workLabel(row.status)} className={`mt-1 w-2 h-2 rounded-full shrink-0 ${WORK_TONE[row.status]}`} />
