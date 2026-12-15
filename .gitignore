@@ -12,3 +12,6 @@ coverage/
 bot/.dev.vars
 bot/.wrangler/
 bot/node_modules/
+# PHP server: settings and runtime files stay on the server
+server-php/config.php
+server-php/data/runtime/
