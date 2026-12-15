@@ -34,7 +34,7 @@ service cloud.firestore {
     function isAdmin() {
       return signedIn() && (
         request.auth.token.email in [
-          'it_1@jmi.local'
+          'suwannee.to@jaymartinsurance.co.th'
         ]
         || hasAdminRole()
       );
