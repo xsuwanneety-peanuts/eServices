@@ -208,7 +208,7 @@ export interface DocumentRequest {
   assignedTo?: string;
   /** Ticket Request: the category the requester picked (EMAIL_TICKET_CATEGORIES key); unset means worked out from the title. */
   ticketCategory?: string;
-  /** Work board column; unset means รอรับดำเนินการ. */
+  /** Work board column; unset means เตรียมดำเนินการ. */
   workStatus?: WorkStatus;
   /** Who last moved it on the board, and when (dd.mm.yyyy hh:mm). */
   workStatusBy?: string;
