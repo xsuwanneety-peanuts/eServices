@@ -2,13 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { DepartmentId, MenuItemPermission } from '../types';
 import { DEPT_ICONS, DEPT_TONES } from '../utils/departmentIcons';
+import { DeptIcon } from './DeptIcon';
 import { FileText, Pencil, Plus, Search, X } from 'lucide-react';
 
 // Knowledge › เอกสารภายใน: every form this person may fill in, and สร้างแบบฟอร์มใหม่.
 
 const card = 'bg-white rounded-2xl border border-slate-200/90 shadow-xs';
 const chip = (on: boolean) =>
-  `px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
+  `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
     on ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-red-200 hover:text-red-700'
   }`;
 
@@ -86,8 +87,11 @@ export const InternalDocsView: React.FC = () => {
                   type="button"
                   onClick={() => setDeptFilter(d.id)}
                   aria-pressed={deptFilter === d.id}
-                  className={chip(deptFilter === d.id)}
+                  title={d.nameTh}
+                  className={`${chip(deptFilter === d.id)} pl-1.5`}
                 >
+                  {/* The same picture as in the หน่วยงาน menu */}
+                  <DeptIcon id={d.id} className="w-5 h-5" />
                   {d.nameEn} ({offeredForms.filter(f => f.ownerDepartmentId === d.id).length})
                 </button>
               ))}

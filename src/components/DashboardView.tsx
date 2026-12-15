@@ -1,7 +1,14 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { DocumentRequest, RequestDraft } from '../types';
 import { askConfirm } from './ConfirmDialog';
+import { Pagination, pageCount, pageItems } from './Pagination';
+import { parseStamp } from '../utils/workBoard';
+
+/** Newest first, by when it was sent; same minute → the later number first. */
+const newestFirst = (a: DocumentRequest, b: DocumentRequest) =>
+  (parseStamp(b.createdAt)?.getTime() ?? 0) - (parseStamp(a.createdAt)?.getTime() ?? 0) ||
+  b.code.localeCompare(a.code);
 import { deleteRequestFile, filesInDraftState } from '../utils/requestFiles';
 import {
   FilePen,
@@ -9,7 +16,7 @@ import {
   ChevronRight,
   ShieldCheck,
   Search,
-  ArrowRight,
+  Eye,
   Inbox,
   Printer,
   Shield,
@@ -49,9 +56,13 @@ export const DashboardView: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'drafts'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const showingDrafts = filterStatus === 'drafts';
+  const [listPage, setListPage] = useState(1);
+  const [queuePage, setQueuePage] = useState(1);
+  // Another tab or search starts again from the first page
+  useEffect(() => setListPage(1), [filterStatus, searchQuery]);
 
   // Drafts are always the person's own, also for admins
-  const filteredDrafts = requestDrafts.filter(d => {
+  const filteredDrafts = [...requestDrafts].sort((a, b) => b.savedAtMs - a.savedAtMs).filter(d => {
     const q = searchQuery.trim().toLowerCase();
     return !q || d.title.toLowerCase().includes(q) || d.formName.toLowerCase().includes(q);
   });
@@ -94,7 +105,7 @@ export const DashboardView: React.FC = () => {
 
   // Filter requests
   const filteredRequests = useMemo(() => {
-    return scopedRequests.filter(req => {
+    return [...scopedRequests].sort(newestFirst).filter(req => {
       if (filterStatus === 'pending' && (!isOpen(req) || iApproved(req))) return false;
       if (filterStatus === 'approved' && !isApprovedForMe(req)) return false;
 
@@ -111,6 +122,13 @@ export const DashboardView: React.FC = () => {
       return true;
     });
   }, [scopedRequests, filterStatus, searchQuery]);
+
+  const showQueue = canApprove || approvalQueue.length > 0;
+
+  // Five at a time; a page past the end (the list got shorter) falls back to the last one
+  const listCount = showingDrafts ? filteredDrafts.length : filteredRequests.length;
+  const listPageNow = Math.min(listPage, pageCount(listCount));
+  const queuePageNow = Math.min(queuePage, pageCount(approvalQueue.length));
 
   return (
     <div className="space-y-5">
@@ -174,9 +192,12 @@ export const DashboardView: React.FC = () => {
         </div>
       </section>
 
+      {/* On wide screens the approval queue sits on the left and the request list on the right */}
+      {/* Both boxes take the height of a full page of five, so they stay the same size on a short last page */}
+      <div className={`grid grid-cols-1 gap-5 ${showQueue ? 'lg:grid-cols-5' : ''}`}>
       {/* Approver queue: requests whose current step is waiting on this user */}
-      {(canApprove || approvalQueue.length > 0) && (
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-red-200 shadow-xs space-y-3">
+      {showQueue && (
+        <div className="lg:col-span-2 flex flex-col bg-white rounded-2xl p-5 sm:p-6 border-2 border-red-300 shadow-sm space-y-3">
           <div className="flex items-center space-x-2">
             <ShieldCheck className="w-4 h-4 text-red-600" />
             {/* An admin may act on every request waiting for approval, not only their own */}
@@ -188,7 +209,7 @@ export const DashboardView: React.FC = () => {
 
           {approvalQueue.length > 0 ? (
             <div className="divide-y divide-slate-100">
-              {approvalQueue.map(req => (
+              {pageItems([...approvalQueue].sort(newestFirst), queuePageNow).map(req => (
                 <button
                   key={req.id}
                   type="button"
@@ -206,10 +227,17 @@ export const DashboardView: React.FC = () => {
                       {req.requestorName} · {req.steps[req.currentStepIndex]?.stepTitle}
                     </span>
                   </span>
-                  <ArrowRight className="hidden sm:block w-4 h-4 text-red-500 shrink-0" />
+                  {/* Opens the request in a window, not another page */}
+                  <span className="self-start sm:self-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-white text-xs font-semibold text-red-700 shrink-0">
+                    <Eye className="w-3.5 h-3.5" />
+                    เปิด
+                  </span>
                 </button>
               ))}
             </div>
+          ) : null}
+          {approvalQueue.length > 0 ? (
+            <Pagination page={queuePageNow} count={approvalQueue.length} onChange={setQueuePage} />
           ) : (
             <p className="text-xs text-slate-400">ไม่มีรายการ</p>
           )}
@@ -217,56 +245,14 @@ export const DashboardView: React.FC = () => {
       )}
 
       {/* Main Section: Requests List */}
-      <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-xs space-y-4">
-        {/* Controls Bar: Filters & Search */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-          <h2 className="text-base font-bold text-slate-900">{showingDrafts ? 'ฉบับร่างของฉัน' : listTitle}</h2>
-
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
-            {/* Filter Tabs */}
-            <div className="bg-slate-100 p-1 rounded-xl flex items-center text-xs overflow-x-auto">
-              <button
-                onClick={() => setFilterStatus('all')}
-                className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  filterStatus === 'all'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                ทั้งหมด ({scopedRequests.length})
-              </button>
-              <button
-                onClick={() => setFilterStatus('pending')}
-                className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  filterStatus === 'pending'
-                    ? 'bg-white text-amber-700 shadow-xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                รอตรวจสอบ ({pendingCount})
-              </button>
-              <button
-                onClick={() => setFilterStatus('approved')}
-                className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  filterStatus === 'approved'
-                    ? 'bg-white text-red-700 shadow-xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                อนุมัติแล้ว ({approvedCount})
-              </button>
-              <button
-                onClick={() => setFilterStatus('drafts')}
-                className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  showingDrafts ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                ฉบับร่าง ({requestDrafts.length})
-              </button>
-            </div>
+      <div className={`${showQueue ? 'lg:col-span-3' : ''} min-w-0 flex flex-col lg:min-h-[47rem] bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-xs space-y-4`}>
+        {/* Controls Bar: title and search on one line, the filter tabs under them */}
+        <div className="space-y-3 pb-3 border-b border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-slate-900 whitespace-nowrap shrink-0">{showingDrafts ? 'ฉบับร่างของฉัน' : listTitle}</h2>
 
             {/* Search Input */}
-            <div className="relative w-full sm:w-auto sm:min-w-[200px]">
+            <div className="relative w-full sm:w-56 shrink-0">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -277,13 +263,55 @@ export const DashboardView: React.FC = () => {
               />
             </div>
           </div>
+
+          {/* Filter Tabs */}
+          <div className="bg-slate-100 p-1 rounded-xl flex w-fit max-w-full items-center text-xs overflow-x-auto">
+            <button
+              onClick={() => setFilterStatus('all')}
+              className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                filterStatus === 'all'
+                  ? 'bg-white text-slate-900 shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ทั้งหมด ({scopedRequests.length})
+            </button>
+            <button
+              onClick={() => setFilterStatus('pending')}
+              className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                filterStatus === 'pending'
+                  ? 'bg-white text-amber-700 shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              รอตรวจสอบ ({pendingCount})
+            </button>
+            <button
+              onClick={() => setFilterStatus('approved')}
+              className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                filterStatus === 'approved'
+                  ? 'bg-white text-red-700 shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              อนุมัติแล้ว ({approvedCount})
+            </button>
+            <button
+              onClick={() => setFilterStatus('drafts')}
+              className={`flex-1 sm:flex-none px-3 py-1 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                showingDrafts ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ฉบับร่าง ({requestDrafts.length})
+            </button>
+          </div>
         </div>
 
         {/* Drafts: saved but not sent to any approver yet */}
         {showingDrafts ? (
           filteredDrafts.length > 0 ? (
             <div className="divide-y divide-slate-100">
-              {filteredDrafts.map(draft => (
+              {pageItems(filteredDrafts, listPageNow).map(draft => (
                 <div
                   key={draft.id}
                   onClick={() => resumeDraft(draft)}
@@ -349,7 +377,7 @@ export const DashboardView: React.FC = () => {
         ) : /* Requests List */
         filteredRequests.length > 0 ? (
           <div className="divide-y divide-slate-100">
-            {filteredRequests.map(req => {
+            {pageItems(filteredRequests, listPageNow).map(req => {
               const isPending = req.status === 'in_review' || req.status === 'pending';
               const isApproved = req.status === 'approved';
               const currentStep = req.steps[req.currentStepIndex];
@@ -449,6 +477,8 @@ export const DashboardView: React.FC = () => {
             </p>
           </div>
         )}
+        <Pagination page={listPageNow} count={listCount} onChange={setListPage} />
+      </div>
       </div>
     </div>
   );
