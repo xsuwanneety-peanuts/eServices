@@ -49,7 +49,7 @@ PHP ล้วน ไม่ต้องลง Composer รันได้ตั�
 7. เปิด `https://<เซิร์ฟเวอร์>/eservice-dev/` ต้องเห็น `{"ok":true,...}` และเปิด `/lib/http.php`, `/config.php`, `/data/knowledge.json` ต้องได้ 404
 
 ## สลับระบบ (Cloudflare ยังเปิดไว้จนกว่าตัวใหม่ใช้ได้)
-1. **OTP dev**: แก้ `VITE_OTP_API_URL` ใน `.env.development` เป็น `https://<เซิร์ฟเวอร์>/eservice-dev` แล้วลองเข้าระบบ dev จริง
+1. **OTP dev**: แก้ `VITE_OTP_API_URL` ใน `.env.development.local` (ไฟล์บนเครื่องตัวเอง ไม่เข้า git) เป็น `https://<เซิร์ฟเวอร์>/eservice-dev` แล้วลองเข้าระบบ dev จริง
    ลองกรณีผิดด้วย: อีเมลที่ไม่มีในระบบ, รหัสผิด, ขอรหัสซ้ำภายใน 1 นาที
 2. **OTP UAT**: แก้ `.env.production` แล้ว merge เข้า main (GitHub Actions deploy ให้) ลองเข้าระบบ UAT จริง
 3. **บอท**: ใน Teams > ⋯ ของทีม > Manage team > Apps > Outgoing webhook เดิม > แก้ Callback URL เป็น
