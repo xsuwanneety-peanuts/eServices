@@ -15,3 +15,7 @@ bot/node_modules/
 # PHP server: settings and runtime files stay on the server
 server-php/config.php
 server-php/data/runtime/
+
+# Docker on the server: settings and the Firebase key stay on the server
+!.env.prod.example
+secrets/

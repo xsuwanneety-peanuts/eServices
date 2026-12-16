@@ -5,39 +5,19 @@ ini_set('display_errors', '0');
 date_default_timezone_set('Asia/Bangkok');
 
 $root = dirname(__DIR__);
-foreach (array('http', 'otp', 'proof', 'limit', 'google', 'otp_routes', 'knowledge', 'teams', 'gemini', 'claude', 'bot_texts', 'bot') as $name) {
+foreach (array('config', 'http', 'otp', 'proof', 'limit', 'google', 'otp_routes', 'knowledge', 'teams', 'gemini', 'claude', 'bot_texts', 'bot') as $name) {
     require_once __DIR__ . '/' . $name . '.php';
 }
 
 /**
- * The settings, with SERVICE_ACCOUNT_JSON read from the key file. A missing setting is a
- * server error the caller turns into "unavailable", never a PHP notice in the reply.
+ * The settings (config.php, or environment variables in Docker; see lib/config.php). A missing
+ * setting is a server error the caller turns into "unavailable", never a PHP notice in the reply.
  */
 function load_config()
 {
-    $file = dirname(__DIR__) . '/config.php';
-    if (!is_file($file)) throw new Exception('config.php missing');
-    $config = require $file;
-    if (!is_array($config)) throw new Exception('config.php must return an array');
-    $defaults = array(
-        'OTP_API_URL' => '',
-        'ALLOWED_ORIGINS' => '',
-        'SERVICE_ACCOUNT_FILE' => '',
-        'DATA_DIR' => '',
-        'FIREBASE_API_KEY' => '',
-        'BOT_EMAIL' => '',
-        'AI_PROVIDER' => 'gemini',
-        'GEMINI_API_KEY' => '',
-        'GEMINI_MODEL' => '',
-        'ANTHROPIC_API_KEY' => '',
-        'CLAUDE_MODEL' => '',
-        'TEAMS_HMAC_SECRET' => '',
-        'TEAMS_WORKFLOW_URL' => '',
-    );
-    $config = array_merge($defaults, $config);
-    $key = $config['SERVICE_ACCOUNT_FILE'] !== '' ? @file_get_contents($config['SERVICE_ACCOUNT_FILE']) : false;
-    $config['SERVICE_ACCOUNT_JSON'] = $key === false ? '' : $key;
-    return $config;
+    // getenv() with no name needs PHP 7.1; PHP-FPM passes the container's variables only with clear_env = no
+    $env = version_compare(PHP_VERSION, '7.1.0', '>=') ? getenv() : $_ENV;
+    return read_config(dirname(__DIR__) . '/config.php', is_array($env) ? $env : array());
 }
 
 /** The request body as sent. */

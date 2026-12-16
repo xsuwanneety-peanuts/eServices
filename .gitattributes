@@ -2,3 +2,7 @@
 # file names. Keep them LF on every machine (Windows included) so a local build matches
 # the one GitHub Actions deploys.
 *.svg text eol=lf
+
+# Files run or read inside the Linux container must keep LF line endings
+docker/** text eol=lf
+Dockerfile text eol=lf

@@ -1,0 +1,28 @@
+# JMI E-Service on the company Linux server. Follows the dev team's compose standard.
+# On the server:  git pull  →  ESERVICE_IMAGE_TAG=<version> docker compose up -d --build
+# Needs next to this file: .env.prod (from .env.prod.example) and secrets/firebase-service-account.json
+services:
+  app:
+    build: .
+    image: eservice:${ESERVICE_IMAGE_TAG:-latest}
+    container_name: eservice-app
+    mem_limit: 512m
+    env_file: .env.prod
+    ports:
+      - "127.0.0.1:${ESERVICE_PORT:-8100}:8080"   # only on this machine; the server's nginx sends the domain here
+    volumes:
+      - eservice-data:/var/lib/eservice
+      - ./secrets/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
+    restart: unless-stopped
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  eservice-data:

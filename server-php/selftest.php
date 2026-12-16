@@ -25,9 +25,9 @@ foreach (array('curl', 'openssl', 'mbstring', 'json') as $ext) check('extension 
 
 try {
     $config = load_config();
-    check('config.php', true);
+    check('settings (config.php or environment)', true);
 } catch (Exception $e) {
-    check('config.php', false, $e->getMessage());
+    check('settings (config.php or environment)', false, $e->getMessage());
     exit(1);
 }
 
@@ -44,7 +44,7 @@ try {
 
 $dir = $config['DATA_DIR'];
 $probe = rtrim($dir, '/\\') . '/selftest.json';
-check('DATA_DIR writable', $dir !== '' && write_json_file($probe, array('ok' => true)), 'create it and let the IIS app pool write');
+check('DATA_DIR writable', $dir !== '' && write_json_file($probe, array('ok' => true)), 'create it and let the server user write (IIS app pool, or user 10001 in Docker)');
 @unlink($probe);
 $webRoot = realpath(__DIR__);
 foreach (array('SERVICE_ACCOUNT_FILE' => $config['SERVICE_ACCOUNT_FILE'], 'DATA_DIR' => $dir) as $name => $path) {

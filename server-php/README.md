@@ -1,4 +1,4 @@
-# JMI E-Service server (PHP บน IIS)
+# JMI E-Service server (PHP ใน Docker บนเซิร์ฟเวอร์ Linux)
 
 แทน Cloudflare Workers เดิม 3 ตัว:
 
@@ -10,14 +10,44 @@
 
 PHP ล้วน ไม่ต้องลง Composer รันได้ตั้งแต่ PHP 5.6 ถึง 8.x (แนะนำ 8.x เพราะ 5.6 ไม่มีอัปเดตความปลอดภัยแล้ว)
 
-## สิ่งที่เซิร์ฟเวอร์ต้องมี
+## ติดตั้งด้วย Docker (เซิร์ฟเวอร์ Linux ของบริษัท)
+ใช้ `Dockerfile` และ `docker-compose.yml` ที่รากของ repo ทำตามมาตรฐาน compose ของทีม dev
+(ผู้ใช้ `10001` ไม่ใช่ root, `cap_drop: ALL`, จำกัด RAM 512m, เปิดพอร์ตเฉพาะ `127.0.0.1`, ข้อมูลลับใน `.env.prod`)
+ใน container มี nginx (พอร์ต 8080) กับ PHP 8.3-FPM และ `sqlsrv` สำหรับ SQL Server
+
+**ครั้งแรก** (ในโฟลเดอร์ที่ `git clone` ไว้บนเซิร์ฟเวอร์):
+1. `cp .env.prod.example .env.prod` แล้วกรอกค่า และ `chmod 600 .env.prod`
+2. วางกุญแจ service account ของ Firebase ที่ `secrets/firebase-service-account.json`
+   แล้วให้ผู้ใช้ 10001 อ่านได้: `sudo chown 10001 secrets/firebase-service-account.json && chmod 400 secrets/firebase-service-account.json`
+3. ตั้งพอร์ตที่ทีม dev ให้ (ค่าเริ่มต้น 8100): ใส่ `ESERVICE_PORT=<พอร์ต>` ในไฟล์ `.env` ข้าง `docker-compose.yml`
+4. ขอทีม dev เพิ่ม server block ใน nginx ของเครื่อง: `server_name eservice.jaymartinsurance.co.th` ส่งต่อไป
+   `http://127.0.0.1:<พอร์ต>` พร้อม `proxy_read_timeout 60s;` และ `proxy_buffering off;` (บอทต้องตอบ Teams ก่อนแล้วทำงานต่อ)
+
+**ทุกครั้งที่ขึ้นเวอร์ชันใหม่**:
+```bash
+git pull
+ESERVICE_IMAGE_TAG=<เวอร์ชัน> docker compose up -d --build
+docker compose ps                                  # ต้องขึ้น healthy
+docker compose exec app php /var/www/app/selftest.php   # ต้องขึ้น All checks passed.
+```
+ถ้ามีปัญหา สั่ง `ESERVICE_IMAGE_TAG=<เวอร์ชันก่อนหน้า> docker compose up -d` (image เดิมยังอยู่บนเครื่อง)
+
+ตอน build เซิร์ฟเวอร์ต้องออกไปที่ Docker Hub, `deb.debian.org`, `packages.microsoft.com` และ `pecl.php.net` ได้
+ตอนรัน container ต้องออกไปที่ปลายทางในหัวข้อ "สิ่งที่เซิร์ฟเวอร์ต้องมี" ด้านล่าง
+
+ใน container ไม่มี `config.php`: ค่าทั้งหมดมาจาก `.env.prod` ชื่อเดียวกับใน `config.example.php`
+(ถ้ามี `config.php` ระบบจะใช้ไฟล์นั้นก่อน เช่นตอนรันบน IIS หรือบนเครื่องตัวเอง)
+
+## ติดตั้งแบบเดิมบน IIS
+
+### สิ่งที่เซิร์ฟเวอร์ต้องมี
 - IIS + **URL Rewrite** + PHP ผ่าน FastCGI
 - PHP extension: `curl`, `openssl`, `mbstring`, `json` และ `curl.cainfo` ชี้ไปที่ `cacert.pem` ที่ใหม่
 - เปิดให้เรียกจาก**อินเทอร์เน็ต**ด้วย **HTTPS** (ใบรับรองจริง) เพราะพนักงานเข้าระบบจากนอกออฟฟิศ และ Teams ต้องเรียกเข้ามา
 - เรียกออกไปได้: `oauth2.googleapis.com`, `identitytoolkit.googleapis.com`, `firestore.googleapis.com`,
   `generativelanguage.googleapis.com` (ถ้าใช้ Claude: `api.anthropic.com`), `backoffice.jaymartinsurance.co.th`, และ URL ของ Teams Workflow
 
-## ติดตั้ง (ทำแยก dev และ UAT)
+### ติดตั้ง (ทำแยก dev และ UAT)
 1. **วางไฟล์**: คัดลอกทั้งโฟลเดอร์ `server-php/` เป็นเว็บไซต์หรือแอปใน IIS เช่น `https://<เซิร์ฟเวอร์>/eservice-dev/`
 2. **โฟลเดอร์ความลับ (นอกโฟลเดอร์เว็บ)** เช่น `C:\Secrets\eservice-dev\`
    - วางไฟล์กุญแจ service account ของ Firebase (โปรเจกต์ dev หรือ UAT ให้ตรงกัน) เป็น `firebase-service-account.json`
