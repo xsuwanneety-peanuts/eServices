@@ -1,0 +1,8 @@
+# Only Dockerfile, docker/ and server-php/ go into the image; never secrets
+**
+!Dockerfile
+!docker
+!server-php
+server-php/config.php
+server-php/data/runtime/
+server-php/tests/
