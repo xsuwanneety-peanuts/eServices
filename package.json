@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "export:knowledge": "node scripts/export-knowledge.mjs"
+    "export:knowledge": "node scripts/export-knowledge.mjs",
+    "test:php": "node scripts/test-php.mjs",
+    "test:php:db": "node scripts/test-php.mjs db"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
