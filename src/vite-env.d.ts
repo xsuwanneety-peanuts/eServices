@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_ADMIN_EMAILS: string;
   /** Address of the OTP sign-in Worker (otp-worker/), e.g. https://jmi-eservice-otp-dev.<account>.workers.dev */
   readonly VITE_OTP_API_URL: string;
+  /** POST /assist on the company server (server-php), where the Assistance page asks Claude. */
+  readonly VITE_ASSIST_URL?: string;
 }
 
 interface ImportMeta {
