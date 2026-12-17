@@ -18,6 +18,12 @@ function config_defaults()
         'CLAUDE_MODEL' => '',
         'TEAMS_HMAC_SECRET' => '',
         'TEAMS_WORKFLOW_URL' => '',
+        // SQL Server (lib/db.php). DB_SERVER is host,port; DB_TRUST_CERT=0 once the server has a trusted certificate.
+        'DB_SERVER' => '',
+        'DB_NAME' => '',
+        'DB_USER' => '',
+        'DB_PASS' => '',
+        'DB_TRUST_CERT' => '1',
     );
 }
 

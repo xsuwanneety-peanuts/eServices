@@ -5,7 +5,7 @@ ini_set('display_errors', '0');
 date_default_timezone_set('Asia/Bangkok');
 
 $root = dirname(__DIR__);
-foreach (array('config', 'http', 'otp', 'proof', 'limit', 'google', 'otp_routes', 'knowledge', 'teams', 'gemini', 'claude', 'bot_texts', 'bot') as $name) {
+foreach (array('config', 'http', 'otp', 'proof', 'limit', 'google', 'otp_routes', 'knowledge', 'teams', 'gemini', 'claude', 'bot_texts', 'bot', 'db') as $name) {
     require_once __DIR__ . '/' . $name . '.php';
 }
 

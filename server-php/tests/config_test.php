@@ -47,3 +47,15 @@ test('config: the service-account key is read from SERVICE_ACCOUNT_FILE', functi
     $missing = read_config($dir . '/config.php', array('OTP_API_URL' => 'x', 'SERVICE_ACCOUNT_FILE' => $dir . '/none.json'));
     eq($missing['SERVICE_ACCOUNT_JSON'], '');
 });
+
+test('config: the database settings come from the environment too', function () {
+    $dir = temp_dir();
+    $config = read_config($dir . '/config.php', array(
+        'DB_SERVER' => 'sql01,1433', 'DB_NAME' => 'EService_UAT', 'DB_USER' => 'eservice', 'DB_PASS' => 'p',
+    ));
+    eq($config['DB_SERVER'], 'sql01,1433');
+    eq($config['DB_NAME'], 'EService_UAT');
+    eq($config['DB_USER'], 'eservice');
+    eq($config['DB_PASS'], 'p');
+    eq($config['DB_TRUST_CERT'], '1', 'trust the server certificate unless told not to');
+});

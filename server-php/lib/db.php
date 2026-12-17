@@ -1,0 +1,471 @@
+<?php
+// The data store: SQL Server (db_store) or memory (memory_store, for tests). Both have the same methods:
+//   rows($table, $sinceMs)   every row changed after $sinceMs, deleted ones included (deleted = true)
+//   get($table, $id)         one row, or null when missing or deleted
+//   put($table, $row, $expectedUpdatedAt = null)
+//                            saves array('id', 'data' => array, 'sort_order' => float|null) and returns the
+//                            stored row. With $expectedUpdatedAt (0 = must be new), a row changed since then
+//                            throws StoreConflict instead of being overwritten.
+//   remove($table, $id)      marks the row deleted; returns it, or null if there was none
+//   next_number($prefix, $year)  the next request number (1, 2, ...) for that form prefix and year
+// A row is array('id', 'data', 'sort_order', 'updated_at' (ms), 'deleted' (bool)).
+
+class StoreConflict extends Exception
+{
+    /** The row as it is now (null if it no longer exists). */
+    public $current;
+
+    public function __construct($current)
+    {
+        parent::__construct('changed by someone else');
+        $this->current = $current;
+    }
+}
+
+/** The tables with the common shape (section 7). request_numbers, sessions and write_clock are separate. */
+function store_tables()
+{
+    return array_keys(store_column_map());
+}
+
+/**
+ * Columns kept beside the JSON per table: column => array(field in data, kind).
+ * Kinds: text, email (lower case), bool (0/1), emails (JSON list, lower case), current_step:<field>.
+ */
+function store_column_map()
+{
+    return array(
+        'requests' => array(
+            'code' => array('code', 'text'),
+            'form_id' => array('formId', 'text'),
+            'requestor_email' => array('requestorEmail', 'email'),
+            'status' => array('status', 'text'),
+            'department_id' => array('departmentId', 'text'),
+            'current_approver_email' => array('approverEmail', 'current_step_email'),
+            'current_department_id' => array('approverDepartmentId', 'current_step_text'),
+        ),
+        'request_drafts' => array('created_by' => array('createdBy', 'email')),
+        'files' => array(
+            'owner_kind' => array('ownerKind', 'text'),
+            'owner_id' => array('ownerId', 'text'),
+            'uploaded_by' => array('uploadedBy', 'email'),
+            'path' => array('path', 'text'),
+        ),
+        'notifications' => array('recipient_email' => array('recipientEmail', 'email')),
+        'team_tasks' => array('department_id' => array('departmentId', 'text')),
+        'menu_permissions' => array('created_by' => array('createdBy', 'email')),
+        'workflows' => array('created_by' => array('createdBy', 'email')),
+        'employees' => array(
+            'email' => array('email', 'email'),
+            'department_id' => array('departmentId', 'text'),
+            'role' => array('role', 'text'),
+            'disabled' => array('disabled', 'bool'),
+        ),
+        'kb_articles' => array(
+            'created_by' => array('createdBy', 'email'),
+            'visibility' => array('visibility', 'text'),
+            'visible_department_id' => array('visibleDepartmentId', 'text'),
+            'shared_with' => array('sharedWith', 'emails'),
+        ),
+    );
+}
+
+/** The extra column values for one item of $table, taken from its data. */
+function store_columns($table, $data)
+{
+    $map = store_column_map();
+    $out = array();
+    foreach ($map[store_table($table)] as $column => $spec) {
+        list($field, $kind) = $spec;
+        $source = $data;
+        if (strpos($kind, 'current_step_') === 0) {
+            // The step the request waits on: steps[currentStepIndex]
+            $steps = isset($data['steps']) && is_array($data['steps']) ? $data['steps'] : array();
+            $index = isset($data['currentStepIndex']) ? (int) $data['currentStepIndex'] : -1;
+            $source = isset($steps[$index]) && is_array($steps[$index]) ? $steps[$index] : array();
+            $kind = substr($kind, strlen('current_step_'));
+        }
+        $value = isset($source[$field]) ? $source[$field] : null;
+        if ($kind === 'bool') {
+            $out[$column] = $value ? 1 : 0;
+        } elseif ($kind === 'emails') {
+            $out[$column] = is_array($value) ? json_encode(array_values(array_map('strtolower', array_map('strval', $value)))) : null;
+        } elseif ($value === null || is_array($value)) {
+            $out[$column] = null;
+        } else {
+            $out[$column] = $kind === 'email' ? strtolower((string) $value) : (string) $value;
+        }
+    }
+    return $out;
+}
+
+/** $table if it is one of ours; anything else (never put in SQL) is refused. */
+function store_table($table)
+{
+    if (!is_string($table) || !array_key_exists($table, store_column_map())) {
+        throw new InvalidArgumentException('unknown table');
+    }
+    return $table;
+}
+
+function store_id($id)
+{
+    if (!is_string($id) || $id === '' || strlen($id) > 100) throw new InvalidArgumentException('id must be 1-100 characters');
+    return $id;
+}
+
+/** The item as stored: always a JSON object, Thai kept as is. */
+function store_json($data)
+{
+    if (!is_array($data)) throw new InvalidArgumentException('data must be an object');
+    return $data ? json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : '{}';
+}
+
+/** The next updated_at: now, or one more than the last one when the clock has not moved on. */
+function store_next_ms($lastMs, $nowMs)
+{
+    // int: now_ms() is a float, and updated_at is compared exactly
+    $lastMs = (int) $lastMs;
+    $nowMs = (int) $nowMs;
+    return $nowMs > $lastMs ? $nowMs : $lastMs + 1;
+}
+
+// ---------------------------------------------------------------- memory (tests)
+
+class MemoryStore
+{
+    private $tables = array();
+    private $clocks = array();
+    private $numbers = array();
+    private $clock;
+
+    public function __construct($clock)
+    {
+        $this->clock = $clock;
+    }
+
+    public function rows($table, $sinceMs)
+    {
+        $out = array();
+        foreach ($this->table($table) as $row) {
+            if ($row['updated_at'] > $sinceMs) $out[] = $this->decode($row);
+        }
+        usort($out, function ($a, $b) {
+            return $a['updated_at'] - $b['updated_at'];
+        });
+        return $out;
+    }
+
+    public function get($table, $id)
+    {
+        $rows = $this->table($table);
+        $id = store_id($id);
+        return isset($rows[$id]) && !$rows[$id]['deleted'] ? $this->decode($rows[$id]) : null;
+    }
+
+    public function put($table, $row, $expectedUpdatedAt = null)
+    {
+        $rows = $this->table($table);
+        $id = store_id(isset($row['id']) ? $row['id'] : null);
+        $json = store_json(isset($row['data']) ? $row['data'] : null);
+        $current = isset($rows[$id]) ? $rows[$id] : null;
+        if ($expectedUpdatedAt !== null && (int) $expectedUpdatedAt !== ($current ? $current['updated_at'] : 0)) {
+            throw new StoreConflict($current ? $this->decode($current) : null);
+        }
+        $stored = array(
+            'id' => $id,
+            'data' => $json,
+            'sort_order' => isset($row['sort_order']) ? (float) $row['sort_order'] : null,
+            'updated_at' => $this->tick($table),
+            'deleted' => false,
+        );
+        $this->tables[$table][$id] = $stored;
+        return $this->decode($stored);
+    }
+
+    public function remove($table, $id)
+    {
+        $rows = $this->table($table);
+        $id = store_id($id);
+        if (!isset($rows[$id])) return null;
+        $this->tables[$table][$id]['deleted'] = true;
+        $this->tables[$table][$id]['updated_at'] = $this->tick($table);
+        return $this->decode($this->tables[$table][$id]);
+    }
+
+    public function next_number($prefix, $year)
+    {
+        $key = $prefix . '|' . (int) $year;
+        $this->numbers[$key] = (isset($this->numbers[$key]) ? $this->numbers[$key] : 0) + 1;
+        return $this->numbers[$key];
+    }
+
+    private function table($table)
+    {
+        store_table($table);
+        return isset($this->tables[$table]) ? $this->tables[$table] : array();
+    }
+
+    private function tick($table)
+    {
+        $last = isset($this->clocks[$table]) ? $this->clocks[$table] : 0;
+        $this->clocks[$table] = store_next_ms($last, call_user_func($this->clock));
+        return $this->clocks[$table];
+    }
+
+    private function decode($row)
+    {
+        $row['data'] = json_decode($row['data'], true);
+        return $row;
+    }
+}
+
+function memory_store($clock = null)
+{
+    return new MemoryStore($clock !== null ? $clock : 'now_ms');
+}
+
+// ---------------------------------------------------------------- SQL Server
+
+class SqlServerStore
+{
+    private $conn;
+    private $dbName;
+    private $clock;
+
+    public function __construct($conn, $dbName, $clock)
+    {
+        $this->conn = $conn;
+        $this->dbName = $dbName;
+        $this->clock = $clock;
+    }
+
+    public function rows($table, $sinceMs)
+    {
+        $table = store_table($table);
+        $rows = $this->select(
+            "SELECT id, data, sort_order, updated_at, deleted FROM dbo.$table WHERE updated_at > ? ORDER BY updated_at",
+            array((int) $sinceMs)
+        );
+        return array_map(array($this, 'decode'), $rows);
+    }
+
+    public function get($table, $id)
+    {
+        $table = store_table($table);
+        $rows = $this->select("SELECT id, data, sort_order, updated_at, deleted FROM dbo.$table WHERE id = ? AND deleted = 0", array(store_id($id)));
+        return $rows ? $this->decode($rows[0]) : null;
+    }
+
+    public function put($table, $row, $expectedUpdatedAt = null)
+    {
+        $table = store_table($table);
+        $id = store_id(isset($row['id']) ? $row['id'] : null);
+        $data = isset($row['data']) ? $row['data'] : null;
+        $json = store_json($data);
+        $sort = isset($row['sort_order']) ? (float) $row['sort_order'] : null;
+        $columns = store_columns($table, $data);
+        $self = $this;
+        return $this->transaction(function () use ($self, $table, $id, $json, $sort, $columns, $expectedUpdatedAt) {
+            $ms = $self->tick($table);
+            $current = $self->select("SELECT id, data, sort_order, updated_at, deleted FROM dbo.$table WITH (UPDLOCK, HOLDLOCK) WHERE id = ?", array($id));
+            $current = $current ? $self->decode($current[0]) : null;
+            if ($expectedUpdatedAt !== null && (int) $expectedUpdatedAt !== ($current ? $current['updated_at'] : 0)) {
+                throw new StoreConflict($current);
+            }
+            $names = array_keys($columns);
+            $values = array_values($columns);
+            if ($current) {
+                $set = implode('', array_map(function ($c) {
+                    return ", $c = ?";
+                }, $names));
+                $self->exec("UPDATE dbo.$table SET data = ?, sort_order = ?, updated_at = ?, deleted = 0$set WHERE id = ?",
+                    array_merge(array($json, $sort, $ms), $values, array($id)));
+            } else {
+                $cols = implode('', array_map(function ($c) {
+                    return ", $c";
+                }, $names));
+                $marks = str_repeat(', ?', count($names));
+                $self->exec("INSERT INTO dbo.$table (id, data, sort_order, updated_at, deleted$cols) VALUES (?, ?, ?, ?, 0$marks)",
+                    array_merge(array($id, $json, $sort, $ms), $values));
+            }
+            return array('id' => $id, 'data' => json_decode($json, true), 'sort_order' => $sort, 'updated_at' => $ms, 'deleted' => false);
+        });
+    }
+
+    public function remove($table, $id)
+    {
+        $table = store_table($table);
+        $id = store_id($id);
+        $self = $this;
+        return $this->transaction(function () use ($self, $table, $id) {
+            $ms = $self->tick($table);
+            $self->exec("UPDATE dbo.$table SET deleted = 1, updated_at = ? WHERE id = ?", array($ms, $id));
+            $rows = $self->select("SELECT id, data, sort_order, updated_at, deleted FROM dbo.$table WHERE id = ?", array($id));
+            return $rows ? $self->decode($rows[0]) : null;
+        });
+    }
+
+    public function next_number($prefix, $year)
+    {
+        $prefix = (string) $prefix;
+        $year = (int) $year;
+        if ($prefix === '' || strlen($prefix) > 30) throw new InvalidArgumentException('prefix must be 1-30 characters');
+        $self = $this;
+        return $this->transaction(function () use ($self, $prefix, $year) {
+            // UPDLOCK + HOLDLOCK: a second caller waits here until the first commits, even for a new year
+            $found = $self->select('SELECT last_no FROM dbo.request_numbers WITH (UPDLOCK, HOLDLOCK) WHERE prefix = ? AND year = ?', array($prefix, $year));
+            if (!$found) {
+                $self->exec('INSERT INTO dbo.request_numbers (prefix, year, last_no) VALUES (?, ?, 1)', array($prefix, $year));
+                return 1;
+            }
+            $self->exec('UPDATE dbo.request_numbers SET last_no = last_no + 1 WHERE prefix = ? AND year = ?', array($prefix, $year));
+            return (int) $found[0]['last_no'] + 1;
+        });
+    }
+
+    /** Empties every table. Only on a database whose name ends in _Test. */
+    public function wipe_for_tests()
+    {
+        if (substr($this->dbName, -5) !== '_Test') throw new Exception('wipe_for_tests only runs on a *_Test database');
+        foreach (store_tables() as $table) $this->exec("DELETE FROM dbo.$table", array());
+        $this->exec('DELETE FROM dbo.request_numbers', array());
+        $this->exec('DELETE FROM dbo.sessions', array());
+        $this->exec('UPDATE dbo.write_clock SET last_ms = 0', array());
+    }
+
+    /** Which of the expected tables exist (for selftest). */
+    public function missing_tables()
+    {
+        $want = array_merge(store_tables(), array('request_numbers', 'sessions', 'write_clock'));
+        $have = array();
+        foreach ($this->select("SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo')", array()) as $r) $have[] = $r['name'];
+        return array_values(array_diff($want, $have));
+    }
+
+    // ---- helpers (public so the transaction closures can call them; not part of the store's contract)
+
+    /** Takes this table's next updated_at. Must run inside a transaction: the row stays locked until commit. */
+    public function tick($table)
+    {
+        $now = (int) call_user_func($this->clock);
+        $rows = $this->select('SELECT last_ms FROM dbo.write_clock WITH (UPDLOCK) WHERE table_name = ?', array($table));
+        if (!$rows) throw new Exception("write_clock has no row for $table: run sql/001_schema.sql");
+        $ms = store_next_ms((int) $rows[0]['last_ms'], $now);
+        $this->exec('UPDATE dbo.write_clock SET last_ms = ? WHERE table_name = ?', array($ms, $table));
+        return $ms;
+    }
+
+    public function select($sql, $params)
+    {
+        $stmt = $this->run($sql, $params);
+        $rows = array();
+        while (($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) !== null) {
+            if ($row === false) throw new Exception('read failed: ' . sqlsrv_error_text());
+            $rows[] = $row;
+        }
+        sqlsrv_free_stmt($stmt);
+        return $rows;
+    }
+
+    public function exec($sql, $params)
+    {
+        sqlsrv_free_stmt($this->run($sql, $params));
+    }
+
+    public function decode($row)
+    {
+        return array(
+            'id' => $row['id'],
+            'data' => json_decode($row['data'], true),
+            'sort_order' => $row['sort_order'] === null ? null : (float) $row['sort_order'],
+            'updated_at' => (int) $row['updated_at'],
+            'deleted' => (bool) $row['deleted'],
+        );
+    }
+
+    private function run($sql, $params)
+    {
+        $stmt = sqlsrv_query($this->conn, $sql, $params);
+        if ($stmt === false) throw new Exception('database error: ' . sqlsrv_error_text());
+        return $stmt;
+    }
+
+    private function transaction($fn)
+    {
+        if (!sqlsrv_begin_transaction($this->conn)) throw new Exception('database error: ' . sqlsrv_error_text());
+        try {
+            $result = call_user_func($fn);
+        } catch (Throwable $e) {
+            sqlsrv_rollback($this->conn);
+            throw $e;
+        }
+        if (!sqlsrv_commit($this->conn)) throw new Exception('database error: ' . sqlsrv_error_text());
+        return $result;
+    }
+}
+
+/** The driver's messages, without anything from the connection settings. */
+function sqlsrv_error_text()
+{
+    $errors = sqlsrv_errors();
+    if (!$errors) return 'unknown';
+    $parts = array();
+    foreach ($errors as $e) $parts[] = $e['code'] . ' ' . $e['message'];
+    return implode('; ', $parts);
+}
+
+/** Connection options from the settings (DB_SERVER, DB_NAME, DB_USER, DB_PASS, DB_TRUST_CERT). */
+function db_connect_options($config, $database)
+{
+    $options = array(
+        'Database' => $database,
+        'CharacterSet' => 'UTF-8',
+        'Encrypt' => true,
+        // The company SQL Server may have its own (self-signed) certificate: DB_TRUST_CERT=0 once it has a trusted one
+        'TrustServerCertificate' => !isset($config['DB_TRUST_CERT']) || $config['DB_TRUST_CERT'] !== '0',
+        'LoginTimeout' => 10,
+        'ReturnDatesAsStrings' => true,
+    );
+    if (isset($config['DB_USER']) && $config['DB_USER'] !== '') {
+        $options['UID'] = $config['DB_USER'];
+        $options['PWD'] = isset($config['DB_PASS']) ? $config['DB_PASS'] : '';
+    }
+    return $options;
+}
+
+function db_connect($config, $database)
+{
+    if (!extension_loaded('sqlsrv')) throw new Exception('the sqlsrv extension is not loaded');
+    if (empty($config['DB_SERVER'])) throw new Exception('DB_SERVER is not set');
+    $conn = sqlsrv_connect($config['DB_SERVER'], db_connect_options($config, $database));
+    if ($conn === false) throw new Exception('cannot connect to SQL Server: ' . sqlsrv_error_text());
+    return $conn;
+}
+
+/** The SQL Server store for $config['DB_NAME']. $clock returns ms (default now_ms). */
+function db_store($config, $clock = null)
+{
+    if (empty($config['DB_NAME'])) throw new Exception('DB_NAME is not set');
+    return new SqlServerStore(db_connect($config, $config['DB_NAME']), $config['DB_NAME'], $clock !== null ? $clock : 'now_ms');
+}
+
+/** Creates DB_NAME if missing and runs the schema file (batches split on GO lines). */
+function db_apply_schema($config, $file)
+{
+    $name = isset($config['DB_NAME']) ? $config['DB_NAME'] : '';
+    if (!preg_match('/^[A-Za-z][A-Za-z0-9_]{0,63}$/', $name)) throw new InvalidArgumentException('DB_NAME must be letters, digits and _');
+    $master = db_connect($config, 'master');
+    $stmt = sqlsrv_query($master, "IF DB_ID(?) IS NULL EXEC('CREATE DATABASE [$name]')", array($name));
+    if ($stmt === false) throw new Exception('cannot create the database: ' . sqlsrv_error_text());
+    sqlsrv_close($master);
+
+    $conn = db_connect($config, $name);
+    $sql = file_get_contents($file);
+    if ($sql === false) throw new Exception('cannot read ' . $file);
+    foreach (preg_split('/^\s*GO\s*$/mi', $sql) as $batch) {
+        if (trim(preg_replace('/^\s*--.*$/m', '', $batch)) === '') continue;
+        if (sqlsrv_query($conn, $batch) === false) throw new Exception('schema failed: ' . sqlsrv_error_text());
+    }
+    sqlsrv_close($conn);
+}
