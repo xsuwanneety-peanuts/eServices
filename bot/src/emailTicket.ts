@@ -10,7 +10,7 @@ import { nextRequestCodeFor } from '../../src/utils/forms';
 import { categoryFromSubject, categoryLabel } from '../../src/utils/emailTickets';
 
 // Email-to-ticket: an email that reaches the ticket address (employees redirect work email there
-// with an Outlook rule) becomes a ticket in the E-Service, or a new message on the ticket of the
+// with an Outlook rule) becomes a ticket in DeskOS, or a new message on the ticket of the
 // same thread. The pieces here do no I/O, so they can be checked on their own.
 
 /** How much of one email's text is kept on the ticket. */

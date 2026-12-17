@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-IMAGE=eservice:local-test
+IMAGE=deskos:local-test
 echo "Building $IMAGE (cached after the first time)..."
 docker build -q -t "$IMAGE" . >/dev/null
 
@@ -19,7 +19,7 @@ if [ "${1:-}" = "db" ]; then
   set -a; . ./.env.dev-db; set +a
   echo "Starting the local SQL Server..."
   docker compose -f docker-compose.dev-db.yml --env-file .env.dev-db up -d --wait >/dev/null
-  ENVS=(-e TEST_DB_SERVER=127.0.0.1,1433 -e TEST_DB_NAME=EService_Test -e TEST_DB_USER=sa -e TEST_DB_PASS="$MSSQL_SA_PASSWORD")
+  ENVS=(-e TEST_DB_SERVER=127.0.0.1,1433 -e TEST_DB_NAME=DeskOS_Test -e TEST_DB_USER=sa -e TEST_DB_PASS="$MSSQL_SA_PASSWORD")
 fi
 
 # The image leaves the tests out, so mount this checkout's server-php over it (read-only)

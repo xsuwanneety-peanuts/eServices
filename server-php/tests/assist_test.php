@@ -164,7 +164,7 @@ test('assist: asks Haiku with the Assistance rules, the question and the context
     $sent = t_sent($calls);
     eq(count($sent), 1);
     eq($sent[0]['model'], 'claude-haiku-5-5');
-    ok(strpos($sent[0]['system'], 'JMI E-Service') !== false, 'Assistance rules');
+    ok(strpos($sent[0]['system'], 'DeskOS') !== false, 'Assistance rules');
     ok(strpos($sent[0]['messages'][0]['content'], 'ลาป่วยต้องมีใบรับรองแพทย์ไหม') !== false, 'question');
     ok(strpos($sent[0]['messages'][0]['content'], 'ลาป่วยเกิน 3 วัน') !== false, 'context');
     ok(!isset($sent[0]['tools']), 'no tools without links');

@@ -1,7 +1,7 @@
 import { DepartmentId, DocumentRequest } from '../types';
 import { CORPORATE_DEPARTMENTS } from '../data/mockData';
 
-export const EMAIL_SENDER_NAME = 'ระบบเอกสารภายในองค์กร JMI E-Service';
+export const EMAIL_SENDER_NAME = 'ระบบเอกสารภายในองค์กร DeskOS';
 
 /** Values used to preview the email when no real request of the form exists yet. */
 const SAMPLE_REQUEST = {
@@ -64,7 +64,7 @@ export const renderStepEmail = (
       ...(previousComment ? [previousComment] : []),
       ...(handOver ? [handOver] : []),
       '',
-      'กรุณาเข้าสู่ระบบ JMI E-Service เพื่อตรวจสอบรายละเอียด และพิจารณาอนุมัติหรือตีกลับคำร้อง',
+      'กรุณาเข้าสู่ระบบ DeskOS เพื่อตรวจสอบรายละเอียด และพิจารณาอนุมัติหรือตีกลับคำร้อง',
       ...(systemLink ? [systemLink] : []),
       '',
       `หากมีข้อสงสัย กรุณาติดต่อฝ่าย ${ownerDept?.nameEn ?? 'Information Technology'}`,

@@ -10,9 +10,9 @@ return array(
     // dev: 'http://localhost:3000'   UAT: 'https://xsuwanneety-peanuts.github.io'
     'ALLOWED_ORIGINS' => 'http://localhost:3000',
     // Firebase service-account key file of the same project (dev or UAT), outside the web folder
-    'SERVICE_ACCOUNT_FILE' => 'C:\\Secrets\\eservice-dev\\firebase-service-account.json',
+    'SERVICE_ACCOUNT_FILE' => 'C:\\Secrets\\deskos-dev\\firebase-service-account.json',
     // Folder the server may write to (rate limits, token cache), outside the web folder
-    'DATA_DIR' => 'C:\\Secrets\\eservice-dev\\data',
+    'DATA_DIR' => 'C:\\Secrets\\deskos-dev\\data',
 
     // ---- Teams bot (UAT only; leave empty on dev) ----
     // Web API key of the Firebase project (public value, same as VITE_FIREBASE_API_KEY)
@@ -32,9 +32,9 @@ return array(
     'TEAMS_WORKFLOW_URL' => '',
 
     // ---- SQL Server (from Task 1; leave DB_SERVER empty until the database is ready) ----
-    // host,port of the SQL Server; the database is EService_Dev or EService_UAT
+    // host,port of the SQL Server; the database is DeskOS_Dev or DeskOS_UAT
     'DB_SERVER' => '',
-    'DB_NAME' => 'EService_Dev',
+    'DB_NAME' => 'DeskOS_Dev',
     // A SQL login for this app only (not sa); empty = Windows sign-in (IIS only)
     'DB_USER' => '',
     'DB_PASS' => '',

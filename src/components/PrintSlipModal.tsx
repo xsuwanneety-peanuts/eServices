@@ -48,7 +48,7 @@ const SlipDocument = forwardRef<HTMLDivElement, SlipDocumentProps>(({ request, f
         <div className="flex items-start gap-3">
           <img src={companyLogo} alt="" className="w-14 h-14 object-contain shrink-0" />
           <div>
-            <span className="text-2xl font-black text-red-700 tracking-tight">JMI E-Service</span>
+            <span className="text-2xl font-black text-red-700 tracking-tight">DeskOS</span>
             <p className="text-sm font-bold text-slate-700 mt-1">ใบสำคัญคำร้องอิเล็กทรอนิกส์และบันทึกการอนุมัติดิจิทัล</p>
             <p className="text-xs text-slate-500">ระบบจัดการเอกสารไร้กระดาษ ปลอดภัยด้วยการประทับตรารับรองดิจิทัล</p>
           </div>
@@ -155,7 +155,7 @@ const SlipDocument = forwardRef<HTMLDivElement, SlipDocumentProps>(({ request, f
           <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
           เอกสารอิเล็กทรอนิกส์ฉบับนี้มีผลผูกพันตาม พ.ร.บ. ว่าด้วยธุรกรรมทางอิเล็กทรอนิกส์
         </span>
-        <span className="font-mono">JMI E-Service Security Signature: 100% Traceable</span>
+        <span className="font-mono">DeskOS Security Signature: 100% Traceable</span>
       </div>
     </div>
   );

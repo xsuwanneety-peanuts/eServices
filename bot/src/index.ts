@@ -7,7 +7,7 @@ import { handleIncomingEmail, type IncomingEmail } from './emailHandler';
 import { relevantArticles } from './relevance';
 import { postToWorkflow, questionFromTeamsText, teamsReply, verifyTeamsSignature } from './teams';
 
-// "น้องบอท": the JMI E-Service assistant for Microsoft Teams, on Cloudflare Workers (free plan).
+// "น้องบอท": the DeskOS assistant for Microsoft Teams, on Cloudflare Workers (free plan).
 //
 //   POST /teams   Teams outgoing webhook. Answers from Knowledge Base articles open to every
 //                 department; department-only articles are never used, because the webhook
@@ -27,14 +27,14 @@ interface WorkerContext {
 }
 
 const HELP =
-  'สวัสดีค่ะ หนูคือผู้ช่วย JMI E-Service 😊 พิมพ์ @ชื่อบอท ตามด้วยคำถามได้เลย เช่น "ลาป่วยต้องแนบใบรับรองแพทย์ไหม" ' +
+  'สวัสดีค่ะ หนูคือผู้ช่วย DeskOS 😊 พิมพ์ @ชื่อบอท ตามด้วยคำถามได้เลย เช่น "ลาป่วยต้องแนบใบรับรองแพทย์ไหม" ' +
   'หนูจะตอบจากบทความใน Knowledge Base ที่เปิดให้ทุกหน่วยงานอ่านก่อน ถ้าไม่มีจะตอบจากความรู้ทั่วไปและบอกให้รู้ค่ะ';
 
 /**
  * The Assistance rules answer only from the Knowledge Base. In Teams people also ask everyday
  * questions, so the bot may fall back on general knowledge, labelled as such.
  */
-const BOT_INSTRUCTION = `คุณคือ "น้องใจ" ผู้ช่วยของระบบ JMI E-Service ใน Microsoft Teams ตอบเป็นภาษาไทย สุภาพ เป็นกันเอง กระชับ และเป็นระเบียบ แทนตัวเองว่า "หนู" และลงท้ายด้วย "ค่ะ/คะ" เสมอ (ห้ามใช้ "ผม" หรือ "ครับ") ไม่ต้องทักทายหรือแนะนำตัวก่อนตอบ
+const BOT_INSTRUCTION = `คุณคือ "น้องใจ" ผู้ช่วยของระบบ DeskOS ใน Microsoft Teams ตอบเป็นภาษาไทย สุภาพ เป็นกันเอง กระชับ และเป็นระเบียบ แทนตัวเองว่า "หนู" และลงท้ายด้วย "ค่ะ/คะ" เสมอ (ห้ามใช้ "ผม" หรือ "ครับ") ไม่ต้องทักทายหรือแนะนำตัวก่อนตอบ
 วิธีตอบ:
 1. ดู [บทความ Knowledge Base] ที่ให้มาก่อน ถ้ามีข้อมูลที่ตอบคำถามได้ ให้ตอบจากบทความนั้น และบอกชื่อบทความที่ใช้
 2. ถ้าบทความไม่มีคำตอบ หรือไม่มีบทความเลย ห้ามตอบแค่ว่าไม่พบ ให้ขึ้นต้นด้วยบรรทัด "ℹ️ ไม่พบเรื่องนี้ใน Knowledge Base ของบริษัท ข้อมูลต่อไปนี้เป็นความรู้ทั่วไป" แล้วตอบคำถามให้ครบจากความรู้ทั่วไปของคุณ
@@ -43,7 +43,7 @@ const BOT_INSTRUCTION = `คุณคือ "น้องใจ" ผู้ช่
 5. ใช้ Markdown (ตัวหนา รายการ) ให้อ่านง่ายใน Teams ไม่ต้องใช้หัวข้อใหญ่`;
 
 const FOOTER =
-  '\n\n_ตอบจาก Knowledge Base ของ JMI E-Service (บทความที่ทุกหน่วยงานอ่านได้) และความรู้ทั่วไปของ AI โปรดตรวจสอบก่อนนำไปใช้_';
+  '\n\n_ตอบจาก Knowledge Base ของ DeskOS (บทความที่ทุกหน่วยงานอ่านได้) และความรู้ทั่วไปของ AI โปรดตรวจสอบก่อนนำไปใช้_';
 
 /** Ask Claude with the bot rules and the open Knowledge Base. */
 const answer = async (question: string, env: Env, signal: AbortSignal): Promise<string> => {
@@ -89,7 +89,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === 'GET' && url.pathname === '/') {
-      return json({ ok: true, service: 'JMI E-Service Teams bot' });
+      return json({ ok: true, service: 'DeskOS Teams bot' });
     }
 
     if (request.method === 'POST' && url.pathname === '/teams') {

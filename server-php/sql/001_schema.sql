@@ -1,5 +1,5 @@
--- JMI E-Service tables (SQL Server 2016 or newer: ISJSON). Safe to run again: it only adds what is missing.
--- Run inside the database (EService_Dev / EService_UAT): php tools/schema.php does that, creating the database first.
+-- DeskOS tables (SQL Server 2016 or newer: ISJSON). Safe to run again: it only adds what is missing.
+-- Run inside the database (DeskOS_Dev / DeskOS_UAT): php tools/schema.php does that, creating the database first.
 --
 -- Every data table: id, the item as JSON (data), list order, when it last changed (updated_at, ms,
 -- strictly increasing per table) and a deleted mark, so the next poll of other users sees deletions.

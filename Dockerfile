@@ -1,4 +1,4 @@
-# JMI E-Service server: nginx + PHP 8.3-FPM in one container, run as user 10001 (not root).
+# DeskOS server: nginx + PHP 8.3-FPM in one container, run as user 10001 (not root).
 # Built on the server by `docker compose build` (see docker-compose.yml and server-php/README.md).
 FROM php:8.3-fpm-bookworm
 
@@ -17,26 +17,26 @@ RUN set -eux; \
     apt-get purge -y --auto-remove gnupg; \
     rm -rf /var/lib/apt/lists/* /tmp/pear
 
-COPY docker/php.ini /usr/local/etc/php/conf.d/zz-eservice.ini
-COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-eservice.conf
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-deskos.ini
+COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-deskos.conf
 COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/fastcgi-app.conf /etc/nginx/fastcgi-app.conf
-COPY docker/start.sh /usr/local/bin/start-eservice
+COPY docker/start.sh /usr/local/bin/start-deskos
 COPY server-php/ /var/www/app/
 
 # Settings come from .env.prod (environment variables), never from a config.php inside the image.
 # DATA_DIR (rate limits, token cache) is a volume the non-root user can write.
 RUN set -eux; \
-    chmod 755 /usr/local/bin/start-eservice; \
+    chmod 755 /usr/local/bin/start-deskos; \
     rm -rf /var/www/app/config.php /var/www/app/data/runtime /var/www/app/tests; \
-    mkdir -p /var/lib/eservice; \
-    chown 10001:10001 /var/lib/eservice
+    mkdir -p /var/lib/deskos; \
+    chown 10001:10001 /var/lib/deskos
 
-ENV DATA_DIR=/var/lib/eservice \
+ENV DATA_DIR=/var/lib/deskos \
     SERVICE_ACCOUNT_FILE=/run/secrets/firebase-service-account.json
 
 USER 10001:10001
 EXPOSE 8080
-# The PHP-FPM base image stops with SIGQUIT; start-eservice handles SIGTERM and stops both programs
+# The PHP-FPM base image stops with SIGQUIT; start-deskos handles SIGTERM and stops both programs
 STOPSIGNAL SIGTERM
-CMD ["start-eservice"]
+CMD ["start-deskos"]
