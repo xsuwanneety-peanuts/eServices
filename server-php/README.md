@@ -105,9 +105,18 @@ docker compose exec app php /var/www/app/selftest.php   # ต้องขึ้�
 1. สร้างไฟล์ `.env.dev-db` ที่รากของ repo (ไม่เข้า git) มีบรรทัดเดียว
    `MSSQL_SA_PASSWORD=<รหัสยาว มีตัวใหญ่ ตัวเล็ก ตัวเลข และสัญลักษณ์>`
 2. `docker compose -f docker-compose.dev-db.yml --env-file .env.dev-db up -d --wait`
-3. รันชุดทดสอบกับ SQL Server จริงด้วย (นอกจาก store แบบหน่วยความจำ) โดยตั้ง
-   `TEST_DB_SERVER=127.0.0.1,1433`, `TEST_DB_PASS=<รหัส sa>` แล้ว `php tests/run.php`
-   (ชุดทดสอบใช้ฐานข้อมูล `EService_Test` และล้างข้อมูลในนั้นทุกครั้ง ไม่แตะ `EService_Dev`)
+3. `npm run test:php:db` รันชุดทดสอบกับ SQL Server จริงด้วย (เปิดฐานข้อมูลให้เองถ้ายังไม่เปิด)
+   ใช้ฐานข้อมูล `EService_Test` และล้างข้อมูลในนั้นทุกครั้ง ไม่แตะ `EService_Dev`
+
+## รันชุดทดสอบ
+ชุดทดสอบรันใน Docker image ของระบบเอง (PHP 8.3 พร้อม `sqlsrv` เหมือนบนเซิร์ฟเวอร์) ไม่ต้องติดตั้ง PHP บนเครื่อง
+ต้องมี Docker (บน Windows คือ Docker ใน WSL) จากรากของ repo:
+```powershell
+npm run test:php       # ทุกชุด ใช้ store แบบหน่วยความจำ
+npm run test:php:db    # และเทสต์กับ SQL Server ใน Docker ด้วย (ต้องมี .env.dev-db)
+```
+ครั้งแรกจะ build image นานหน่อย ครั้งต่อไปใช้ของเดิม ต้องผ่านทั้งสองคำสั่งกับ `npm run lint` ก่อนเปิด Pull Request
+(บน Linux หรือ Mac สั่ง `bash scripts/test-php.sh` หรือ `bash scripts/test-php.sh db` ได้เลย)
 
 ## เมื่อแก้บทความที่มากับระบบ
 บทความใน `src/data/knowledgeBase.ts` ต้องส่งออกให้บอทใหม่ทุกครั้ง:
