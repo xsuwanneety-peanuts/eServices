@@ -23,6 +23,15 @@ function config_defaults()
         'DB_USER' => '',
         'DB_PASS' => '',
         'DB_TRUST_CERT' => '1',
+        // Sign-in (Task 2). AUTH_MODE: 'firebase' (stage 1, the web signs in to Firebase) or 'session'
+        // (the server's own session, POST /api/otp/*). APP_SECRET signs the OTP proofs in session mode.
+        'AUTH_MODE' => 'firebase',
+        'APP_SECRET' => '',
+        // Comma-separated emails that are system admins (moved here from the web's VITE_ADMIN_EMAILS)
+        'ADMIN_EMAILS' => '',
+        // "Remember me" keeps a sign-in this many days; how often the web asks for changes (seconds)
+        'REMEMBER_DAYS' => '30',
+        'POLL_SECONDS' => '12',
     );
 }
 

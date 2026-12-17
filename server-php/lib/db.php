@@ -8,6 +8,10 @@
 //                            throws StoreConflict instead of being overwritten.
 //   remove($table, $id)      marks the row deleted; returns it, or null if there was none
 //   next_number($prefix, $year)  the next request number (1, 2, ...) for that form prefix and year
+//   find($table, $column, $value)  live rows whose kept column (store_column_map) equals $value
+//   session_put($row) / session_get($id) / session_delete($id) / session_delete_email($email)
+//                            sign-ins (Task 2): array('id' (hash of the cookie's token), 'email', 'created_at',
+//                            'expires_at', 'last_seen_at'), times in ms
 // A row is array('id', 'data', 'sort_order', 'updated_at' (ms), 'deleted' (bool)).
 
 class StoreConflict extends Exception
@@ -108,6 +112,28 @@ function store_table($table)
     return $table;
 }
 
+/** A column of $table that find() may filter on, and $value as stored there (emails lower case). */
+function store_find_column($table, $column, $value)
+{
+    $map = store_column_map();
+    $table = store_table($table);
+    if (!is_string($column) || !isset($map[$table][$column])) throw new InvalidArgumentException('unknown column');
+    $kind = $map[$table][$column][1];
+    $value = (string) $value;
+    return array($column, strpos($kind, 'email') !== false ? strtolower(trim($value)) : $value);
+}
+
+function store_session_row($row)
+{
+    return array(
+        'id' => (string) $row['id'],
+        'email' => strtolower((string) $row['email']),
+        'created_at' => (int) $row['created_at'],
+        'expires_at' => (int) $row['expires_at'],
+        'last_seen_at' => (int) $row['last_seen_at'],
+    );
+}
+
 function store_id($id)
 {
     if (!is_string($id) || $id === '' || strlen($id) > 100) throw new InvalidArgumentException('id must be 1-100 characters');
@@ -137,6 +163,7 @@ class MemoryStore
     private $tables = array();
     private $clocks = array();
     private $numbers = array();
+    private $sessions = array();
     private $clock;
 
     public function __construct($clock)
@@ -198,6 +225,47 @@ class MemoryStore
         $key = $prefix . '|' . (int) $year;
         $this->numbers[$key] = (isset($this->numbers[$key]) ? $this->numbers[$key] : 0) + 1;
         return $this->numbers[$key];
+    }
+
+    public function find($table, $column, $value)
+    {
+        list($column, $value) = store_find_column($table, $column, $value);
+        $out = array();
+        foreach ($this->table($table) as $row) {
+            if ($row['deleted']) continue;
+            $columns = store_columns($table, json_decode($row['data'], true));
+            if ((string) $columns[$column] === $value) $out[] = $this->decode($row);
+        }
+        return $out;
+    }
+
+    public function session_put($row)
+    {
+        $row = store_session_row($row);
+        $this->sessions[$row['id']] = $row;
+    }
+
+    public function session_get($id)
+    {
+        return isset($this->sessions[$id]) ? $this->sessions[$id] : null;
+    }
+
+    public function session_delete($id)
+    {
+        unset($this->sessions[$id]);
+    }
+
+    public function session_delete_email($email)
+    {
+        $email = strtolower(trim((string) $email));
+        $n = 0;
+        foreach ($this->sessions as $id => $row) {
+            if ($row['email'] === $email) {
+                unset($this->sessions[$id]);
+                $n++;
+            }
+        }
+        return $n;
     }
 
     private function table($table)
@@ -322,6 +390,41 @@ class SqlServerStore
             $self->exec('UPDATE dbo.request_numbers SET last_no = last_no + 1 WHERE prefix = ? AND year = ?', array($prefix, $year));
             return (int) $found[0]['last_no'] + 1;
         });
+    }
+
+    public function find($table, $column, $value)
+    {
+        list($column, $value) = store_find_column($table, $column, $value);
+        $table = store_table($table);
+        $rows = $this->select("SELECT id, data, sort_order, updated_at, deleted FROM dbo.$table WHERE $column = ? AND deleted = 0 ORDER BY id", array($value));
+        return array_map(array($this, 'decode'), $rows);
+    }
+
+    public function session_put($row)
+    {
+        $row = store_session_row($row);
+        $this->exec('INSERT INTO dbo.sessions (id, email, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+            array($row['id'], $row['email'], $row['created_at'], $row['expires_at'], $row['last_seen_at']));
+    }
+
+    public function session_get($id)
+    {
+        $rows = $this->select('SELECT id, email, created_at, expires_at, last_seen_at FROM dbo.sessions WHERE id = ?', array((string) $id));
+        return $rows ? store_session_row($rows[0]) : null;
+    }
+
+    public function session_delete($id)
+    {
+        $this->exec('DELETE FROM dbo.sessions WHERE id = ?', array((string) $id));
+    }
+
+    public function session_delete_email($email)
+    {
+        $stmt = sqlsrv_query($this->conn, 'DELETE FROM dbo.sessions WHERE email = ?', array(strtolower(trim((string) $email))));
+        if ($stmt === false) throw new Exception('database error: ' . sqlsrv_error_text());
+        $n = sqlsrv_rows_affected($stmt);
+        sqlsrv_free_stmt($stmt);
+        return (int) $n;
     }
 
     /** Empties every table. Only on a database whose name ends in _Test. */

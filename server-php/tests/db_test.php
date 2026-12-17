@@ -107,6 +107,41 @@ function store_contract($kind, $make)
         throw new Exception('expected InvalidArgumentException');
     });
 
+    $t('find returns live rows whose column matches, emails in any case', function ($s) {
+        $s->put('employees', array('id' => 'e1', 'data' => array('email' => 'Somchai@JMI.co.th', 'role' => 'manager')));
+        $s->put('employees', array('id' => 'e2', 'data' => array('email' => 'other@jmi.co.th')));
+        $s->put('employees', array('id' => 'e3', 'data' => array('email' => 'somchai@jmi.co.th')));
+        $s->remove('employees', 'e3');
+        $found = $s->find('employees', 'email', 'SOMCHAI@jmi.co.th');
+        eq(count($found), 1);
+        eq($found[0]['id'], 'e1');
+        eq($found[0]['data']['role'], 'manager');
+        eq($s->find('employees', 'email', 'nobody@jmi.co.th'), array());
+    });
+
+    $t('find refuses a column that is not kept beside the JSON', function ($s) {
+        try {
+            $s->find('employees', 'name; DROP TABLE employees', 'x');
+        } catch (InvalidArgumentException $e) {
+            return;
+        }
+        throw new Exception('expected InvalidArgumentException');
+    });
+
+    $t('sessions: put, get, delete one, delete every one of an email', function ($s) {
+        $row = array('id' => str_repeat('a', 64), 'email' => 'a@x.co', 'created_at' => 1000, 'expires_at' => 5000, 'last_seen_at' => 1000);
+        $s->session_put($row);
+        $s->session_put(array_merge($row, array('id' => str_repeat('b', 64))));
+        $s->session_put(array_merge($row, array('id' => str_repeat('c', 64), 'email' => 'b@x.co')));
+        eq($s->session_get(str_repeat('a', 64)), $row);
+        eq($s->session_get('missing'), null);
+        $s->session_delete(str_repeat('a', 64));
+        eq($s->session_get(str_repeat('a', 64)), null);
+        eq($s->session_delete_email('A@x.co'), 1, 'removes the other session of a@x.co');
+        eq($s->session_get(str_repeat('b', 64)), null);
+        ok($s->session_get(str_repeat('c', 64)) !== null, 'other people keep theirs');
+    });
+
     $t('an empty or over-long id is refused', function ($s) {
         foreach (array('', str_repeat('x', 101)) as $id) {
             try {

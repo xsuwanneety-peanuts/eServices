@@ -7,6 +7,7 @@
 | `POST /otp/request`, `POST /otp/verify` | เข้าสู่ระบบด้วย OTP ของ Backoffice แล้วออกบัตรผ่าน Firebase | `jmi-eservice-otp-dev`, `jmi-eservice-otp-uat` |
 | `POST /teams` | บอท Teams (@น้องบอท) ตอบจาก Knowledge Base ด้วย Claude | `jmi-eservice-bot` |
 | `POST /assist` | หน้า Knowledge › Assistance บนเว็บถาม Claude (Haiku) ผ่านเซิร์ฟเวอร์ ต้องล็อกอินแล้ว อ่านลิงก์ด้วย web fetch | Gemini ผ่าน Firebase AI Logic |
+| `POST /api/otp/request`, `POST /api/otp/verify`, `POST /api/logout`, `GET /api/me` | เข้าสู่ระบบด้วย session ของเซิร์ฟเวอร์เอง (ใช้เมื่อ `AUTH_MODE=session` เท่านั้น) | บัตรผ่านของ Firebase |
 | `GET /` | เช็กว่ายังทำงาน | |
 
 PHP ล้วน ไม่ต้องลง Composer รันได้ตั้งแต่ PHP 5.6 ถึง 8.x (แนะนำ 8.x เพราะ 5.6 ไม่มีอัปเดตความปลอดภัยแล้ว)
@@ -108,6 +109,15 @@ docker compose exec app php /var/www/app/selftest.php   # ต้องขึ้�
 2. `docker compose -f docker-compose.dev-db.yml --env-file .env.dev-db up -d --wait`
 3. `npm run test:php:db` รันชุดทดสอบกับ SQL Server จริงด้วย (เปิดฐานข้อมูลให้เองถ้ายังไม่เปิด)
    ใช้ฐานข้อมูล `DeskOS_Test` และล้างข้อมูลในนั้นทุกครั้ง ไม่แตะ `DeskOS_Dev`
+
+## เข้าสู่ระบบด้วย session (ตั้งแต่ Task 2)
+- `AUTH_MODE=firebase` (ค่าเริ่มต้น ขั้นที่ 1): เว็บเข้าสู่ระบบผ่าน `/otp/*` แล้วได้บัตรผ่าน Firebase เหมือนเดิม ส่วน `/api/*` ตอบ 404 ทั้งหมด
+- `AUTH_MODE=session`: เว็บเข้าสู่ระบบผ่าน `/api/otp/*` เซิร์ฟเวอร์เปิด session เก็บในตาราง `sessions`
+  (เก็บแค่ SHA-256 ของรหัสในคุกกี้) คุกกี้ `deskos_session` เป็น `HttpOnly; Secure; SameSite=Lax`
+  - ต้องมี `DB_*` และ `APP_SECRET` (สุ่มยาวๆ เช่น `openssl rand -hex 32`) ใน `.env.prod`
+  - ใครเข้าได้: พนักงานในตาราง `employees` ที่ไม่ถูกปิดบัญชี และอีเมลใน `ADMIN_EMAILS` (เข้าได้แม้ยังไม่มีในตาราง)
+  - "จดจำการเข้าสู่ระบบ" อยู่ได้ `REMEMBER_DAYS` วัน (ค่าเริ่มต้น 30) ถ้าไม่จดจำ หมดเมื่อปิดเบราว์เซอร์ และไม่เกิน 12 ชั่วโมง
+  - ปิดบัญชีพนักงานแล้ว session ของคนนั้นหมดทันทีในคำขอถัดไป
 
 ## รันชุดทดสอบ
 ชุดทดสอบรันใน Docker image ของระบบเอง (PHP 8.3 พร้อม `sqlsrv` เหมือนบนเซิร์ฟเวอร์) ไม่ต้องติดตั้ง PHP บนเครื่อง
