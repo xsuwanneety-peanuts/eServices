@@ -1,6 +1,6 @@
 <?php
 // For IT, on the server: php selftest.php
-// Checks PHP, the settings, the key file, the data folder, SQL Server (when set), Google and (when set) the AI.
+// Checks PHP, the settings, the key file, the data folder, SQL Server (when set), Google and (when set) Claude.
 // Prints only ✓ / ✗ and short reasons, never a secret.
 
 if (PHP_SAPI !== 'cli') {
@@ -82,27 +82,23 @@ try {
     check('Backoffice OTP API reachable', false, $e->getMessage());
 }
 
-$provider = ai_provider($config);
-$aiKey = $provider === 'claude' ? $config['ANTHROPIC_API_KEY'] : $config['GEMINI_API_KEY'];
-if ($aiKey !== '') {
+if ($config['ANTHROPIC_API_KEY'] !== '') {
     $clock = function () {
         return microtime(true);
     };
     try {
-        // One short real question (on Claude, a fraction of a cent)
-        $text = $provider === 'claude'
-            ? claude_answer('ตอบสั้นที่สุด', 'ตอบคำว่า OK', $config, $http, microtime(true) + 30, $clock)
-            : gemini_answer('ตอบสั้นที่สุด', 'ตอบคำว่า OK', $config, $http, microtime(true) + 20, $clock);
-        check($provider . ' answers', strpos($text, 'ลองถามใหม่') === false, $text);
+        // One short real question (a fraction of a cent)
+        $text = claude_answer('ตอบสั้นที่สุด', 'ตอบคำว่า OK', $config, $http, microtime(true) + 30, $clock);
+        check('Claude answers', strpos($text, 'ลองถามใหม่') === false, $text);
     } catch (Exception $e) {
         // The status and the API's reason (for example 401 = wrong key), never the key
-        check($provider . ' answers', false, $e->getMessage());
+        check('Claude answers', false, $e->getMessage());
     }
     check('TEAMS_HMAC_SECRET set', $config['TEAMS_HMAC_SECRET'] !== '');
     check('TEAMS_WORKFLOW_URL set', $config['TEAMS_WORKFLOW_URL'] !== '', 'without it answers must fit in 4.5 seconds');
     check('built-in articles (data/knowledge.json)', count(builtin_articles()) > 0);
 } else {
-    echo '(Teams bot not set up here: ' . ($provider === 'claude' ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY') . " is empty)\n";
+    echo "(Teams bot and Assistance not set up here: ANTHROPIC_API_KEY is empty)\n";
 }
 
 echo $failed === 0 ? "\nAll checks passed.\n" : "\n$failed check(s) failed.\n";

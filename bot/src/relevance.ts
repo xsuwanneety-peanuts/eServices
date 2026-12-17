@@ -2,7 +2,7 @@ import type { KnowledgeArticle } from '../../src/types';
 import { articleText } from '../../src/utils/assistantPrompt';
 
 // Teams waits at most 5 seconds for an answer, so the bot cannot send the whole Knowledge Base
-// to Gemini with every question. It picks the few articles closest to the question first.
+// to Claude with every question. It picks the few articles closest to the question first.
 // Thai has no spaces between words, so Thai is compared in two-letter pieces (bigrams);
 // English and numbers are compared as whole words, since English bigrams ("se", "er", ...)
 // appear in almost every article.

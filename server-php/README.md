@@ -1,11 +1,12 @@
 # JMI E-Service server (PHP ใน Docker บนเซิร์ฟเวอร์ Linux)
 
-แทน Cloudflare Workers เดิม 3 ตัว:
+แทน Cloudflare Workers เดิม 3 ตัว และ AI ของหน้า Assistance:
 
 | ที่อยู่ | งาน | แทน |
 |---|---|---|
 | `POST /otp/request`, `POST /otp/verify` | เข้าสู่ระบบด้วย OTP ของ Backoffice แล้วออกบัตรผ่าน Firebase | `jmi-eservice-otp-dev`, `jmi-eservice-otp-uat` |
-| `POST /teams` | บอท Teams (@น้องบอท) ตอบจาก Knowledge Base ด้วย Gemini (เปลี่ยนเป็น Claude ได้) | `jmi-eservice-bot` |
+| `POST /teams` | บอท Teams (@น้องบอท) ตอบจาก Knowledge Base ด้วย Claude | `jmi-eservice-bot` |
+| `POST /assist` | หน้า Knowledge › Assistance บนเว็บถาม Claude (Haiku) ผ่านเซิร์ฟเวอร์ ต้องล็อกอินแล้ว อ่านลิงก์ด้วย web fetch | Gemini ผ่าน Firebase AI Logic |
 | `GET /` | เช็กว่ายังทำงาน | |
 
 PHP ล้วน ไม่ต้องลง Composer รันได้ตั้งแต่ PHP 5.6 ถึง 8.x (แนะนำ 8.x เพราะ 5.6 ไม่มีอัปเดตความปลอดภัยแล้ว)
@@ -45,7 +46,7 @@ docker compose exec app php /var/www/app/selftest.php   # ต้องขึ้�
 - PHP extension: `curl`, `openssl`, `mbstring`, `json` และ `curl.cainfo` ชี้ไปที่ `cacert.pem` ที่ใหม่
 - เปิดให้เรียกจาก**อินเทอร์เน็ต**ด้วย **HTTPS** (ใบรับรองจริง) เพราะพนักงานเข้าระบบจากนอกออฟฟิศ และ Teams ต้องเรียกเข้ามา
 - เรียกออกไปได้: `oauth2.googleapis.com`, `identitytoolkit.googleapis.com`, `firestore.googleapis.com`,
-  `generativelanguage.googleapis.com` (ถ้าใช้ Claude: `api.anthropic.com`), `backoffice.jaymartinsurance.co.th`, และ URL ของ Teams Workflow
+  `api.anthropic.com` (Claude), `backoffice.jaymartinsurance.co.th`, และ URL ของ Teams Workflow
 
 ### ติดตั้ง (ทำแยก dev และ UAT)
 1. **วางไฟล์**: คัดลอกทั้งโฟลเดอร์ `server-php/` เป็นเว็บไซต์หรือแอปใน IIS เช่น `https://<เซิร์ฟเวอร์>/eservice-dev/`
@@ -59,13 +60,13 @@ docker compose exec app php /var/www/app/selftest.php   # ต้องขึ้�
 3. **ไฟล์ตั้งค่า**: คัดลอก `config.example.php` เป็น `config.php` ในโฟลเดอร์เว็บ แล้วกรอกค่า (ดูคำอธิบายในไฟล์)
    - dev: `ALLOWED_ORIGINS` = `http://localhost:3000` และเว้นส่วนบอทว่าง
    - UAT: `ALLOWED_ORIGINS` = `https://xsuwanneety-peanuts.github.io` และกรอกส่วนบอท
-   - AI ที่ตอบ: ค่าเริ่มต้น `AI_PROVIDER` = `gemini` ใส่ `GEMINI_API_KEY` (Google AI Studio, free tier มีโควตาจำกัด)
-   - **Claude (ร่างไว้ ยังไม่ใช้):** ถ้าทีมตัดสินใจใช้ ตั้ง `AI_PROVIDER` = `claude` และใส่ `ANTHROPIC_API_KEY` (Claude Console > API Keys บัญชีต้องเติมเครดิต และควรตั้งวงเงินต่อเดือน) ค่าเริ่มต้นเป็น `claude-opus-5-5` ถ้าอยากประหยัดใส่ `CLAUDE_MODEL` = `claude-haiku-5-5`
+   - AI ที่ตอบคือ Claude: ใส่ `ANTHROPIC_API_KEY` (Claude Console > API keys ของบัญชีบริษัท ต้องมีเครดิต) บอทใช้ `claude-opus-5-5`
+     (เปลี่ยนได้ที่ `CLAUDE_MODEL`) หน้า Assistance ใช้ `claude-haiku-5-5` (เปลี่ยนได้ที่ `ASSIST_MODEL`)
 4. **IIS สำหรับบอท** (UAT): บอทต้องตอบ Teams ก่อนแล้วทำงานต่อเบื้องหลัง
    - ตั้ง `responseBufferLimit` ของ PHP handler ของเว็บนี้เป็น 0 (IIS Manager > Handler Mappings > PHP > Edit
      หรือแก้ใน `applicationHost.config` ของเว็บนี้)
    - FastCGI `activityTimeout` และ `requestTimeout` อย่างน้อย 60 วินาที
-   - ถ้าตั้งไม่ได้ ให้เว้น `TEAMS_WORKFLOW_URL` ว่าง บอทจะตอบในเธรดภายใน 4.5 วินาทีแทน (คำถามยากอาจตอบไม่ทัน และถ้าใช้ Claude มักไม่ทัน)
+   - ถ้าตั้งไม่ได้ ให้เว้น `TEAMS_WORKFLOW_URL` ว่าง บอทจะตอบในเธรดภายใน 4.5 วินาทีแทน (คำถามยากมักตอบไม่ทัน)
 5. **เช็กเครื่อง**: ในโฟลเดอร์เว็บ รัน
    ```powershell
    php selftest.php

@@ -1,11 +1,8 @@
 <?php
 // Asks Claude through the Anthropic Messages API (POST /v1/messages).
 //
-// Plain HTTP with curl rather than the official PHP SDK: the SDK needs Composer and a newer PHP,
-// and this server must run without Composer on PHP 5.6 to 8.x.
-//
-// DRAFT, off by default: used only when config.php sets AI_PROVIDER to 'claude' (the team is still
-// deciding who pays for the Claude API). The default is Gemini (lib/gemini.php).
+// Plain HTTP with curl rather than the official PHP SDK: the SDK needs Composer, and this server
+// runs without Composer (section 15.1 of the design).
 
 define('CLAUDE_URL', 'https://api.anthropic.com/v1/messages');
 define('CLAUDE_MODEL', 'claude-opus-5-5');
@@ -31,8 +28,8 @@ function claude_retry_statuses()
     return array(429, 500, 503, 529);
 }
 
-/** The request body (system rules, one question, low effort, server-side fallback where offered). */
-function claude_request_body($systemInstruction, $userText, $model)
+/** The bot's request (system rules, one question, low effort, server-side fallback where offered). */
+function claude_request($systemInstruction, $userText, $model)
 {
     $request = array(
         'model' => $model,
@@ -42,7 +39,7 @@ function claude_request_body($systemInstruction, $userText, $model)
         'output_config' => array('effort' => CLAUDE_EFFORT),
     );
     if (in_array($model, claude_fallback_models(), true)) $request['fallbacks'] = 'default';
-    return json_encode($request, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    return $request;
 }
 
 /** The text blocks of a reply joined (thinking and fallback blocks are skipped). */
@@ -60,19 +57,20 @@ function claude_text($data)
 }
 
 /**
- * The answer text, or one of the Thai "try again" messages. $deadline is a microtime(true)
- * value; $clock returns the current one (tests pass a fake).
+ * Sends one Messages API request (an array) and returns array('data' => decoded reply, 'message' => null),
+ * or array('data' => null, 'message' => Thai "try again" text) when Claude is busy, out of quota or
+ * silent after two tries. Throws BudgetSpent when $deadline (a microtime(true) value; $clock returns
+ * the current one) has passed, and Exception for errors that need IT (wrong key, no credit, bad request).
  */
-function claude_answer($systemInstruction, $userText, $config, $http, $deadline, $clock)
+function claude_post($request, $config, $http, $deadline, $clock)
 {
-    $model = $config['CLAUDE_MODEL'] !== '' ? $config['CLAUDE_MODEL'] : CLAUDE_MODEL;
-    $body = claude_request_body($systemInstruction, $userText, $model);
     $headers = array(
         'Content-Type' => 'application/json',
         'x-api-key' => $config['ANTHROPIC_API_KEY'],
         'anthropic-version' => ANTHROPIC_VERSION,
     );
-    if (in_array($model, claude_fallback_models(), true)) $headers['anthropic-beta'] = FALLBACK_BETA;
+    if (isset($request['fallbacks'])) $headers['anthropic-beta'] = FALLBACK_BETA;
+    $body = json_encode($request, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $res = null;
     for ($try = 1; $try <= CLAUDE_ATTEMPTS; $try++) {
         $left = $deadline - call_user_func($clock);
@@ -88,20 +86,35 @@ function claude_answer($systemInstruction, $userText, $config, $http, $deadline,
         if (!in_array($res['status'], claude_retry_statuses(), true)) break;
         log_line('Claude unavailable (' . $res['status'] . ', try ' . $try . ')');
     }
-    if ($res === null) return 'ตอนนี้ระบบ AI ตอบช้ามาก ลองถามใหม่อีกสักครู่นะคะ';
-    if ($res['status'] === 429) return 'ตอนนี้มีคนถามเยอะเกินโควตาของ AI ลองถามใหม่อีกสักครู่นะคะ';
-    if (in_array($res['status'], claude_retry_statuses(), true)) return 'ตอนนี้ระบบ AI มีคนใช้งานหนาแน่น ลองถามใหม่อีกสักครู่นะคะ';
-    // 400 (bad request), 401 (wrong key), 402 (billing), 403, 404 (model): the bot's sorry message
+    if ($res === null) return array('data' => null, 'message' => 'ตอนนี้ระบบ AI ตอบช้ามาก ลองถามใหม่อีกสักครู่นะคะ');
+    if ($res['status'] === 429) return array('data' => null, 'message' => 'ตอนนี้มีคนถามเยอะเกินโควตาของ AI ลองถามใหม่อีกสักครู่นะคะ');
+    if (in_array($res['status'], claude_retry_statuses(), true)) {
+        return array('data' => null, 'message' => 'ตอนนี้ระบบ AI มีคนใช้งานหนาแน่น ลองถามใหม่อีกสักครู่นะคะ');
+    }
+    // 400 (bad request), 401 (wrong key), 402 (billing), 403, 404 (model)
     // Anthropic's own reason (for example "credit balance is too low") helps selftest.php; it never holds the key
     if ($res['status'] < 200 || $res['status'] >= 300) throw new Exception('Claude error ' . $res['status'] . claude_error_reason($res['body']));
     $data = json_decode($res['body'], true);
     if (!is_array($data)) throw new Exception('Claude bad reply');
+    return array('data' => $data, 'message' => null);
+}
+
+/** The answer text, or one of the Thai "try again" messages (the Teams bot). */
+function claude_answer($systemInstruction, $userText, $config, $http, $deadline, $clock)
+{
+    $model = $config['CLAUDE_MODEL'] !== '' ? $config['CLAUDE_MODEL'] : CLAUDE_MODEL;
+    $result = claude_post(claude_request($systemInstruction, $userText, $model), $config, $http, $deadline, $clock);
+    if ($result['message'] !== null) return $result['message'];
+    $data = $result['data'];
     // Declined by a safety check, on every model the fallback tried
-    if (isset($data['stop_reason']) && $data['stop_reason'] === 'refusal') {
-        return 'ขอโทษค่ะ หนูตอบคำถามนี้ไม่ได้ ลองถามใหม่ด้วยคำอื่น หรือติดต่อหน่วยงานที่รับผิดชอบนะคะ';
-    }
+    if (isset($data['stop_reason']) && $data['stop_reason'] === 'refusal') return claude_refusal_text();
     $text = claude_text($data);
     return $text !== '' ? $text : 'ขอโทษค่ะ หนูหาคำตอบไม่ได้ ลองถามใหม่ด้วยคำอื่นนะคะ';
+}
+
+function claude_refusal_text()
+{
+    return 'ขอโทษค่ะ หนูตอบคำถามนี้ไม่ได้ ลองถามใหม่ด้วยคำอื่น หรือติดต่อหน่วยงานที่รับผิดชอบนะคะ';
 }
 
 /** ': <type>: <message>' from an API error body, cut short; empty when there is none. */

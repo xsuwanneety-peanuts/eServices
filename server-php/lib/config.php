@@ -11,11 +11,10 @@ function config_defaults()
         'DATA_DIR' => '',
         'FIREBASE_API_KEY' => '',
         'BOT_EMAIL' => '',
-        'AI_PROVIDER' => 'gemini',
-        'GEMINI_API_KEY' => '',
-        'GEMINI_MODEL' => '',
         'ANTHROPIC_API_KEY' => '',
         'CLAUDE_MODEL' => '',
+        // The web Assistance page (/assist); Haiku keeps its long contexts cheap
+        'ASSIST_MODEL' => '',
         'TEAMS_HMAC_SECRET' => '',
         'TEAMS_WORKFLOW_URL' => '',
         // SQL Server (lib/db.php). DB_SERVER is host,port; DB_TRUST_CERT=0 once the server has a trusted certificate.

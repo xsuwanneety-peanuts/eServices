@@ -6,7 +6,7 @@ test('config: config.php wins when it exists', function () {
     file_put_contents($dir . '/config.php', "<?php return array('OTP_API_URL' => 'https://file');");
     $config = read_config($dir . '/config.php', array('OTP_API_URL' => 'https://env'));
     eq($config['OTP_API_URL'], 'https://file');
-    eq($config['AI_PROVIDER'], 'gemini', 'defaults still filled in');
+    eq($config['DB_TRUST_CERT'], '1', 'defaults still filled in');
 });
 
 test('config: without config.php the settings come from the environment', function () {
@@ -18,14 +18,14 @@ test('config: without config.php the settings come from the environment', functi
     ));
     eq($config['OTP_API_URL'], 'https://env');
     eq($config['DATA_DIR'], '/var/lib/eservice');
-    eq($config['GEMINI_API_KEY'], '', 'unset ones are empty');
+    eq($config['ANTHROPIC_API_KEY'], '', 'unset ones are empty');
     ok(!isset($config['PATH']), 'other environment variables are not settings');
 });
 
 test('config: an empty environment value counts as not set', function () {
     $dir = temp_dir();
-    $config = read_config($dir . '/config.php', array('OTP_API_URL' => 'https://env', 'AI_PROVIDER' => ''));
-    eq($config['AI_PROVIDER'], 'gemini');
+    $config = read_config($dir . '/config.php', array('OTP_API_URL' => 'https://env', 'DB_TRUST_CERT' => ''));
+    eq($config['DB_TRUST_CERT'], '1');
 });
 
 test('config: no config.php and no settings in the environment is an error', function () {

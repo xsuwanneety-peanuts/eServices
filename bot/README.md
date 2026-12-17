@@ -1,7 +1,7 @@
 # น้องบอท JMI E-Service สำหรับ Microsoft Teams
 
 บอทใน Teams ที่ตอบคำถามจาก Knowledge Base ของ JMI E-Service แบบเดียวกับหน้า **Knowledge › Assistance**
-ทำงานบน **Cloudflare Workers แผนฟรี** (ไม่ต้องผูกบัตร) และเรียก **Gemini API แบบ free tier**
+ทำงานบน **Cloudflare Workers แผนฟรี** (ไม่ต้องผูกบัตร) และเรียก **Claude** (Claude API บัญชีบริษัท)
 
 ```
 คนใน Teams พิมพ์  @น้องบอท ลาป่วยต้องทำยังไง
@@ -9,7 +9,7 @@
         ▼
 Cloudflare Worker  ── ตรวจลายเซ็น
    (bot/src)        ── อ่านบทความ "ทุกหน่วยงาน" จาก Firestore (ล็อกอินด้วยบัญชีบอท)
-                    ── ถาม Gemini ด้วยคำสั่งชุดเดียวกับหน้า Assistance
+                    ── ถาม Claude ด้วยกฎของบอท
                     ── ตอบกลับเข้า channel
 ```
 
@@ -21,10 +21,9 @@ Cloudflare Worker  ── ตรวจลายเซ็น
 
 ## สิ่งที่ต้องเตรียม (ครั้งเดียว)
 
-### 1. Gemini API key (ฟรี ไม่ต้องผูกบัตร)
-1. เปิด <https://aistudio.google.com/apikey> ด้วยบัญชี Google ของบริษัท
-2. กด **Create API key** เลือกโปรเจกต์ **E-Service-UAT**
-3. คัดลอก key ไว้ใช้ในข้อ 5 (อย่าใส่ใน repo หรือส่งในแชท)
+### 1. Claude API key (บัญชีบริษัท)
+1. เปิด <https://platform.claude.com> เมนู **API keys** > **Create key** ด้วยบัญชีบริษัทที่มีเครดิต
+2. คัดลอก key ไว้ใช้ในข้อ 5 (อย่าใส่ใน repo หรือส่งในแชท) ระบบแสดง key ให้ดูครั้งเดียว
 
 ### 2. บัญชีบอทใน Firebase (ใช้อ่าน Knowledge Base)
 1. Firebase Console > โปรเจกต์ **e-service-uat-e8402** > Authentication > Users > **Add user**
@@ -53,7 +52,7 @@ npx wrangler deploy
 ### 5. ใส่ความลับให้ Worker
 รันทีละคำสั่ง แล้ววางค่าเมื่อระบบถาม (ค่าไม่แสดงบนหน้าจอและไม่เก็บใน repo)
 ```bash
-npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put ANTHROPIC_API_KEY
 npx wrangler secret put TEAMS_HMAC_SECRET
 npx wrangler secret put BOT_EMAIL
 ```
@@ -78,6 +77,12 @@ Get-Content <ไฟล์กุญแจ>.json -Raw | npx wrangler secret put FI
 ### 7. ทดสอบ
 ใน channel พิมพ์ `@น้องบอท ลาป่วยต้องแนบใบรับรองแพทย์ไหม`
 ดู log ได้ด้วย `npm run tail` (ในโฟลเดอร์ `bot`)
+
+## Claude ที่บอทใช้
+- โมเดล `claude-opus-5-5` (effort ต่ำ ตอบเร็ว) ถ้าต้องการประหยัด ใส่ `CLAUDE_MODEL = "claude-haiku-5-5"` ใน `[vars]` ของ `wrangler.toml` แล้ว `npx wrangler deploy`
+- ถ้าคำถามถูกตัวกรองความปลอดภัยของ Claude ปฏิเสธ ระบบจะลองกับโมเดลสำรองให้เองในการเรียกครั้งเดียวกัน (server-side fallback) ถ้าโมเดลสำรองก็ปฏิเสธ บอทจะตอบขอโทษอย่างสุภาพ
+- ถ้าบัญชีไม่มีเครดิตหรือ key ผิด บอทจะตอบขอโทษ และ log (`npx wrangler tail`) จะบอกสาเหตุ เช่น `credit balance is too low`
+- ชุดทดสอบไม่ต่อ API จริง (ไม่เสียเงิน): `npm test` ในโฟลเดอร์ `bot`
 
 ## API สำหรับเครื่องมืออื่น (ไม่บังคับ)
 ถ้าตั้ง secret `API_TOKEN` จะเปิดใช้ `POST /ask` สำหรับระบบอื่น เช่น Power Automate
@@ -134,10 +139,9 @@ Worker ตัวเดียวกันนี้รับเมลผ่าน 
 - ระบบยังไม่ตอบกลับผู้ส่ง (การส่งเมลหาที่อยู่ภายนอกต้องใช้ Workers Paid หรือ Microsoft 365)
 
 ## ข้อควรรู้
-- **โควตาฟรี:** Cloudflare Workers วันละ 100,000 ครั้ง ส่วน Gemini free tier จำกัดจำนวนครั้งต่อนาทีและต่อวัน ถ้าเกิน บอทจะบอกให้ลองใหม่
+- **โควตา:** Cloudflare Workers ฟรีวันละ 100,000 ครั้ง ส่วน Claude คิดเงินตามการใช้จากเครดิตของบัญชีบริษัท ถ้าโดนจำกัดจำนวนครั้ง บอทจะบอกให้ลองใหม่
 - **5 วินาที:** ถ้าไม่ได้ตั้ง Workflow บอทต้องตอบในเธรดภายใน 4.5 วินาที ถ้าช้ากว่านั้นจะขอให้ถามใหม่ ถ้าตั้ง Workflow ไว้ คำตอบรอได้ถึงราว 27 วินาที
-- **Gemini ไม่ว่าง:** Gemini แบบฟรีบางช่วงตอบ 503 "high demand" หรือเงียบไป บอทให้เวลาแต่ละโมเดล 8 วินาที แล้วลอง `gemini-flash-lite-latest` → `gemini-flash-latest` → โมเดลหลักอีกครั้ง ถ้าไม่ได้ทั้งหมดจะบอกให้ลองใหม่ (โมเดลชื่อตายตัวอย่าง `gemini-2.5-flash` ใช้กับ key ใหม่ไม่ได้แล้ว)
-- **ข้อมูลกับ Gemini แบบฟรี:** ตามเงื่อนไขของ Google ข้อมูลที่ส่งเข้า free tier อาจถูกนำไปใช้ปรับปรุงบริการ อย่าใส่ข้อมูลลับในบทความ "ทุกหน่วยงาน" (ใช้กับหน้า Assistance เช่นกัน)
+- **Claude ไม่ว่าง:** ถ้า Claude ตอบ 429/5xx/529 บอทลองใหม่ให้ 1 ครั้ง ถ้ายังไม่ได้จะบอกให้ลองใหม่
 - **App Check:** ตอนนี้ Firestore ยังไม่บังคับ App Check บอทจึงอ่านได้ ถ้าวันหนึ่งเปิดบังคับ App Check ของ Firestore บอทจะอ่านบทความไม่ได้
 - **ไม่มีรหัสผ่านแล้ว:** ระบบเข้าด้วย OTP อย่างเดียว บอทเข้าบัญชี `BOT_EMAIL` ด้วยกุญแจ service account ถ้าสร้างกุญแจใหม่ ต้อง `wrangler secret put FIREBASE_SERVICE_ACCOUNT` ใหม่ด้วย (secret `BOT_PASSWORD` เดิมลบได้)
-- โค้ดคำสั่งของ AI ใช้ร่วมกับหน้า Assistance ที่ `src/utils/assistantPrompt.ts` แก้ที่เดียว ได้ผลทั้งสองที่
+- กฎของบอทอยู่ที่ `BOT_INSTRUCTION` ใน `bot/src/index.ts` (เซิร์ฟเวอร์ PHP มีสำเนาที่ `server-php/lib/bot_texts.php` ต้องแก้ให้ตรงกัน)

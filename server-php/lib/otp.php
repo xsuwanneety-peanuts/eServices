@@ -69,14 +69,14 @@ function parse_verify_reply($body)
 }
 
 /** CORS headers for a listed origin; nothing for any other. */
-function cors_headers($origin, $allowed)
+function cors_headers($origin, $allowed, $allowHeaders = 'content-type')
 {
     $list = array_values(array_filter(array_map('trim', explode(',', (string) $allowed)), 'strlen'));
     if (!is_string($origin) || $origin === '' || !in_array($origin, $list, true)) return array();
     return array(
         'Access-Control-Allow-Origin' => $origin,
         'Access-Control-Allow-Methods' => 'POST, OPTIONS',
-        'Access-Control-Allow-Headers' => 'content-type',
+        'Access-Control-Allow-Headers' => $allowHeaders,
         'Access-Control-Max-Age' => '86400',
         'Vary' => 'Origin',
     );
