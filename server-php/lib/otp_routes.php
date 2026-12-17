@@ -21,7 +21,11 @@ class OtpFailure extends Exception
     }
 }
 
-/** $ctx: config (array), http (callable), sa (array), saText (string), dir (string), now (seconds), nowMs (float). */
+/**
+ * $ctx: config (array), http (callable), dir (string), now (seconds), nowMs (float), secret (string, signs
+ * the proofs), account (callable: $email, $create -> the account id, or throws OtpFailure 404) and
+ * signed_in (callable: $email, $accountId -> the verify reply). Firebase mode also has sa (array).
+ */
 function call_backoffice($ctx, $fields)
 {
     try {
@@ -63,12 +67,12 @@ function otp_request($body, $ctx)
     $email = normalize_email(isset($body['email']) ? $body['email'] : null);
     if ($email === null) throw new OtpFailure(400, otp_message('badEmail'));
     check_limit($ctx, 'request', $email, REQUEST_LIMIT);
-    active_account($ctx, $email, true);
+    call_user_func($ctx['account'], $email, true);
     $fields = array('Email' => $email);
     if (isset($body['resend']) && $body['resend'] === true) $fields['OtpAgain'] = 'Y';
     $result = parse_request_reply(call_backoffice($ctx, $fields));
     if (!$result['ok']) throw new OtpFailure(502, $result['message']);
-    return array('ref' => $result['ref'], 'proof' => make_proof($ctx['saText'], $email, $result['ref'], $ctx['nowMs']));
+    return array('ref' => $result['ref'], 'proof' => make_proof($ctx['secret'], $email, $result['ref'], $ctx['nowMs']));
 }
 
 function otp_verify($body, $ctx)
@@ -80,14 +84,14 @@ function otp_verify($body, $ctx)
     $ref = isset($body['ref']) ? $body['ref'] : null;
     if (!is_otp($otp) || !is_string($ref) || $ref === '') throw new OtpFailure(400, otp_message('badOtp'));
     $proof = isset($body['proof']) ? $body['proof'] : null;
-    if (!check_proof($ctx['saText'], $email, $ref, $proof, $ctx['nowMs'])) throw new OtpFailure(401, otp_message('wrongOtp'));
+    if (!check_proof($ctx['secret'], $email, $ref, $proof, $ctx['nowMs'])) throw new OtpFailure(401, otp_message('wrongOtp'));
     $result = parse_verify_reply(call_backoffice($ctx, array('Email' => $email, 'otp' => $otp, 'ref' => $ref)));
     if (!$result['ok']) {
         throw new OtpFailure($result['message'] === otp_message('unavailable') ? 502 : 401, $result['message']);
     }
     // Checked again after the code: an account disabled while the code was on its way gets no token
-    $uid = active_account($ctx, $email, false);
-    return array('token' => create_custom_token($ctx['sa'], $uid, $ctx['now']));
+    $uid = call_user_func($ctx['account'], $email, false);
+    return call_user_func($ctx['signed_in'], $email, $uid);
 }
 
 /**
@@ -109,11 +113,18 @@ function otp_handle($path, $method, $origin, $rawBody, $config, $http, $nowMs)
             'config' => $config,
             'http' => $http,
             'sa' => parse_service_account($saText),
-            'saText' => $saText,
+            'secret' => $saText,
             'dir' => $config['DATA_DIR'],
             'now' => (int) floor($nowMs / 1000),
             'nowMs' => $nowMs,
         );
+        // Stage 1: the account is the Firebase one, and a right code gets a Firebase custom token
+        $ctx['account'] = function ($email, $create) use (&$ctx) {
+            return active_account($ctx, $email, $create);
+        };
+        $ctx['signed_in'] = function ($email, $uid) use (&$ctx) {
+            return array('token' => create_custom_token($ctx['sa'], $uid, $ctx['now']));
+        };
         $result = $path === '/otp/request' ? otp_request($body, $ctx) : otp_verify($body, $ctx);
         return reply(200, $result, $cors);
     } catch (OtpFailure $e) {
