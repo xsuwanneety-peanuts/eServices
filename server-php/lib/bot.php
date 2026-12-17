@@ -12,12 +12,6 @@ define('LATE_BUDGET', 27);
 /** Articles change rarely; reading them once every few minutes keeps answers fast. */
 define('ARTICLES_TTL', 300);
 
-/** 'gemini' (default) or 'claude'. */
-function ai_provider($config)
-{
-    return isset($config['AI_PROVIDER']) && strtolower(trim($config['AI_PROVIDER'])) === 'claude' ? 'claude' : 'gemini';
-}
-
 /** Firestore's typed JSON (stringValue, mapValue, ...) as plain values. */
 function firestore_plain($value)
 {
@@ -87,7 +81,7 @@ function read_open_articles($config, $http, $dir, $now)
     return $articles;
 }
 
-/** Ask the chosen AI (Gemini unless AI_PROVIDER is 'claude') with the bot's rules and the open Knowledge Base. */
+/** Ask Claude with the bot's rules and the open Knowledge Base. */
 function bot_ai_answer($question, $config, $http, $dir, $now, $deadline, $clock)
 {
     $all = array_merge(read_open_articles($config, $http, $dir, $now), builtin_articles());
@@ -102,10 +96,7 @@ function bot_ai_answer($question, $config, $http, $dir, $now, $deadline, $clock)
     if ($context !== '') $parts[] = $context;
     if (!empty($others)) $parts[] = "[บทความอื่นใน Knowledge Base (มีแค่ชื่อ)]\n" . implode("\n", $others);
     $userText = "คำถามของผู้ใช้:\n" . $question . "\n\nข้อมูลอ้างอิงทั้งหมด:\n" . implode("\n\n---\n\n", $parts);
-    if (ai_provider($config) === 'claude') {
-        return claude_answer(bot_text('BOT_INSTRUCTION'), $userText, $config, $http, $deadline, $clock);
-    }
-    return gemini_answer(bot_text('BOT_INSTRUCTION'), $userText, $config, $http, $deadline, $clock);
+    return claude_answer(bot_text('BOT_INSTRUCTION'), $userText, $config, $http, $deadline, $clock);
 }
 
 /** Answer within the time budget, or say so instead of letting Teams time out. */

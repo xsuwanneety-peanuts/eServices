@@ -1,5 +1,6 @@
 import { KNOWLEDGE_ARTICLES } from '../../src/data/knowledgeBase';
-import { ASSISTANT_MODEL, buildContext } from '../../src/utils/assistantPrompt';
+import { buildContext } from '../../src/utils/assistantPrompt';
+import { askClaude } from './claude';
 import type { Env } from './env';
 import { readOpenArticles } from './firestore';
 import { handleIncomingEmail, type IncomingEmail } from './emailHandler';
@@ -19,16 +20,6 @@ import { postToWorkflow, questionFromTeamsText, teamsReply, verifyTeamsSignature
 const TEAMS_BUDGET_MS = 4500;
 /** A late answer, posted through the Workflow, may take this long (Workers allow 30 s). */
 const LATE_BUDGET_MS = 27_000;
-
-/**
- * Tried in order when the main model is busy (503/500), out of free quota (429), gone (404) or
- * silent. Google's "-latest" aliases always point at a current model; fixed names such as
- * gemini-2.5-flash are closed to new API keys.
- */
-const FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
-const RETRY_STATUSES = new Set([404, 429, 500, 503]);
-/** Longest wait for one model before asking the next (answers normally take 1–3 s). */
-const MODEL_TIMEOUT_MS = 8000;
 
 /** The part of Cloudflare's execution context used here: work that continues after replying. */
 interface WorkerContext {
@@ -54,11 +45,11 @@ const BOT_INSTRUCTION = `คุณคือ "น้องใจ" ผู้ช่
 const FOOTER =
   '\n\n_ตอบจาก Knowledge Base ของ JMI E-Service (บทความที่ทุกหน่วยงานอ่านได้) และความรู้ทั่วไปของ AI โปรดตรวจสอบก่อนนำไปใช้_';
 
-/** Ask Gemini with the shared Assistance instructions and the open Knowledge Base. */
+/** Ask Claude with the bot rules and the open Knowledge Base. */
 const answer = async (question: string, env: Env, signal: AbortSignal): Promise<string> => {
   const stored = await readOpenArticles(env, signal);
   const all = [...stored, ...KNOWLEDGE_ARTICLES];
-  // Only the closest articles go to Gemini (a whole Knowledge Base is too slow for Teams);
+  // Only the closest articles go to Claude (a whole Knowledge Base is too slow and costly for Teams);
   // the titles of the rest let it point people to them
   const picked = relevantArticles(question, all);
   const others = all.filter(a => !picked.includes(a)).map(a => `- ${a.title}`);
@@ -68,48 +59,8 @@ const answer = async (question: string, env: Env, signal: AbortSignal): Promise<
   ]
     .filter(Boolean)
     .join('\n\n---\n\n');
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: BOT_INSTRUCTION }] },
-    contents: [
-      { role: 'user', parts: [{ text: `คำถามของผู้ใช้:\n${question}\n\nข้อมูลอ้างอิงทั้งหมด:\n${context}` }] },
-    ],
-    // A chat reply, not a report: shorter answers also come back faster
-    generationConfig: { maxOutputTokens: 1500 },
-  });
-  // Free-tier models are sometimes "experiencing high demand" (503) or out of quota (429);
-  // the next model on the list usually still answers
-  const main = env.GEMINI_MODEL || ASSISTANT_MODEL;
-  // The main model is asked once more at the end: a hang is usually brief
-  const models = [...new Set([main, ...FALLBACK_MODELS]), main];
-  let res: Response | undefined;
-  for (const model of models) {
-    // A model that hangs gets a fixed time, then the next one is asked
-    const attempt = AbortSignal.any([signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]);
-    try {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body,
-        signal: attempt,
-      });
-    } catch (error) {
-      if (signal.aborted) throw error;
-      console.warn(`${model} gave no answer in ${MODEL_TIMEOUT_MS}ms, trying the next model`);
-      res = undefined;
-      continue;
-    }
-    if (res.ok || !RETRY_STATUSES.has(res.status)) break;
-    console.warn(`${model} unavailable (${res.status}): ${(await res.text()).slice(0, 120)}`);
-  }
-  if (!res) return 'ตอนนี้ระบบ AI ของ Google ตอบช้ามาก ลองถามใหม่อีกสักครู่นะคะ';
-  if (res.status === 429) return 'ตอนนี้มีคนถามเยอะเกินโควตาฟรีของ AI ลองถามใหม่อีกสักครู่นะคะ';
-  if (RETRY_STATUSES.has(res.status)) return 'ตอนนี้ระบบ AI ของ Google มีคนใช้งานหนาแน่น ลองถามใหม่อีกสักครู่นะคะ';
-  if (!res.ok) throw new Error(`Gemini error ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-  };
-  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('').trim();
-  return text || 'ขอโทษค่ะ หนูหาคำตอบไม่ได้ ลองถามใหม่ด้วยคำอื่นนะคะ';
+  const userText = `คำถามของผู้ใช้:\n${question}\n\nข้อมูลอ้างอิงทั้งหมด:\n${context}`;
+  return askClaude(BOT_INSTRUCTION, userText, env, signal);
 };
 
 /** Answer within the time budget, or say so instead of letting Teams time out. */

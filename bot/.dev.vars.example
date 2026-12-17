@@ -1,5 +1,5 @@
 # Copy to .dev.vars (git-ignored) to run "npm run dev" locally. Never commit real values.
-GEMINI_API_KEY=
+ANTHROPIC_API_KEY=
 TEAMS_HMAC_SECRET=
 BOT_EMAIL=
 BOT_PASSWORD=

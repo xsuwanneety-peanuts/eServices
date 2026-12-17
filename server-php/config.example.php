@@ -19,17 +19,13 @@ return array(
     'FIREBASE_API_KEY' => '',
     // The bot's own Firebase account
     'BOT_EMAIL' => 'teams-bot@jmi.local',
-    // Which AI answers: 'gemini' (default) or 'claude' (draft: the team has not decided who pays yet)
-    'AI_PROVIDER' => 'gemini',
-    // Gemini API key from Google AI Studio
-    'GEMINI_API_KEY' => '',
-    // Optional: another model than the app's default (gemini-3.1-flash-lite)
-    'GEMINI_MODEL' => '',
-    // Only when AI_PROVIDER is 'claude': Claude API key (Claude Console > API keys; starts with sk-ant-;
-    // the account needs credit). Keep secret.
+    // Claude API key for the Teams bot and the web Assistance page (Claude Console > API keys,
+    // the company account; it needs credit). Keep secret.
     'ANTHROPIC_API_KEY' => '',
-    // Optional: another Claude model than the default (claude-opus-5-5), e.g. claude-haiku-5-5
+    // Optional: the bot's model, default claude-opus-5-5
     'CLAUDE_MODEL' => '',
+    // Optional: the Assistance page's model, default claude-haiku-5-5 (its contexts are long)
+    'ASSIST_MODEL' => '',
     // Security token Teams showed when the outgoing webhook was made
     'TEAMS_HMAC_SECRET' => '',
     // Teams Workflow "Post to a channel when a webhook request is received" (keep secret)
