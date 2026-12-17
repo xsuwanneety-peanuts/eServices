@@ -90,7 +90,8 @@ foreach ($GLOBALS['tests'] as $t) {
     try {
         call_user_func($t[1]);
         $pass++;
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
+        // Throwable: a PHP Error (undefined function, type error) fails one test, not the run
         $fail++;
         echo "FAIL  {$t[0]}\n      " . $e->getMessage() . "\n";
     }

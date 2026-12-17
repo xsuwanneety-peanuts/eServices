@@ -89,6 +89,26 @@ docker compose exec app php /var/www/app/selftest.php   # ต้องขึ้�
 
 ช่วงสลับ คนที่ขอรหัสค้างไว้อาจต้องขอใหม่ 1 ครั้ง
 
+## ฐานข้อมูล SQL Server (ตั้งแต่ Task 1)
+ตารางทั้งหมดอยู่ใน `sql/001_schema.sql` (ต้องใช้ SQL Server 2016 ขึ้นไป) โค้ดอ่านเขียนผ่าน `lib/db.php` เท่านั้น
+ระบบละ 1 ฐานข้อมูล: `EService_Dev` และ `EService_UAT`
+
+**บนเซิร์ฟเวอร์** (เมื่อทีม dev ให้ SQL Server แล้ว):
+1. ขอทีม dev สร้าง SQL login สำหรับระบบนี้โดยเฉพาะ (ไม่ใช้ `sa`) ที่สร้างฐานข้อมูลและตารางได้
+2. กรอก `DB_SERVER` (`host,port`), `DB_NAME`, `DB_USER`, `DB_PASS` ใน `.env.prod` แล้ว `docker compose up -d`
+3. สร้างฐานข้อมูลและตาราง (รันซ้ำได้ ไม่ลบข้อมูลเดิม): `docker compose exec app php tools/schema.php`
+4. `docker compose exec app php selftest.php` ต้องขึ้น `[OK] all tables there`
+
+ถ้า `DB_SERVER` ว่าง selftest จะข้ามการตรวจฐานข้อมูล (ระบบขั้นที่ 1 ยังไม่ใช้ฐานข้อมูล)
+
+**บนเครื่องนักพัฒนา** (SQL Server ใน Docker ไม่ต้องติดตั้งเอง):
+1. สร้างไฟล์ `.env.dev-db` ที่รากของ repo (ไม่เข้า git) มีบรรทัดเดียว
+   `MSSQL_SA_PASSWORD=<รหัสยาว มีตัวใหญ่ ตัวเล็ก ตัวเลข และสัญลักษณ์>`
+2. `docker compose -f docker-compose.dev-db.yml --env-file .env.dev-db up -d --wait`
+3. รันชุดทดสอบกับ SQL Server จริงด้วย (นอกจาก store แบบหน่วยความจำ) โดยตั้ง
+   `TEST_DB_SERVER=127.0.0.1,1433`, `TEST_DB_PASS=<รหัส sa>` แล้ว `php tests/run.php`
+   (ชุดทดสอบใช้ฐานข้อมูล `EService_Test` และล้างข้อมูลในนั้นทุกครั้ง ไม่แตะ `EService_Dev`)
+
 ## เมื่อแก้บทความที่มากับระบบ
 บทความใน `src/data/knowledgeBase.ts` ต้องส่งออกให้บอทใหม่ทุกครั้ง:
 ```powershell

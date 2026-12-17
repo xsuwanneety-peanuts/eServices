@@ -34,4 +34,14 @@ return array(
     'TEAMS_HMAC_SECRET' => '',
     // Teams Workflow "Post to a channel when a webhook request is received" (keep secret)
     'TEAMS_WORKFLOW_URL' => '',
+
+    // ---- SQL Server (from Task 1; leave DB_SERVER empty until the database is ready) ----
+    // host,port of the SQL Server; the database is EService_Dev or EService_UAT
+    'DB_SERVER' => '',
+    'DB_NAME' => 'EService_Dev',
+    // A SQL login for this app only (not sa); empty = Windows sign-in (IIS only)
+    'DB_USER' => '',
+    'DB_PASS' => '',
+    // '1' accepts the server's own certificate; '0' once it has one from a trusted authority
+    'DB_TRUST_CERT' => '1',
 );

@@ -1,6 +1,6 @@
 <?php
 // For IT, on the server: php selftest.php
-// Checks PHP, the settings, the key file, the data folder, Google and (when set) the AI (Gemini or Claude).
+// Checks PHP, the settings, the key file, the data folder, SQL Server (when set), Google and (when set) the AI.
 // Prints only ✓ / ✗ and short reasons, never a secret.
 
 if (PHP_SAPI !== 'cli') {
@@ -50,6 +50,20 @@ $webRoot = realpath(__DIR__);
 foreach (array('SERVICE_ACCOUNT_FILE' => $config['SERVICE_ACCOUNT_FILE'], 'DATA_DIR' => $dir) as $name => $path) {
     $real = $path !== '' ? realpath($path) : false;
     check($name . ' outside the web folder', $real === false || stripos($real, $webRoot) !== 0, 'move it out of ' . $webRoot);
+}
+
+// SQL Server (from Task 1): checked once DB_SERVER is set
+if ($config['DB_SERVER'] !== '') {
+    check('extension sqlsrv', extension_loaded('sqlsrv'), 'the Docker image has it; on IIS install the Microsoft drivers');
+    try {
+        $missing = db_store($config)->missing_tables();
+        check('SQL Server ' . $config['DB_NAME'] . ' reachable', true);
+        check('all tables there', !$missing, 'missing ' . implode(', ', $missing) . ': run php tools/schema.php');
+    } catch (Exception $e) {
+        check('SQL Server ' . $config['DB_NAME'] . ' reachable', false, $e->getMessage());
+    }
+} else {
+    echo "(SQL Server not set up here: DB_SERVER is empty)\n";
 }
 
 $http = curl_http();
