@@ -104,7 +104,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `eservice-backup-${FIREBASE_PROJECT_ID}-${stamp}.json`;
+    link.download = `deskos-backup-${FIREBASE_PROJECT_ID}-${stamp}.json`;
     link.click();
     URL.revokeObjectURL(url);
     setOpenMenu(null);
@@ -227,7 +227,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
           >
             <img src={companyLogo} alt="" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0" />
             <span className="text-lg sm:text-2xl font-black tracking-tight text-red-700 hover:text-red-800 transition-colors whitespace-nowrap">
-              JMI E-Service
+              DeskOS
             </span>
           </button>
           {!IS_PRODUCTION && (

@@ -835,7 +835,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
             <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">ยังไม่เชื่อมต่อ</p>
             <p className="text-xs text-slate-500 leading-relaxed">
               เมื่อฝ่าย IT อนุมัติแอป JMI-Internal-Services (Mail.Read) แล้ว สมาชิกจะกดเชื่อม Outlook ของตัวเองได้ที่นี่
-              และเมลในโฟลเดอร์ E-Service จะเข้ามาเป็นงานขาเข้าของหน่วยงาน
+              และเมลในโฟลเดอร์ DeskOS จะเข้ามาเป็นงานขาเข้าของหน่วยงาน
             </p>
           </div>
         </div>

@@ -128,7 +128,7 @@ if (extension_loaded('sqlsrv') && getenv('TEST_DB_SERVER')) {
         static $schemaApplied = false;
         $config = array(
             'DB_SERVER' => getenv('TEST_DB_SERVER'),
-            'DB_NAME' => getenv('TEST_DB_NAME') ?: 'EService_Test',
+            'DB_NAME' => getenv('TEST_DB_NAME') ?: 'DeskOS_Test',
             'DB_USER' => getenv('TEST_DB_USER') ?: 'sa',
             'DB_PASS' => getenv('TEST_DB_PASS') ?: '',
         );

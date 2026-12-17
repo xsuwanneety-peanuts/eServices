@@ -1,5 +1,5 @@
 <?php
-// "น้องบอท": the JMI E-Service assistant for Microsoft Teams (same as bot/src/index.ts).
+// "น้องบอท": the DeskOS assistant for Microsoft Teams (same as bot/src/index.ts).
 //   POST /teams  Teams outgoing webhook. Answers from Knowledge Base articles open to every
 //                department; department-only articles are never used, because the webhook does
 //                not say who is asking.

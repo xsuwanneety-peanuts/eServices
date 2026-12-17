@@ -1,6 +1,6 @@
-# น้องบอท JMI E-Service สำหรับ Microsoft Teams
+# น้องบอท DeskOS สำหรับ Microsoft Teams
 
-บอทใน Teams ที่ตอบคำถามจาก Knowledge Base ของ JMI E-Service แบบเดียวกับหน้า **Knowledge › Assistance**
+บอทใน Teams ที่ตอบคำถามจาก Knowledge Base ของ DeskOS แบบเดียวกับหน้า **Knowledge › Assistance**
 ทำงานบน **Cloudflare Workers แผนฟรี** (ไม่ต้องผูกบัตร) และเรียก **Claude** (Claude API บัญชีบริษัท)
 
 ```
@@ -43,7 +43,7 @@ npx wrangler deploy
 1. ในทีมที่ต้องการ กด **⋯ > Manage team > Apps** แล้วเลือก **Create an outgoing webhook** (มุมขวาล่าง)
 2. Name: `น้องบอท`
 3. Callback URL: `https://jmi-eservice-bot.<ชื่อบัญชี>.workers.dev/teams`
-4. Description: `ถามเรื่องระเบียบและขั้นตอนจาก Knowledge Base ของ JMI E-Service`
+4. Description: `ถามเรื่องระเบียบและขั้นตอนจาก Knowledge Base ของ DeskOS`
 5. Profile picture: ใช้รูป `src/assets/assistant-avatar.png`
 6. กด **Create** แล้วคัดลอก **Security token** ที่ขึ้นมา (แสดงครั้งเดียว)
 
@@ -96,7 +96,7 @@ curl -X POST https://jmi-eservice-bot.<ชื่อบัญชี>.workers.dev/
 
 ## Email-to-Ticket (เมลเข้า → เปิด Ticket ให้อัตโนมัติ)
 
-Worker ตัวเดียวกันนี้รับเมลผ่าน **Cloudflare Email Routing** (ฟรี) แล้วเปิด Ticket ใน E-Service ให้เอง
+Worker ตัวเดียวกันนี้รับเมลผ่าน **Cloudflare Email Routing** (ฟรี) แล้วเปิด Ticket ใน DeskOS ให้เอง
 
 ```
 ลูกค้า / Broker ──เมล──► เมลบริษัทของพนักงาน A
@@ -120,7 +120,7 @@ Worker ตัวเดียวกันนี้รับเมลผ่าน 
 - ผู้รับผิดชอบเห็น Ticket ใน "รอฉันอนุมัติ" กด **ส่งต่อ / Assign** ให้คนอื่น หรือกดอนุมัติเพื่อปิดงาน
 
 ### ตั้งค่า (ครั้งเดียว)
-1. **โดเมนของระบบ** (ไม่ใช่โดเมนบริษัท เพราะเมลบริษัทอยู่บน Microsoft 365): ซื้อโดเมนใหม่ เช่น `jmi-eservice.com` (ซื้อใน Cloudflare ได้ที่ Domain Registration หรือที่อื่นแล้วย้าย DNS มา Cloudflare) แล้วเพิ่มเข้าบัญชี Cloudflare เดียวกับ Worker
+1. **โดเมนของระบบ** (ไม่ใช่โดเมนบริษัท เพราะเมลบริษัทอยู่บน Microsoft 365): ซื้อโดเมนใหม่ เช่น `jmi-deskos.com` (ซื้อใน Cloudflare ได้ที่ Domain Registration หรือที่อื่นแล้วย้าย DNS มา Cloudflare) แล้วเพิ่มเข้าบัญชี Cloudflare เดียวกับ Worker
 2. **เปิด Email Routing**: Cloudflare Dashboard > เลือกโดเมน > **Email** > **Email Routing** > Get started / Onboard Domain (Cloudflare เพิ่ม MX, SPF, DKIM ให้เอง)
 3. **Deploy Worker** เวอร์ชันที่มีตัวรับเมล: `cd bot` แล้ว `npx wrangler deploy`
 4. **สร้างที่อยู่รับเมล**: Email Routing > **Routing rules** > Create address

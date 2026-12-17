@@ -53,7 +53,7 @@ function curl_http()
             CURLOPT_TIMEOUT_MS => max(1, (int) ($timeoutSec * 1000)),
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_USERAGENT => 'JMI-EService-Server/1.0',
+            CURLOPT_USERAGENT => 'DeskOS-Server/1.0',
         ));
         // PHP on Windows ships no list of trusted certificates. Without curl.cainfo in php.ini,
         // use the Windows certificate store (PHP 7.4+ with curl 7.71+; older PHP needs curl.cainfo).
@@ -87,7 +87,7 @@ function log_line($text)
         $GLOBALS['log_sink'][] = $text;
         return;
     }
-    error_log('[jmi-eservice] ' . $text);
+    error_log('[deskos] ' . $text);
 }
 
 /** Thrown when the whole time budget for an answer is used up. */

@@ -198,7 +198,7 @@ export const AssistanceView: React.FC = () => {
         <section className="bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col h-[calc(100vh-15rem)] min-h-[480px]">
           <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900 truncate">ผู้ช่วย JMI E-Service</p>
+              <p className="text-sm font-bold text-slate-900 truncate">ผู้ช่วย DeskOS</p>
               <p className="text-[11px] text-slate-500 truncate">
                 {hasSources
                   ? `ตอบจาก: ${sourceSummary} และความรู้ทั่วไปเมื่อไม่พบในแหล่งข้อมูล`
@@ -594,7 +594,7 @@ const Welcome: React.FC<{
   onAsk: (q: string) => void;
 }> = ({ hasSources, suggestions, loadingSuggestions, onSuggest, onAsk }) => (
   <div className="h-full flex flex-col items-center justify-center text-center gap-3 py-6">
-    <img src={assistantAvatar} alt="ผู้ช่วย JMI E-Service" className="w-24 h-24 rounded-full" />
+    <img src={assistantAvatar} alt="ผู้ช่วย DeskOS" className="w-24 h-24 rounded-full" />
     <div>
       <p className="text-base font-bold text-slate-900">สวัสดี มีอะไรให้ช่วยค้นหาไหม</p>
       <p className="text-xs text-slate-500 mt-1 max-w-md">

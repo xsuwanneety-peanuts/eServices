@@ -1,4 +1,4 @@
-# Cloudflare Worker for the JMI E-Service Teams bot. Setup: bot/README.md
+# Cloudflare Worker for the DeskOS Teams bot. Setup: bot/README.md
 name = "jmi-eservice-bot"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"

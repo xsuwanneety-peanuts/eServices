@@ -244,7 +244,7 @@ const SignInScreen: React.FC = () => {
 
       <div className="relative w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-300/40 px-6 py-8 sm:px-10 sm:py-10">
         <img src={companyLogo} alt="Jaymart Insurance" className="mx-auto w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full shadow-md shadow-red-900/20" />
-        <h1 className="mt-3 text-center text-2xl sm:text-3xl font-black tracking-tight text-slate-900">JMI E-Service</h1>
+        <h1 className="mt-3 text-center text-2xl sm:text-3xl font-black tracking-tight text-slate-900">DeskOS</h1>
         <p className="text-center text-sm text-slate-500 mt-0.5">ระบบเอกสารภายในองค์กร</p>
         <ul className="mt-4 grid grid-cols-2 gap-1.5">
           {FEATURES.map(({ Icon, label }) => (

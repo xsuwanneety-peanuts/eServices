@@ -1,6 +1,6 @@
-# JMI E-Service OTP sign-in Worker
+# DeskOS OTP sign-in Worker
 
-Employees sign in to JMI E-Service with their email and a 6-digit code sent by the company
+Employees sign in to DeskOS with their email and a 6-digit code sent by the company
 Backoffice OTP API. This Cloudflare Worker sits between the web page and Backoffice:
 
 1. `POST /otp/request` `{ email, resend? }` checks that the email has an active Firebase account,
@@ -16,7 +16,7 @@ codes, refs or tokens. Firestore rules are unchanged.
 
 ## Before the first deploy
 
-1. **Backoffice:** the owner of the Backoffice OTP API must agree that E-Service calls it from
+1. **Backoffice:** the owner of the Backoffice OTP API must agree that DeskOS calls it from
    Cloudflare (it fails if Backoffice only accepts certain IP addresses).
 2. **Service-account key**, once for dev (`e-service-mockup`) and once for UAT (`e-service-uat-e8402`):
    Firebase console → Project settings → Service accounts → Generate new private key. Keep the
