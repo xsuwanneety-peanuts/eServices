@@ -1,15 +1,21 @@
-# DeskOS on the company Linux server. Follows the dev team's compose standard.
-# On the server:  git pull  →  DESKOS_IMAGE_TAG=<version> docker compose up -d --build
-# Needs next to this file: .env.prod (from .env.prod.example) and secrets/firebase-service-account.json
+# DeskOS on the shared company Linux server (192.168.30.41, beside LeaveOS and Daily Dashboard).
+# Follows the dev team's compose standard and that server's rules (server-php/README.md):
+# the image is built by scripts/deploy.sh as deskos:<date>-<commit> (never :latest), and only
+# this job's container is touched.
+#   bash scripts/deploy.sh                                             build, start, wait until healthy
+#   DESKOS_IMAGE_TAG=<older tag> docker compose up -d --no-deps app     roll back
+# Needs next to this file: .env.prod (from .env.prod.example), secrets/firebase-service-account.json
+# and .env with DESKOS_PORT (8001 on that server; 8001 is also the default).
 services:
   app:
-    build: .
-    image: deskos:${DESKOS_IMAGE_TAG:-latest}
+    image: deskos:${DESKOS_IMAGE_TAG:?set DESKOS_IMAGE_TAG (scripts/deploy.sh does)}
     container_name: deskos-app
     mem_limit: 512m
     env_file: .env.prod
+    environment:
+      TZ: Asia/Bangkok
     ports:
-      - "127.0.0.1:${DESKOS_PORT:-8100}:8080"   # only on this machine; the server's nginx sends the domain here
+      - "127.0.0.1:${DESKOS_PORT:-8001}:8080"   # loopback only; the server's nginx sends the domain here
     volumes:
       - deskos-data:/var/lib/deskos
       - ./secrets/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
@@ -23,6 +29,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 20s
 
 volumes:
   deskos-data:

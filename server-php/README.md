@@ -12,27 +12,62 @@
 
 PHP ล้วน ไม่ต้องลง Composer รันได้ตั้งแต่ PHP 5.6 ถึง 8.x (แนะนำ 8.x เพราะ 5.6 ไม่มีอัปเดตความปลอดภัยแล้ว)
 
-## ติดตั้งด้วย Docker (เซิร์ฟเวอร์ Linux ของบริษัท)
+## ติดตั้งด้วย Docker (เซิร์ฟเวอร์ 192.168.30.41 ที่ใช้ร่วมกับ LeaveOS และ Daily Dashboard)
 ใช้ `Dockerfile` และ `docker-compose.yml` ที่รากของ repo ทำตามมาตรฐาน compose ของทีม dev
 (ผู้ใช้ `10001` ไม่ใช่ root, `cap_drop: ALL`, จำกัด RAM 512m, เปิดพอร์ตเฉพาะ `127.0.0.1`, ข้อมูลลับใน `.env.prod`)
 ใน container มี nginx (พอร์ต 8080) กับ PHP 8.3-FPM และ `sqlsrv` สำหรับ SQL Server
 
-**ครั้งแรก** (ในโฟลเดอร์ที่ `git clone` ไว้บนเซิร์ฟเวอร์):
-1. `cp .env.prod.example .env.prod` แล้วกรอกค่า และ `chmod 600 .env.prod`
-2. วางกุญแจ service account ของ Firebase ที่ `secrets/firebase-service-account.json`
-   แล้วให้ผู้ใช้ 10001 อ่านได้: `sudo chown 10001 secrets/firebase-service-account.json && chmod 400 secrets/firebase-service-account.json`
-3. ตั้งพอร์ตที่ทีม dev ให้ (ค่าเริ่มต้น 8100): ใส่ `DESKOS_PORT=<พอร์ต>` ในไฟล์ `.env` ข้าง `docker-compose.yml`
-4. ขอทีม dev เพิ่ม server block ใน nginx ของเครื่อง: `server_name deskos.jaymartinsurance.co.th` ส่งต่อไป
-   `http://127.0.0.1:<พอร์ต>` พร้อม `proxy_read_timeout 60s;` และ `proxy_buffering off;` (บอทต้องตอบ Teams ก่อนแล้วทำงานต่อ)
+เครื่องนี้มีระบบที่พนักงานใช้ทุกวันรันอยู่ **ทำอะไรต้องไม่กระทบระบบเดิม** ชื่อของ DeskOS บนเครื่อง:
+โฟลเดอร์ `/root/deskos` · container `deskos-app` · image `deskos:<วันที่>-<commit>` (ห้าม `latest`) ·
+พอร์ต `127.0.0.1:8001` · nginx `sites-available/deskos.conf` · deploy key `~/.ssh/deskos_deploy` + `Host github-deskos`
 
-**ทุกครั้งที่ขึ้นเวอร์ชันใหม่**:
-```bash
-git pull
-DESKOS_IMAGE_TAG=<เวอร์ชัน> docker compose up -d --build
-docker compose ps                                  # ต้องขึ้น healthy
-docker compose exec app php /var/www/app/selftest.php   # ต้องขึ้น All checks passed.
-```
-ถ้ามีปัญหา สั่ง `DESKOS_IMAGE_TAG=<เวอร์ชันก่อนหน้า> docker compose up -d` (image เดิมยังอยู่บนเครื่อง)
+**ห้ามเด็ดขาดบนเครื่องนี้:** `docker system prune` / `docker image prune -a` (ลบ image สำรองของทุกระบบ),
+`docker compose down` หรือแตะ container ของระบบอื่น, `git clean` / `git checkout -f` (ลบ `.env.prod`),
+`git config --global`, `systemctl restart nginx` หรือ `reboot` โดยไม่แจ้งเจ้าของระบบอื่น
+
+**ครั้งแรก** (เป็น root)
+1. ตรวจของที่มีอยู่: `docker ps`, `ss -ltnp` (พอร์ต 8001 ต้องว่าง), `free -h`, `df -h /`
+2. deploy key (อ่านอย่างเดียว) แล้วเพิ่ม public key ใน GitHub ที่ repo > Settings > Deploy keys (**ไม่ติ๊ก** Allow write access):
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/deskos_deploy -N "" -C "deskos-deploy@192.168.30.41"
+   cat ~/.ssh/deskos_deploy.pub
+   cat >> ~/.ssh/config <<'EOF'
+
+   Host github-deskos
+     HostName github.com
+     HostKeyAlias github.com
+     User git
+     IdentityFile ~/.ssh/deskos_deploy
+     IdentitiesOnly yes
+   EOF
+   ssh -T git@github-deskos           # ต้องเห็น successfully authenticated
+   git clone git@github-deskos:xsuwanneety-peanuts/eServices.git /root/deskos
+   ```
+   (ต้องต่อท้าย `~/.ssh/config` เท่านั้น `Host github.com` เป็นของ LeaveOS)
+3. ข้อมูลลับ เขียนด้วย heredoc (ห้ามใช้ nano บนเครื่องนี้):
+   ```bash
+   cd /root/deskos
+   cp .env.prod.example .env.prod && chmod 600 .env.prod    # แล้วกรอกค่าจริง
+   echo "DESKOS_PORT=8001" > .env
+   printf '.env.prod\n.env\nsecrets/\ndeploy.log\n' >> .git/info/exclude
+   mkdir -p secrets                                         # วางกุญแจ Firebase เป็น secrets/firebase-service-account.json
+   chown 10001 secrets/firebase-service-account.json && chmod 400 secrets/firebase-service-account.json
+   ```
+4. ขึ้นระบบ (ควรทำนอกเวลางาน เพราะ build กินแรมและ CPU): `bash scripts/deploy.sh`
+   สคริปต์ดึงโค้ด build `deskos:<วันที่>-<commit>` สลับเฉพาะ `deskos-app` รอจน healthy แล้วรัน selftest
+5. ตรวจ: `ss -ltnp | grep 8001` ต้องเป็น `127.0.0.1:8001` และ `docker ps` ระบบอื่นต้องยัง "Up X days"
+6. nginx ของเครื่อง (เมื่อได้โดเมน `deskos.jaymartinsurance.co.th` ชี้มาที่ 192.168.30.41 แล้ว):
+   ```bash
+   cp /root/deskos/docker/host-nginx-deskos.conf /etc/nginx/sites-available/deskos.conf
+   ln -s /etc/nginx/sites-available/deskos.conf /etc/nginx/sites-enabled/deskos.conf
+   nginx -t && systemctl reload nginx                       # reload เท่านั้น ห้าม restart
+   curl -sS -I --resolve deskos.jaymartinsurance.co.th:443:127.0.0.1 https://deskos.jaymartinsurance.co.th
+   ```
+   ห้ามใส่ `default_server` หรือ `http2` (LeaveOS ใช้อยู่) และใช้ใบรับรอง wildcard ตัวเดียวกับระบบอื่น
+
+**ทุกครั้งที่ขึ้นเวอร์ชันใหม่:** `cd /root/deskos && bash scripts/deploy.sh` (บันทึกลง `deploy.log`)
+**ย้อนเวอร์ชัน:** `docker image ls deskos` แล้ว `DESKOS_IMAGE_TAG=<tag ก่อนหน้า> docker compose up -d --no-deps app`
+เก็บ image ที่รันอยู่ + 2 tag ก่อนหน้า ลบทีละ tag ด้วย `docker rmi deskos:<tag>` เท่านั้น
 
 ตอน build เซิร์ฟเวอร์ต้องออกไปที่ Docker Hub, `deb.debian.org`, `packages.microsoft.com` และ `pecl.php.net` ได้
 ตอนรัน container ต้องออกไปที่ปลายทางในหัวข้อ "สิ่งที่เซิร์ฟเวอร์ต้องมี" ด้านล่าง
