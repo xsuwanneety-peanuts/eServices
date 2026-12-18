@@ -1,11 +1,15 @@
 # DeskOS on the shared company Linux server (192.168.30.41, beside LeaveOS and Daily Dashboard).
 # Follows the dev team's compose standard and that server's rules (server-php/README.md):
-# the image is built by scripts/deploy.sh as deskos:<date>-<commit> (never :latest), and only
-# this job's container is touched.
-#   bash scripts/deploy.sh                                             build, start, wait until healthy
+# the image is built on a PC by scripts/ship-image.sh as deskos:<date>-<commit> (never :latest,
+# never built on the server), and only this job's container and network are touched.
+#   bash scripts/deploy.sh                                             start, wait until healthy, guard
 #   DESKOS_IMAGE_TAG=<older tag> docker compose up -d --no-deps app     roll back
 # Needs next to this file: .env.prod (from .env.prod.example), secrets/firebase-service-account.json
-# and .env with DESKOS_PORT (8001 on that server; 8001 is also the default).
+# and .env with DESKOS_PORT (8001 on that server) and DESKOS_SUBNET.
+# A fixed project name: the network is always deskos_default and the volume deskos_deskos-data,
+# whatever the folder is called (scripts/check-subnet.sh skips deskos_default by name).
+name: deskos
+
 services:
   app:
     image: deskos:${DESKOS_IMAGE_TAG:?set DESKOS_IMAGE_TAG (scripts/deploy.sh does)}
@@ -33,3 +37,12 @@ services:
 
 volumes:
   deskos-data:
+
+# The network's address range is set here, never picked by Docker: on 2026-12-17 Docker picked
+# 172.20.0.0/16, the office Wi-Fi's range, and the whole server became unreachable from Wi-Fi.
+# DESKOS_SUBNET (in .env) must be a range IT confirms nothing in the company uses.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DESKOS_SUBNET:?set DESKOS_SUBNET in .env to a range IT confirms is unused}

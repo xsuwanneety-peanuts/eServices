@@ -48,15 +48,24 @@ PHP ล้วน ไม่ต้องลง Composer รันได้ตั�
    ```bash
    cd /root/deskos
    cp .env.prod.example .env.prod && chmod 600 .env.prod    # แล้วกรอกค่าจริง
-   echo "DESKOS_PORT=8001" > .env
-   printf '.env.prod\n.env\nsecrets/\ndeploy.log\n' >> .git/info/exclude
+   printf 'DESKOS_PORT=8001\nDESKOS_SUBNET=<วง IP ที่ IT ยืนยันว่าว่าง เช่น 10.x.y.0/24>\n' > .env
+   printf '.env.prod\n.env\nsecrets/\ndeploy.log\n.deploy-confirmed\n' >> .git/info/exclude
    mkdir -p secrets                                         # วางกุญแจ Firebase เป็น secrets/firebase-service-account.json
    chown 10001 secrets/firebase-service-account.json && chmod 400 secrets/firebase-service-account.json
    ```
-4. ขึ้นระบบ (ควรทำนอกเวลางาน เพราะ build กินแรมและ CPU): `bash scripts/deploy.sh`
-   สคริปต์ดึงโค้ด build `deskos:<วันที่>-<commit>` สลับเฉพาะ `deskos-app` รอจน healthy แล้วรัน selftest
-5. ตรวจ: `ss -ltnp | grep 8001` ต้องเป็น `127.0.0.1:8001` และ `docker ps` ระบบอื่นต้องยัง "Up X days"
-6. nginx ของเครื่อง (เมื่อได้โดเมน `deskos.jaymartinsurance.co.th` ชี้มาที่ 192.168.30.41 แล้ว):
+4. **ห้าม build บนเครื่องนี้** (2 CPU / แรม 3.8 GB ใช้ร่วมกับระบบอื่น) build บน PC ใน WSL แล้วส่ง image ขึ้นมา
+   (WSL ต้อง ssh เข้าเครื่องนี้ได้ด้วยชื่อ `deskos` ใน `~/.ssh/config` ของ WSL):
+   ```bash
+   bash scripts/ship-image.sh            # บน PC: build deskos:<วันที่>-<commit> แล้ว docker load บนเซิร์ฟเวอร์
+   ```
+5. ขึ้นระบบบนเซิร์ฟเวอร์: `cd /root/deskos && bash scripts/deploy.sh`
+   - ไม่ยอมขึ้นถ้า `DESKOS_SUBNET` ไม่ได้ตั้ง หรือชนกับวงของบริษัท (Wi-Fi 172.20, VPN 10.212.134, 192.168)
+     เส้นทางของเครื่อง หรือเครือข่าย Docker ของระบบอื่น (`scripts/check-subnet.sh`)
+   - ขึ้นแล้ว healthy จะ **ถอยเองภายใน 3 นาที** ถ้าไม่มีใครยืนยัน ให้ยืนยันจาก **PC ที่ต่อ Wi-Fi ออฟฟิศ** (ไม่ใช่ VPN) หลังเปิด
+     LeaveOS และ Daily Dashboard ได้: `ssh deskos bash /root/deskos/scripts/confirm-deploy.sh`
+     (ถ้าการ deploy ตัดเครื่องจาก Wi-Fi แบบวันที่ 17 ธ.ค. 2026 จะไม่มีใครยืนยันได้ ระบบจึงถอยเอง)
+6. ตรวจ: `ss -ltnp | grep 8001` ต้องเป็น `127.0.0.1:8001` และ `docker ps` ระบบอื่นต้องยัง "Up X days"
+7. nginx ของเครื่อง (เมื่อได้โดเมน `deskos.jaymartinsurance.co.th` ชี้มาที่ 192.168.30.41 แล้ว):
    ```bash
    cp /root/deskos/docker/host-nginx-deskos.conf /etc/nginx/sites-available/deskos.conf
    ln -s /etc/nginx/sites-available/deskos.conf /etc/nginx/sites-enabled/deskos.conf
@@ -65,7 +74,7 @@ PHP ล้วน ไม่ต้องลง Composer รันได้ตั�
    ```
    ห้ามใส่ `default_server` หรือ `http2` (LeaveOS ใช้อยู่) และใช้ใบรับรอง wildcard ตัวเดียวกับระบบอื่น
 
-**ทุกครั้งที่ขึ้นเวอร์ชันใหม่:** `cd /root/deskos && bash scripts/deploy.sh` (บันทึกลง `deploy.log`)
+**ทุกครั้งที่ขึ้นเวอร์ชันใหม่:** บน PC `bash scripts/ship-image.sh` → บนเซิร์ฟเวอร์ `bash scripts/deploy.sh` → ยืนยันจาก Wi-Fi ภายใน 3 นาที (บันทึกลง `deploy.log`)
 **ย้อนเวอร์ชัน:** `docker image ls deskos` แล้ว `DESKOS_IMAGE_TAG=<tag ก่อนหน้า> docker compose up -d --no-deps app`
 เก็บ image ที่รันอยู่ + 2 tag ก่อนหน้า ลบทีละ tag ด้วย `docker rmi deskos:<tag>` เท่านั้น
 
