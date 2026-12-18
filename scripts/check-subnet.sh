@@ -7,8 +7,17 @@
 set -euo pipefail
 want="${1:?usage: check-subnet.sh <cidr>}"
 avoid="${DESKOS_AVOID:-172.20.0.0/16,10.212.134.0/24,192.168.0.0/16}"
+# On a redeploy DeskOS's own network exists, with a route on its bridge: skip that one route only
+own_dev=""
+if docker network inspect deskos_default >/dev/null 2>&1; then
+  own_dev=$(docker network inspect -f '{{index .Options "com.docker.network.bridge.name"}}' deskos_default)
+  case "$own_dev" in ""|"<no value>") own_dev="br-$(docker network inspect -f '{{.Id}}' deskos_default | cut -c1-12)" ;; esac
+fi
 taken=$( {
-  ip -4 route show | awk '$1 != "default" { print $1 " route" }'
+  ip -4 route show | awk -v own="$own_dev" '$1 != "default" {
+    dev = ""; for (i = 1; i < NF; i++) if ($i == "dev") dev = $(i + 1)
+    if (own != "" && dev == own) next
+    print $1 " route" }'
   for id in $(docker network ls -q); do
     docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' "$id"
   done | awk '$1 != "deskos_default" { for (i = 2; i <= NF; i++) print $i " docker:" $1 }'
