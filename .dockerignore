@@ -1,8 +1,16 @@
-# Only Dockerfile, docker/ and server-php/ go into the image; never secrets
+# Only what the image needs goes in; never secrets (.env.production holds only public web settings)
 **
 !Dockerfile
 !docker
 !server-php
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig.json
+!.env.production
+!public
+!src
 server-php/config.php
 server-php/data/runtime/
 server-php/tests/
