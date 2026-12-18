@@ -10,8 +10,10 @@ const PENDING_MAX_AGE_MS = 10 * 60_000;
 const PENDING_KEY = 'otpPending';
 
 const call = async <T,>(path: string, body: unknown): Promise<T> => {
-  const base = (import.meta.env.VITE_OTP_API_URL ?? '').replace(/\/+$/, '');
-  if (!base) throw new Error(UNAVAILABLE);
+  // "/" means the server that serves this page (the DeskOS image); otherwise a full address
+  const raw = import.meta.env.VITE_OTP_API_URL ?? '';
+  const base = raw.replace(/\/+$/, '');
+  if (!base && raw !== '/') throw new Error(UNAVAILABLE);
   let res: Response;
   try {
     res = await fetch(`${base}${path}`, {

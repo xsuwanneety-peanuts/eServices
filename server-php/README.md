@@ -16,6 +16,9 @@ PHP ล้วน ไม่ต้องลง Composer รันได้ตั�
 ใช้ `Dockerfile` และ `docker-compose.yml` ที่รากของ repo ทำตามมาตรฐาน compose ของทีม dev
 (ผู้ใช้ `10001` ไม่ใช่ root, `cap_drop: ALL`, จำกัด RAM 512m, เปิดพอร์ตเฉพาะ `127.0.0.1`, ข้อมูลลับใน `.env.prod`)
 ใน container มี nginx (พอร์ต 8080) กับ PHP 8.3-FPM และ `sqlsrv` สำหรับ SQL Server
+และหน้าเว็บ React ที่ build ตอนสร้าง image (ค่าเดียวกับ `.env.production` แต่ OTP เรียกเซิร์ฟเวอร์เดียวกัน)
+`/` คือหน้าเว็บ · `/health` ตรวจ PHP · `/otp/*`, `/api/*`, `/assist`, `/teams` ไป PHP
+ต้องมีโดเมนของหน้าเว็บใน `ALLOWED_ORIGINS` ไม่อย่างนั้นการขอ OTP จะได้ 403
 
 เครื่องนี้มีระบบที่พนักงานใช้ทุกวันรันอยู่ **ทำอะไรต้องไม่กระทบระบบเดิม** ชื่อของ DeskOS บนเครื่อง:
 โฟลเดอร์ `/root/deskos` · container `deskos-app` · image `deskos:<วันที่>-<commit>` (ห้าม `latest`) ·

@@ -1,5 +1,20 @@
-# DeskOS server: nginx + PHP 8.3-FPM in one container, run as user 10001 (not root).
-# Built on the server by `docker compose build` (see docker-compose.yml and server-php/README.md).
+# DeskOS: the web pages (React, built here) + nginx + PHP 8.3-FPM in one container, run as user 10001.
+# Built on a PC by scripts/ship-image.sh, never on the shared server (server-php/README.md).
+
+# 1. The web pages. Same settings as the GitHub Pages build (.env.production), except that the
+#    OTP calls go to this same server ("/") instead of the Cloudflare Worker.
+FROM node:22-bookworm-slim AS web
+WORKDIR /web
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY index.html vite.config.ts tsconfig.json .env.production ./
+COPY public/ public/
+COPY src/ src/
+ARG VITE_OTP_API_URL=/
+ENV VITE_OTP_API_URL=$VITE_OTP_API_URL
+RUN npm run build
+
+# 2. The server
 FROM php:8.3-fpm-bookworm
 
 # nginx, and Microsoft's ODBC driver + the sqlsrv extension for SQL Server.
@@ -23,6 +38,7 @@ COPY docker/nginx.conf /etc/nginx/nginx.conf
 COPY docker/fastcgi-app.conf /etc/nginx/fastcgi-app.conf
 COPY docker/start.sh /usr/local/bin/start-deskos
 COPY server-php/ /var/www/app/
+COPY --from=web /web/dist/ /var/www/web/
 
 # Settings come from .env.prod (environment variables), never from a config.php inside the image.
 # DATA_DIR (rate limits, token cache) is a volume the non-root user can write.
