@@ -71,8 +71,15 @@ PHP ล้วน ไม่ต้องลง Composer รันได้ตั�
    ln -s /etc/nginx/sites-available/deskos.conf /etc/nginx/sites-enabled/deskos.conf
    nginx -t && systemctl reload nginx                       # reload เท่านั้น ห้าม restart
    curl -sS -I --resolve deskos.jaymartinsurance.co.th:443:127.0.0.1 https://deskos.jaymartinsurance.co.th
+   curl -sS -I --resolve deskos.jaymartinsurance.co.th:8443:127.0.0.1 https://deskos.jaymartinsurance.co.th:8443
+   curl -sk --resolve leaveos.jaymartinsurance.co.th:8443:127.0.0.1 https://leaveos.jaymartinsurance.co.th:8443  # ต้องล้ม (handshake ถูกปฏิเสธ)
    ```
    ห้ามใส่ `default_server` หรือ `http2` (LeaveOS ใช้อยู่) และใช้ใบรับรอง wildcard ตัวเดียวกับระบบอื่น
+
+   **ทางเข้าจากอินเทอร์เน็ต:** ไฟล์นี้ฟังพอร์ต **8443** ให้ DeskOS อย่างเดียว ให้ IT ตั้ง firewall บริษัท
+   `IP สาธารณะ:443 → 192.168.30.41:8443` และ DNS สาธารณะ `deskos.jaymartinsurance.co.th → IP สาธารณะ`
+   ชื่ออื่นที่เข้ามาทาง 8443 (เช่น LeaveOS) ถูกปฏิเสธตั้งแต่ TLS handshake และจำกัด 10 request/วินาทีต่อ IP
+   ส่วนพอร์ต 443 ยังเป็นทางเข้าภายใน (Wi-Fi และ VPN) ตาม DNS ภายใน
 
 **ทุกครั้งที่ขึ้นเวอร์ชันใหม่:** บน PC `bash scripts/ship-image.sh` → บนเซิร์ฟเวอร์ `bash scripts/deploy.sh` → ยืนยันจาก Wi-Fi ภายใน 3 นาที (บันทึกลง `deploy.log`)
 **ย้อนเวอร์ชัน:** `docker image ls deskos` แล้ว `DESKOS_IMAGE_TAG=<tag ก่อนหน้า> docker compose up -d --no-deps app`
