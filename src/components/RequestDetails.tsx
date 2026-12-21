@@ -37,7 +37,7 @@ export const RequestDetails: React.FC<{ request: DocumentRequest }> = ({ request
         {sections.map((section, idx) => (
           <div key={idx} className="px-4 py-3">
             {section.title && (
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-red-700">{section.title}</p>
+              <p className="mb-3 pb-1.5 border-b border-red-100 text-[15px] font-bold text-red-700">{section.title}</p>
             )}
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
               {section.fields.map((f, i) => (
@@ -79,7 +79,10 @@ export const RequestDetails: React.FC<{ request: DocumentRequest }> = ({ request
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         <Paperclip className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                        <span className="font-medium truncate">{att.name}</span>
+                        <span className="truncate">
+                          {att.label && <span className="text-slate-500">{att.label}: </span>}
+                          <span className="font-medium">{att.name}</span>
+                        </span>
                       </span>
                       <span className="flex items-center gap-1.5 text-[11px] text-slate-400 shrink-0">
                         {att.size}

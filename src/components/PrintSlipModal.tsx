@@ -7,6 +7,7 @@ import { ItRequestDocument } from './ItRequestDocument';
 import { PoRequestDocument } from './PoRequestDocument';
 import { QuotationDocument } from './QuotationDocument';
 import { IncidentDocument } from './IncidentDocument';
+import { VendorMasterDocument } from './VendorMasterDocument';
 import { isIncidentRequest } from '../utils/incident';
 import companyLogo from '../assets/company-logo.png';
 import {
@@ -198,7 +199,10 @@ export const PrintSlipModal: React.FC = () => {
   const isPoRequest = !!activeRequest.poRequest;
   const isQuotation = !!activeRequest.quotation;
   const isIncident = isIncidentRequest(activeRequest);
-  const Paper = isMemo
+  const isVendor = !!activeRequest.vendorMaster;
+  const Paper = isVendor
+    ? VendorMasterDocument
+    : isMemo
     ? MemoDocument
     : isItRequest
       ? ItRequestDocument
@@ -250,7 +254,9 @@ export const PrintSlipModal: React.FC = () => {
                       ? 'ข้อเสนอการประกันภัย (Quotation)'
                       : isIncident
                         ? 'IT Incident Report'
-                        : 'เอกสารคำร้องอิเล็กทรอนิกส์ (Official e-Slip)'}
+                        : isVendor
+                          ? 'Vendor Master Request Form'
+                          : 'เอกสารคำร้องอิเล็กทรอนิกส์ (Official e-Slip)'}
             </h3>
           </div>
           <div className="flex items-center space-x-2">

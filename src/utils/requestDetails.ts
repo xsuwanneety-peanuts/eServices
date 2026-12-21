@@ -8,6 +8,15 @@ import {
 } from './itRequest';
 import { poDate } from './poRequest';
 import { constructionLines, formatBaht, formatCount, quotationPeriod } from './quotation';
+import {
+  VENDOR_CHECKS,
+  VENDOR_SETUP_FIELDS,
+  actionLabel,
+  checkResultLabel,
+  thaiIsoDate,
+  vendorCodeOf,
+  vendorTypeLabel,
+} from './vendorMaster';
 
 /** One labelled value of a request. Long or multi-line text takes the full width. */
 export interface DetailField {
@@ -193,6 +202,89 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
           field('ข้อเสนอมีผลภายใน', q.validityDays ? `${q.validityDays} วัน` : '', false),
         ],
       },
+    ]);
+  }
+
+  if (request.vendorMaster) {
+    const v = request.vendorMaster;
+    const review = v.review;
+    return clean([
+      {
+        title: '01 ข้อมูลคำขอ',
+        fields: [
+          field('ประเภทคำขอ', actionLabel(v.action), false),
+          field('ฝ่ายงาน', v.department, false),
+          field('ผู้ร้องขอ', v.requestedBy, false),
+          field('Vendor Code เดิม', v.oldVendorCode, false),
+          field('วันที่ต้องการใช้งาน', thaiIsoDate(v.neededBy), false),
+          field('ประเภทสินค้า / บริการ', v.goodsServices),
+          field('วัตถุประสงค์ / เหตุผลที่ขอ', v.purpose, true),
+          field('ข้อมูลเดิมและข้อมูลใหม่', v.changeDetail, true),
+        ],
+      },
+      {
+        title: '02 ข้อมูลผู้ขาย',
+        fields: [
+          field('ประเภทผู้ขาย', `${vendorTypeLabel(v.vendorType)} · VAT ${v.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน'}`, false),
+          field('ชื่อภาษาไทย', v.nameTh),
+          field('ชื่อภาษาอังกฤษ', v.nameEn),
+          field('เลขประจำตัวผู้เสียภาษี', v.taxId, false),
+          field('สำนักงานใหญ่ / สาขา', v.branch, false),
+          field('ที่อยู่ตามเอกสารภาษี', v.address, true),
+          field('ผู้ติดต่อ / โทรศัพท์ / Email', v.contact),
+          field('Payment Term', v.paymentTerm, false),
+          field('เลขที่ใบเสนอราคา / สัญญา', v.quotationRef, false),
+        ],
+      },
+      {
+        title: '03 ข้อมูลบัญชีธนาคาร',
+        fields: [
+          field('ธนาคาร / สาขา', v.bankName),
+          field('ชื่อบัญชีธนาคาร', v.bankAccountName),
+          field('เลขที่บัญชีธนาคาร', v.bankAccountNo, false),
+          field('สกุลเงิน', v.currency, false),
+          field('SWIFT / BIC Code', v.swiftCode, false),
+          field('IBAN', v.iban, false),
+        ],
+      },
+      {
+        title: '04 เอกสารประกอบ',
+        fields: [field('', [...v.documents, v.otherDocument && `อื่น ๆ: ${v.otherDocument}`].filter(Boolean).join('\n'), true)],
+      },
+      ...(review
+        ? [
+            {
+              title: '05 การตรวจสอบข้อมูล (ฝ่ายบัญชี)',
+              fields: [
+                ...VENDOR_CHECKS.map(c => field(c.label, checkResultLabel(review.checks[c.key]), true)),
+                field('หลักฐาน / วิธีการยืนยันบัญชีธนาคาร', review.bankEvidence, true),
+                field('หมายเหตุ / รายการที่ต้องแก้ไข', review.remark, true),
+              ],
+            },
+            {
+              title: '06 ข้อมูลสำหรับบันทึกใน SunSystems',
+              fields: VENDOR_SETUP_FIELDS.map(f =>
+                field(
+                  f.label,
+                  f.key === 'vendorCode' ? vendorCodeOf(v) : f.type === 'date' ? thaiIsoDate(review.setup[f.key]) : review.setup[f.key],
+                  false
+                )
+              ),
+            },
+          ]
+        : []),
+      ...(v.maker || v.checker
+        ? [
+            {
+              title: '07 การบันทึกข้อมูล',
+              fields: [
+                field('หมายเหตุผู้บันทึก (Maker)', v.maker?.note),
+                field('วันที่แจ้งผล / Vendor Code กลับต้นเรื่อง', thaiIsoDate(v.checker?.notifiedDate), false),
+                field('หมายเหตุผู้ตรวจสอบหลังบันทึก (Checker)', v.checker?.note),
+              ],
+            },
+          ]
+        : []),
     ]);
   }
 

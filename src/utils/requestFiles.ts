@@ -19,6 +19,8 @@ export interface RequestFile {
   /** Stored file; missing on attachments from before upload existed (name only). */
   id?: string;
   chunks?: number;
+  /** Which document this file is, when the form asks for each one in its own slot (e.g. ภ.พ.20). */
+  label?: string;
 }
 
 const chunkId = (fileId: string, index: number) => `${fileId}_${index}`;

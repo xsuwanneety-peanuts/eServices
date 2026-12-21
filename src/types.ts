@@ -73,8 +73,18 @@ export type StepApproverType =
  * A step where the person acting records something instead of only approving:
  * - it_work: IT records the diagnosis, the work done and what is handed over
  * - acceptance: the requester accepts the finished work and rates the service
+ * - vendor_review: Accounting checks a Vendor Master Request and fills in the SunSystems data
+ * - vendor_approve: Accounting's approver decides it
+ * - vendor_maker: whoever keys it into SunSystems confirms the Vendor Code
+ * - vendor_checker: someone else checks what was keyed and tells the requester
  */
-export type StepTask = 'it_work' | 'acceptance';
+export type StepTask =
+  | 'it_work'
+  | 'acceptance'
+  | 'vendor_review'
+  | 'vendor_approve'
+  | 'vendor_maker'
+  | 'vendor_checker';
 
 export type RequestStatus = 'pending' | 'in_review' | 'approved' | 'rejected' | 'returned';
 /** Column on a department's work board, set by the team (a label only: it approves nothing). */
@@ -224,6 +234,8 @@ export interface DocumentRequest {
     type: string;
     id?: string;
     chunks?: number;
+    /** Which document this is, when the form has a slot per document (e.g. ภ.พ.20). */
+    label?: string;
   }[];
   workflowId: string;
   currentStepIndex: number;
@@ -240,6 +252,8 @@ export interface DocumentRequest {
   poRequest?: PoRequestData;
   /** Set when the request is an insurance quotation (ข้อเสนอการประกันภัย). */
   quotation?: QuotationData;
+  /** Set when the request is a Vendor Master Request Form (Accounting). */
+  vendorMaster?: VendorMasterData;
   /** Set when the request is a ticket opened from an email (email-to-ticket). */
   email?: EmailSource;
 }
@@ -415,6 +429,84 @@ export interface ItRequestData {
   acceptance?: ItAcceptance;
 }
 
+export type VendorAction = 'create' | 'change' | 'suspend' | 'reactivate';
+export type VendorType = 'juristic' | 'individual' | 'foreign';
+export type VendorCheckResult = 'pass' | 'fail' | 'na';
+
+/** Section 06: what Accounting keys into SunSystems. */
+export interface VendorSetup {
+  vendorCode: string;
+  vendorGroup: string;
+  glCode: string;
+  analysisCode: string;
+  vatCode: string;
+  whtCode: string;
+  paymentTerm: string;
+  /** สถานะ Vendor, e.g. Active / Suspended */
+  status: string;
+  /** yyyy-mm-dd */
+  effectiveDate: string;
+}
+
+/** Section 05: Accounting's checks, plus section 06. */
+export interface VendorReview {
+  /** One result per VENDOR_CHECKS key. */
+  checks: Record<string, VendorCheckResult>;
+  /** หลักฐาน / วิธีการยืนยันบัญชีธนาคาร */
+  bankEvidence: string;
+  /** หมายเหตุ / รายการที่ต้องแก้ไข */
+  remark: string;
+  setup: VendorSetup;
+}
+
+/** Vendor Master Request Form: sections 01–04 by the requester, 05–07 by Accounting. */
+export interface VendorMasterData {
+  /** The request number and its date (dd/mm/yyyy, Buddhist era), set when it is sent. */
+  docNo: string;
+  date: string;
+  // 01 Request information
+  action: VendorAction;
+  department: string;
+  requestedBy: string;
+  oldVendorCode: string;
+  /** วันที่ต้องการใช้งาน, yyyy-mm-dd */
+  neededBy: string;
+  purpose: string;
+  goodsServices: string;
+  /** Only for a change: the old and the new data. */
+  changeDetail: string;
+  // 02 Vendor information
+  vendorType: VendorType;
+  vatRegistered: boolean;
+  nameTh: string;
+  nameEn: string;
+  taxId: string;
+  /** สำนักงานใหญ่ / สาขา (ระบุรหัส) */
+  branch: string;
+  address: string;
+  /** ชื่อผู้ติดต่อ / โทรศัพท์ / Email */
+  contact: string;
+  paymentTerm: string;
+  quotationRef: string;
+  // 03 Bank information
+  bankName: string;
+  bankAccountName: string;
+  bankAccountNo: string;
+  currency: string;
+  /** Foreign vendors: SWIFT / BIC of the bank, and IBAN where the country uses one. */
+  swiftCode?: string;
+  iban?: string;
+  // 04 Supporting documents: VENDOR_DOCUMENTS ticked, and the "อื่น ๆ" text
+  documents: string[];
+  otherDocument: string;
+  // 05–07, filled in by Accounting as the request moves on
+  review?: VendorReview;
+  /** Maker: what was keyed in SunSystems (may correct the Vendor Code). */
+  maker?: { vendorCode: string; note: string };
+  /** Checker: the day the result and Vendor Code were sent back to the requester (yyyy-mm-dd). */
+  checker?: { notifiedDate: string; note: string };
+}
+
 /** Content of an internal memorandum (บันทึกภายใน). The subject is the request title. */
 export interface MemoData {
   /** "ที่": the request number, e.g. MEMO-2026-00001 (memos from before 2026-11 read IT015/69). */
@@ -509,7 +601,7 @@ export interface MenuItemPermission {
   /** The requester adds the people who handle the request, as many as needed, when filling it in. */
   requesterAddsSteps?: boolean;
   /** A built-in form with its own screen and print layout (not made in the form builder). */
-  template?: 'memo' | 'it_request' | 'po_request' | 'quotation';
+  template?: 'memo' | 'it_request' | 'po_request' | 'quotation' | 'vendor_master';
   /** Sign-in email of whoever created the form; they (and admins) may edit or delete it. */
   createdBy?: string;
   allowedDepartments: Record<DepartmentId, boolean>;

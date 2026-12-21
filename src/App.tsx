@@ -10,6 +10,8 @@ import { DepartmentWorkspaceView } from './components/DepartmentWorkspaceView';
 import { InternalDocsView } from './components/InternalDocsView';
 import { AuthGate, FullScreenLoader, useAuth } from './components/AuthGate';
 import { Navbar } from './components/Navbar';
+import { DevActAsBar } from './components/DevActAsBar';
+import { DEV_ACT_AS } from './utils/devActAs';
 import { DashboardView } from './components/DashboardView';
 import { AccessControlView } from './components/AccessControlView';
 import { WorkflowBuilderView } from './components/WorkflowBuilderView';
@@ -101,6 +103,8 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="h-screen w-screen flex flex-col app-backdrop text-slate-800 overflow-hidden">
+      {/* Local development only: test as another employee (left out of every build) */}
+      {DEV_ACT_AS && <DevActAsBar />}
       {/* Top Navigation Bar + Mega Menu, pinned above the scrolling content */}
       <Navbar scrolled={isScrolled} />
 

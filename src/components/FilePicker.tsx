@@ -14,7 +14,9 @@ export const FilePicker: React.FC<{
   files: PickedFile[];
   onChange: (files: PickedFile[]) => void;
   onBusyChange?: (busy: boolean) => void;
-}> = ({ id, files, onChange, onBusyChange }) => {
+  /** A small "แนบไฟล์" button instead of the big drop box, for one slot among many. */
+  compact?: boolean;
+}> = ({ id, files, onChange, onBusyChange, compact }) => {
   const [saving, setSaving] = useState<string[]>([]);
   const [error, setError] = useState('');
 
@@ -49,14 +51,24 @@ export const FilePicker: React.FC<{
 
   return (
     <div className="space-y-1.5">
-      <label
-        htmlFor={id}
-        className="flex items-center justify-center gap-2 px-3 py-3 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-slate-600 hover:border-red-400 hover:bg-red-50/40 hover:text-red-700 cursor-pointer transition-colors"
-      >
-        <Paperclip className="w-4 h-4" />
-        <span className="font-semibold">เลือกไฟล์แนบ</span>
-        <span className="text-slate-400">(หลายไฟล์ได้ ไฟล์ละไม่เกิน 5 MB)</span>
-      </label>
+      {compact ? (
+        <label
+          htmlFor={id}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-dashed border-slate-300 rounded-lg bg-slate-50 text-slate-600 hover:border-red-400 hover:bg-red-50/40 hover:text-red-700 cursor-pointer transition-colors"
+        >
+          <Paperclip className="w-3.5 h-3.5" />
+          <span className="font-semibold">แนบไฟล์</span>
+        </label>
+      ) : (
+        <label
+          htmlFor={id}
+          className="flex items-center justify-center gap-2 px-3 py-3 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-slate-600 hover:border-red-400 hover:bg-red-50/40 hover:text-red-700 cursor-pointer transition-colors"
+        >
+          <Paperclip className="w-4 h-4" />
+          <span className="font-semibold">เลือกไฟล์แนบ</span>
+          <span className="text-slate-400">(หลายไฟล์ได้ ไฟล์ละไม่เกิน 5 MB)</span>
+        </label>
+      )}
       <input
         id={id}
         type="file"
