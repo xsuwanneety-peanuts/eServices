@@ -85,6 +85,7 @@ export const requestNumbering = (
   if (form?.template === 'it_request') return { prefix: 'ITR', digits: 5 };
   if (form?.template === 'po_request') return { prefix: form.docPrefix ?? '', digits: 5 };
   if (form?.template === 'quotation') return { prefix: 'QUO', digits: 5 };
+  if (form?.template === 'vendor_master') return { prefix: 'VMR', digits: 5 };
   if (form?.docPrefix?.toUpperCase() === 'INC') return { prefix: 'INC', digits: 5 };
   if (form?.docPrefix?.toLowerCase() === 'ticket') return { prefix: 'TICKET', digits: 5 };
   return { prefix: form?.docPrefix ?? '', digits: DEFAULT_RUNNING_DIGITS };

@@ -3,6 +3,7 @@ import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { ProgressThread } from './ProgressThread';
 import { ItStepPanel } from './ItStepPanel';
+import { VendorStepPanel } from './VendorStepPanel';
 import { RequestDetails } from './RequestDetails';
 import { isIncidentRequest } from '../utils/incident';
 import { ForwardPanel } from './ForwardPanel';
@@ -78,7 +79,9 @@ export const RequestDetailModal: React.FC = () => {
           ? activeRequest.poRequest.description
           : activeRequest.quotation
             ? activeRequest.quotation.coverage
-            : activeRequest.details
+            : activeRequest.vendorMaster
+              ? activeRequest.vendorMaster.purpose
+              : activeRequest.details
     );
     if (activeRequest.memo) {
       const { to, background, summary } = activeRequest.memo;
@@ -123,8 +126,8 @@ export const RequestDetailModal: React.FC = () => {
     setDecisionComment('');
     setIsRejecting(false);
   };
-  // The IT work and acceptance steps approve through their own form above
-  const isItTaskStep = !!activeRequest.itRequest && !!currentStep?.task;
+  // The IT work and acceptance steps, and Accounting's Vendor Master steps, approve through their own form above
+  const isItTaskStep = (!!activeRequest.itRequest || !!activeRequest.vendorMaster) && !!currentStep?.task;
 
   return (
     <div {...closeOnBackdrop(() => setActiveRequestId(null))}
@@ -194,6 +197,8 @@ export const RequestDetailModal: React.FC = () => {
                     ? '✓ ผ่านการอนุมัติสมบูรณ์'
                     : isPending
                     ? '⏳ อยู่ระหว่างการตรวจสอบ'
+                    : activeRequest.status === 'rejected'
+                    ? '✕ ไม่อนุมัติ (ปิดคำร้อง)'
                     : '✕ ตีกลับคำร้อง'}
                 </span>
               </div>
@@ -366,10 +371,13 @@ export const RequestDetailModal: React.FC = () => {
           {isPending && canDecide && activeRequest.itRequest && currentStep?.task && !isRejecting && (
             <ItStepPanel request={activeRequest} onReturn={() => setIsRejecting(true)} />
           )}
+          {isPending && canDecide && activeRequest.vendorMaster && currentStep?.task && !isRejecting && (
+            <VendorStepPanel request={activeRequest} onReturn={() => setIsRejecting(true)} />
+          )}
           {isPending && canForward && isForwarding && (
             <ForwardPanel request={activeRequest} onCancel={() => setIsForwarding(false)} />
           )}
-          {isPending && canDecide && !isForwarding && !(activeRequest.itRequest && currentStep?.task && !isRejecting) && (
+          {isPending && canDecide && !isForwarding && !(isItTaskStep && !isRejecting) && (
             <div className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-red-950 flex items-center gap-1.5">
@@ -455,7 +463,7 @@ export const RequestDetailModal: React.FC = () => {
             {isEditing ? (
               <div className="space-y-2.5">
                 {/* An IT & Request Form names itself from what was ticked and the symptom */}
-                <div className={activeRequest.itRequest ? 'hidden' : undefined}>
+                <div className={activeRequest.itRequest || activeRequest.vendorMaster ? 'hidden' : undefined}>
                   <label htmlFor="rs-title" className="block font-semibold text-slate-700 mb-1">
                     หัวเรื่อง
                   </label>
@@ -508,7 +516,9 @@ export const RequestDetailModal: React.FC = () => {
                           ? 'Description Of Request'
                           : activeRequest.quotation
                             ? 'ความคุ้มครอง (บรรทัดละ 1 ข้อ)'
-                            : 'รายละเอียด'}
+                            : activeRequest.vendorMaster
+                              ? 'วัตถุประสงค์ / เหตุผลที่ขอ'
+                              : 'รายละเอียด'}
                     </label>
                     <textarea
                       id="rs-details"

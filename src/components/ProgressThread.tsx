@@ -61,7 +61,7 @@ export const ProgressThread: React.FC<Props> = ({ updates, target, canWrite, sho
               }
             }}
             rows={2}
-            placeholder="เขียนอัปเดต เช่น ส่งเอกสารให้ฝ่ายเคลมแล้ว"
+            placeholder="เขียนรายละเอียดความคืบหน้าหรือหมายเหตุเพิ่มเติม"
             aria-label="อัปเดตความคืบหน้า"
             className="block w-full resize-none rounded-t-xl px-3 py-2 text-sm text-slate-800 focus:outline-hidden"
           />

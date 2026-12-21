@@ -42,8 +42,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 
-// หน่วยงาน › one department, in three tabs (after the user's TeamFlow design): ตารางงานทั้งหมด,
-// บอร์ดติดตามงาน (columns the team moves cards between; รับงาน on what nobody has started),
+// หน่วยงาน › one department, in three tabs (after the user's TeamFlow design), opening on the board:
+// บอร์ดติดตามงาน (columns the team moves cards between; รับงาน on what nobody has started), ตารางงานทั้งหมด,
 // and ตั้งค่าหน่วยงาน (the team list, and Microsoft 365 once IT allows it). The board and the
 // table hold requests and tasks the team adds by hand (teamTasks): work that is not a document.
 
@@ -162,7 +162,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
     saveTeamTask,
     currentUser,
   } = useApp();
-  const [tab, setTab] = useState<DeptTab>('table');
+  const [tab, setTab] = useState<DeptTab>('board');
   const [channel, setChannel] = useState<Channel>('all');
   const [holder, setHolder] = useState('all');
   const [sort, setSort] = useState<'newest' | 'age' | 'updated' | 'overdue'>('newest');
@@ -184,10 +184,10 @@ export const DepartmentWorkspaceView: React.FC = () => {
   }, []);
 
   const dept = departments.find(d => d.id === activeDeptFilter) ?? departments[0];
-  // Each department opens on its table, with no filters left over
+  // Each department opens on its board, with no filters left over
   useEffect(() => {
     seen.current = null;
-    setTab('table');
+    setTab('board');
     setHolder('all');
     setChannel('all');
   }, [dept?.id]);
@@ -460,8 +460,8 @@ export const DepartmentWorkspaceView: React.FC = () => {
   );
 
   const TABS: { key: DeptTab; label: string; icon: React.ElementType; count?: number }[] = [
-    { key: 'table', label: 'ตารางงานทั้งหมด', icon: Table2, count: work.length + tasks.length },
     { key: 'board', label: 'บอร์ดติดตามงาน', icon: KanbanSquare, count: open.length + tasks.filter(t => t.workStatus !== 'done').length },
+    { key: 'table', label: 'ตารางงานทั้งหมด', icon: Table2, count: work.length + tasks.length },
     { key: 'settings', label: 'ตั้งค่าหน่วยงาน', icon: Settings },
   ];
 

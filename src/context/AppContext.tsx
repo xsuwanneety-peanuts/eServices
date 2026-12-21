@@ -15,6 +15,7 @@ import {
   KbVisibility,
   MemoData,
   ItRequestData,
+  VendorMasterData,
   PoRequestData,
   QuotationData,
   RequestDraft,
@@ -55,6 +56,14 @@ import {
   itRequestDetails,
   itRequestTitle,
 } from '../utils/itRequest';
+import {
+  VENDOR_FORM,
+  VENDOR_SEED_MARKER,
+  VENDOR_WORKFLOW,
+  vendorAnswers,
+  vendorDetails,
+  vendorTitle,
+} from '../utils/vendorMaster';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
 import { syncUserDepartments } from '../utils/userDepartments';
@@ -70,6 +79,7 @@ import {
 import { resolveStepApprover } from '../utils/approvers';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
+import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
 import { seedCollectionsOnce, useFirestoreCollection } from '../utils/firestoreCollection';
 import { where } from 'firebase/firestore';
 import { useAuth } from '../components/AuthGate';
@@ -203,6 +213,8 @@ interface AppContextType {
 
   /** The employee who is signed in, matched by sign-in email in the Employee Directory. */
   currentUser: UserPersona;
+  /** Local development only: test as another employee (see devActAs.ts). */
+  devActAs: { allowed: boolean; actingAs?: UserPersona; set: (employeeId: string) => void };
   /** False when the signed-in email is not in the Employee Directory yet. */
   isLinkedAccount: boolean;
   /** The signed-in account is in the directory but has been switched off. */
@@ -298,9 +310,13 @@ interface AppContextType {
   approveRequest: (
     requestId: string,
     comment?: string,
-    record?: Pick<ItRequestData, 'work'> | Pick<ItRequestData, 'acceptance'>
+    record?: Pick<ItRequestData, 'work'> | Pick<ItRequestData, 'acceptance'>,
+    /** What an Accounting step of a Vendor Master Request recorded (review, maker, checker). */
+    vendorRecord?: Partial<VendorMasterData>
   ) => void;
   rejectRequest: (requestId: string, reason: string) => void;
+  /** Turn the request down for good (ไม่อนุมัติ): it closes and cannot be sent again. */
+  declineRequest: (requestId: string, reason: string) => void;
   /** Hand the current step to another employee instead of deciding it (Ticket Request). */
   forwardRequest: (requestId: string, toEmployeeId: string, reason: string) => void;
   /** Requester fixes a returned request and sends it back to the step that returned it. */
@@ -390,6 +406,7 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Admins are the accounts in ADMIN_EMAILS, plus employees given the ผู้ดูแลระบบ role (below)
   const { user, isAdminLogin: isBuiltInAdmin } = useAuth();
@@ -415,10 +432,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // A switched-off employee is kept in the directory but treated as not being in it (admins
   // are never locked out this way)
   const isDisabledAccount = !!directoryEntry?.disabled && !isBuiltInAdmin;
-  const linkedEmployee = isDisabledAccount ? undefined : directoryEntry;
+  // Local development only (see devActAs.ts): a real admin may test as another employee
+  const devActAsAllowed = DEV_ACT_AS && (isBuiltInAdmin || directoryEntry?.role === 'system_admin');
+  const [devActAsId, setDevActAsIdState] = useState<string>(readDevActAs);
+  const setDevActAsId = (id: string) => {
+    writeDevActAs(id);
+    setDevActAsIdState(id);
+  };
+  const devActingAs = devActAsAllowed && devActAsId ? employees.find(e => e.id === devActAsId && !e.disabled) : undefined;
+  const linkedEmployee = devActingAs ?? (isDisabledAccount ? undefined : directoryEntry);
   const isLinkedAccount = !!linkedEmployee;
   // Firestore rules give the role the same rights, from userDepartments (see userDepartments.ts)
-  const isAdminLogin = isBuiltInAdmin || linkedEmployee?.role === 'system_admin';
+  const isAdminLogin = devActingAs
+    ? devActingAs.role === 'system_admin'
+    : isBuiltInAdmin || linkedEmployee?.role === 'system_admin';
   // An admin account that is not in the directory yet still needs to get in to add people,
   // so it gets a temporary admin profile; other unlinked accounts are stopped in App
   const currentUser: UserPersona =
@@ -579,6 +606,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           INCIDENT_SEED_MARKER,
           1400
         )
+      )
+      .then(() =>
+        seedCollectionsOnce({ menuPermissions: [VENDOR_FORM], workflows: [VENDOR_WORKFLOW] }, VENDOR_SEED_MARKER, 1500)
       )
       .catch(handleWriteError);
   }, [isAdminLogin]);
@@ -976,6 +1006,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       docNo: requestCode,
       date: longThaiDate(now),
     };
+    // A Vendor Master Request takes the request's number and today's date
+    const vendorMaster: VendorMasterData | undefined = newReq.vendorMaster && {
+      ...newReq.vendorMaster,
+      docNo: requestCode,
+      date: thaiDate(now),
+    };
 
     // Steps the requester added run after the form's own, each by the employee they chose
     const stepConfigs: ApprovalStepConfig[] = [
@@ -1029,7 +1065,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? itRequestTitle(itRequest)
         : quotation
           ? quotationTitle(quotation)
-          : newReq.title || 'คำร้องขอใช้บริการทั่วไป',
+          : vendorMaster
+            ? vendorTitle(vendorMaster)
+            : newReq.title || 'คำร้องขอใช้บริการทั่วไป',
       category: newReq.category || matchedWf.formTitle,
       departmentId: newReq.departmentId || 'it',
       itilCategory: newReq.itilCategory || 'service_request',
@@ -1054,7 +1092,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? poDetails(poRequest)
             : quotation
               ? quotationDetails(quotation)
-              : newReq.details || '',
+              : vendorMaster
+                ? vendorDetails(vendorMaster)
+                : newReq.details || '',
       attachments: newReq.attachments || [],
       formId: newReq.formId,
       ticketCategory: newReq.ticketCategory,
@@ -1066,11 +1106,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? poAnswers(poRequest)
             : quotation
               ? quotationAnswers(quotation)
-              : newReq.answers,
+              : vendorMaster
+                ? vendorAnswers(vendorMaster)
+                : newReq.answers,
       memo,
       itRequest,
       poRequest,
       quotation,
+      vendorMaster,
       workflowId: matchedWf.id,
       currentStepIndex: 1, // Next approver
       steps: auditSteps,
@@ -1121,7 +1164,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const approveRequest = (
     requestId: string,
     comment: string = 'เห็นชอบอนุมัติตามระเบียบ',
-    record?: Pick<ItRequestData, 'work'> | Pick<ItRequestData, 'acceptance'>
+    record?: Pick<ItRequestData, 'work'> | Pick<ItRequestData, 'acceptance'>,
+    vendorRecord?: Partial<VendorMasterData>
   ) => {
     const now = new Date();
     const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -1204,11 +1248,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         // What the person acting recorded (IT work, acceptance) is kept with the form's data
         const itRequest = req.itRequest && record ? { ...req.itRequest, ...record } : req.itRequest;
+        const vendorMaster =
+          req.vendorMaster && vendorRecord ? { ...req.vendorMaster, ...vendorRecord } : req.vendorMaster;
 
         return {
           ...req,
           ...(itRequest && record
             ? { itRequest, details: itRequestDetails(itRequest), answers: itRequestAnswers(itRequest) }
+            : {}),
+          ...(vendorMaster && vendorRecord
+            ? { vendorMaster, details: vendorDetails(vendorMaster), answers: vendorAnswers(vendorMaster) }
             : {}),
           status: newStatus,
           currentStepIndex: isFinalStep ? currentStep : currentStep + 1,
@@ -1218,7 +1267,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    showToast(record ? 'บันทึกและส่งต่อเรียบร้อยแล้ว' : `ประทับตราอนุมัติเอกสารเรียบร้อยแล้ว`, 'success');
+    showToast(record || vendorRecord ? 'บันทึกและส่งต่อเรียบร้อยแล้ว' : `ประทับตราอนุมัติเอกสารเรียบร้อยแล้ว`, 'success');
   };
 
   // Hand the current step to someone else (Ticket Request: Assign / ส่งต่อ). The step keeps its
@@ -1316,6 +1365,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`ส่งคืน/ตีกลับเอกสารถึงผู้ยื่นคำร้องพร้อมระบุเหตุผลแล้ว`, 'warning');
   };
 
+  // Turn a request down for good: unlike rejectRequest it does not go back to the requester
+  const declineRequest = (requestId: string, reason: string) => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const dateStr = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    closeOpenNotifications(requestId, 'rejected');
+    setRequests(prev =>
+      prev.map(req =>
+        req.id !== requestId
+          ? req
+          : {
+              ...req,
+              status: 'rejected' as const,
+              updatedAt: dateStr,
+              steps: req.steps.map((st, idx) =>
+                idx === req.currentStepIndex
+                  ? {
+                      ...st,
+                      status: 'rejected' as const,
+                      approverName: currentUser.name,
+                      approverRole: currentUser.position,
+                      approverEmail: currentUser.email,
+                      timestamp: dateStr,
+                      comment: `ไม่อนุมัติ: ${reason}`,
+                      digitalSignatureHash: `DIGI-DECLINE-${Date.now()}`,
+                    }
+                  : st
+              ),
+            }
+      )
+    );
+    showToast('บันทึกผล "ไม่อนุมัติ" และปิดคำร้องแล้ว', 'warning');
+  };
+
   const resubmitRequest = (
     requestId: string,
     input: { title: string; details: string; note: string; memo?: Pick<MemoData, 'to' | 'background' | 'summary'> }
@@ -1342,13 +1425,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const poRequest = r.poRequest && { ...r.poRequest, description: input.details };
         // On a quotation it edits the cover (ความคุ้มครอง)
         const quotation = r.quotation && { ...r.quotation, coverage: input.details };
+        // On a Vendor Master Request it edits the purpose / reason (วัตถุประสงค์ / เหตุผลที่ขอ)
+        const vendorMaster = r.vendorMaster && { ...r.vendorMaster, purpose: input.details };
         return {
           ...r,
-          title: itRequest ? itRequestTitle(itRequest) : quotation ? quotationTitle(quotation) : input.title,
+          title: itRequest
+            ? itRequestTitle(itRequest)
+            : quotation
+              ? quotationTitle(quotation)
+              : vendorMaster
+                ? vendorTitle(vendorMaster)
+                : input.title,
           memo,
           itRequest,
           poRequest,
           quotation,
+          vendorMaster,
           details: memo
             ? memoDetails(memo)
             : itRequest
@@ -1357,7 +1449,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ? poDetails(poRequest)
                 : quotation
                   ? quotationDetails(quotation)
-                  : input.details,
+                  : vendorMaster
+                    ? vendorDetails(vendorMaster)
+                    : input.details,
           // Answers of a built form are shown from `details`; drop the old copy once it is edited
           answers: memo
             ? memoAnswers(memo)
@@ -1367,6 +1461,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ? poAnswers(poRequest)
                 : quotation
                   ? quotationAnswers(quotation)
+                  : vendorMaster
+                    ? vendorAnswers(vendorMaster)
                   : detailsChanged
                   ? undefined
                   : r.answers,
@@ -1702,6 +1798,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         departments: CORPORATE_DEPARTMENTS,
         currentUser,
         isLinkedAccount,
+        devActAs: { allowed: devActAsAllowed, actingAs: devActingAs, set: setDevActAsId },
         isDisabledAccount,
         deleteEmployee,
         employees,
@@ -1751,6 +1848,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         rejectRequest,
         forwardRequest,
         resubmitRequest,
+        declineRequest,
         activeRequest,
         setActiveRequestId,
         emailNotifications,

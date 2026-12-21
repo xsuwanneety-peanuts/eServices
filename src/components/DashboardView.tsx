@@ -453,6 +453,8 @@ export const DashboardView: React.FC = () => {
                         ? 'อนุมัติแล้ว'
                         : isPending
                         ? 'รออนุมัติ'
+                        : req.status === 'rejected'
+                        ? 'ไม่อนุมัติ'
                         : 'ตีกลับ'}
                     </span>
 

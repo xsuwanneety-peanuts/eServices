@@ -6,6 +6,7 @@ import { ItRequestModal } from './ItRequestModal';
 import { MemoRequestModal } from './MemoRequestModal';
 import { PoRequestModal } from './PoRequestModal';
 import { QuotationRequestModal } from './QuotationRequestModal';
+import { VendorMasterModal } from './VendorMasterModal';
 
 /** The form being filled in, or the form builder, opened from the แบบฟอร์ม menu. */
 export const FormModals: React.FC = () => {
@@ -24,6 +25,8 @@ export const FormModals: React.FC = () => {
           <QuotationRequestModal form={form} onClose={close} />
         ) : form.template === 'po_request' ? (
           <PoRequestModal form={form} onClose={close} />
+        ) : form.template === 'vendor_master' ? (
+          <VendorMasterModal form={form} onClose={close} />
         ) : (
           <CustomRequestModal form={form} onClose={close} />
         ))}
