@@ -196,6 +196,14 @@ DeskOS สร้างรหัสเอง เก็บแค่ HMAC-SHA256 �
 - dev / UAT: `MAIL_REDIRECT=อีเมลเรา` ส่งเมลทุกฉบับมาที่เรา, `MAIL_MODE=outbox` ไม่ส่งจริง เขียนเมลไว้ที่ `DATA_DIR/outbox/`
 - ดูว่าส่งเมลไม่สำเร็จไหม: ตาราง `audit_log` แถว `send_failed` (ช่อง `reason` เช่น `status_500`, `network`) ไม่มีรหัสหรือ token ในตารางนี้
 
+## พัฒนาบนเครื่องตัวเอง (localhost ไม่ใช้ Cloudflare)
+1. ดาวน์โหลด key ของ Firebase dev (e-service-mockup → Project settings → Service accounts → Generate new private key)
+   บันทึกเป็น `secrets/dev-firebase-service-account.json` (ไม่ขึ้น git)
+2. `.env.development.local` ใส่ `VITE_OTP_FLOW=core`
+3. เปิด 2 terminal: `npm run dev:api` (PHP ใน Docker ที่ `127.0.0.1:8091` ปิดหน้าต่างนี้ไม่ได้) และ `npm run dev`
+4. ขอรหัสที่ http://localhost:3000 แล้วดูรหัสด้วย `npm run dev:otp` (ไม่ส่งเมลจริง: `MAIL_MODE=outbox`)
+- แก้ PHP ใน `server-php/` เห็นผลทันที (mount เข้า container) ค่าตั้งอยู่ใน `.env.dev-api` (สร้างเองครั้งแรก ไม่ขึ้น git)
+
 ## รันชุดทดสอบ
 ชุดทดสอบรันใน Docker image ของระบบเอง (PHP 8.3 พร้อม `sqlsrv` เหมือนบนเซิร์ฟเวอร์) ไม่ต้องติดตั้ง PHP บนเครื่อง
 ต้องมี Docker (บน Windows คือ Docker ใน WSL) จากรากของ repo:
