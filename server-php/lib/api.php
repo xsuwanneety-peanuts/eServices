@@ -9,6 +9,86 @@
 // Same address as the web, so no CORS: a page on another site cannot read any of it. Every POST
 // must be JSON, which a form on another site cannot send. Never logs emails, codes or tokens.
 
+/**
+ * /api/auth/*: the new OTP (company manual), when OTP_FLOW=core, in both sign-in modes.
+ *   POST /api/auth/send-otp   {email}                  -> {ok:true}   (mail goes out after the reply)
+ *   POST /api/auth/verify-otp {email, code, remember?} -> stage 1 {ok, token}; session {user} + cookie
+ *   POST /api/auth/logout                              -> {ok:true} (session: the cookie removed)
+ * $req: cookie, content_type, remote_addr, xff, ua. $deps: http, store (db store, session mode only),
+ * early_reply (true when the reply can be sent before 'after' runs: fastcgi_finish_request).
+ * Returns array('reply' => reply array, 'after' => callable|null): run 'after' once the reply is sent.
+ */
+function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
+{
+    $routes = array('/api/auth/send-otp', '/api/auth/verify-otp', '/api/auth/logout');
+    $none = function ($reply) {
+        return array('reply' => $reply, 'after' => null);
+    };
+    if (!isset($config['OTP_FLOW']) || $config['OTP_FLOW'] !== 'core' || $method !== 'POST' || !in_array($path, $routes, true)) {
+        return $none(reply(404, array('error' => 'Not found')));
+    }
+    if (!is_json_type($req['content_type'])) return $none(reply(415, array('error' => 'Content-Type must be application/json')));
+    // Checked on every call too, not only at container start (S9), e.g. on a server without start.sh
+    $problems = otp_problems($config);
+    if ($problems) {
+        log_line('auth: settings missing: ' . implode(', ', $problems));
+        return $none(reply(503, array('error' => otp_message('unavailable'))));
+    }
+    // Without an early reply the mail would go out first, and the reply time would tell whether
+    // the email has an account (S5): refuse rather than leak
+    if (empty($deps['early_reply'])) {
+        log_line('auth: no fastcgi_finish_request on this server');
+        return $none(reply(503, array('error' => otp_message('unavailable'))));
+    }
+    $session = isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session';
+    $store = isset($deps['store']) ? $deps['store'] : null;
+
+    if ($path === '/api/auth/logout') {
+        if (!$session) return $none(reply(200, array('ok' => true)));
+        session_close($store, isset($req['cookie']) ? (string) $req['cookie'] : '');
+        return $none(reply(200, array('ok' => true), array('Set-Cookie' => session_cookie('', 0))));
+    }
+
+    $body = json_body($rawBody);
+    $now = (int) floor($nowMs / 1000);
+    $ctx = array(
+        'config' => $config,
+        'http' => $deps['http'],
+        'store' => otp_store_open(rtrim((string) $config['DATA_DIR'], '/\\') . '/otp.sqlite'),
+        'ip' => client_ip(isset($req['remote_addr']) ? $req['remote_addr'] : '', isset($req['xff']) ? $req['xff'] : '', $config['TRUSTED_PROXIES']),
+        'ua' => isset($req['ua']) ? (string) $req['ua'] : '',
+        'now' => $now,
+    );
+    if ($session) {
+        $remember = isset($body['remember']) && $body['remember'] === true;
+        $ctx['account'] = function ($email, $create) use ($store, $config) {
+            if (session_user($store, $config, $email) === null) throw new OtpFailure(404, otp_message('noAccount'));
+            return $email;
+        };
+        $ctx['signed_in'] = function ($email, $uid) use ($store, $config, $remember, $nowMs) {
+            return array('cookie' => session_open($store, $config, $email, $remember, $nowMs), 'user' => session_user($store, $config, $email));
+        };
+    } else {
+        // Stage 1: the Firebase account, and a right code gets a Firebase custom token
+        $fb = array(
+            'config' => $config,
+            'http' => $deps['http'],
+            'sa' => parse_service_account($config['SERVICE_ACCOUNT_JSON']),
+            'dir' => $config['DATA_DIR'],
+            'now' => $now,
+            'nowMs' => $nowMs,
+        );
+        $ctx['account'] = function ($email, $create) use ($fb) {
+            return active_account($fb, $email, $create);
+        };
+        $ctx['signed_in'] = function ($email, $uid) use ($fb) {
+            return array('token' => create_custom_token($fb['sa'], $uid, $fb['now']));
+        };
+    }
+    if ($path === '/api/auth/send-otp') return otp_send($body, $ctx);
+    return $none(otp_check($body, $ctx));
+}
+
 /** True for an application/json content type (charset allowed). */
 function is_json_type($contentType)
 {

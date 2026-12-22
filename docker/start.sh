@@ -5,6 +5,9 @@ set -e
 
 mkdir -p /tmp/nginx
 
+# The new OTP refuses to start without its settings (company manual S9)
+php /var/www/app/tools/check-config.php
+
 php-fpm --nodaemonize &
 fpm=$!
 nginx -e stderr -g 'daemon off;' &

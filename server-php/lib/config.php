@@ -32,6 +32,29 @@ function config_defaults()
         // "Remember me" keeps a sign-in this many days; how often the web asks for changes (seconds)
         'REMEMBER_DAYS' => '30',
         'POLL_SECONDS' => '12',
+        // The new OTP (company manual, lib/otp_core.php). OTP_FLOW: 'backoffice' (getOTP.php, /otp/*)
+        // or 'core' (our own codes sent by JMI Core Email, /api/auth/*). APP_ENV=production turns off
+        // MAIL_REDIRECT and MAIL_MODE=outbox, and refuses to start without the settings below.
+        'APP_ENV' => '',
+        'OTP_FLOW' => 'backoffice',
+        'ALLOWED_EMAIL_DOMAIN' => '',
+        'OTP_HMAC_SECRET' => '',
+        'CORE_EMAIL_URL' => '',
+        'CORE_EMAIL_TOKEN' => '',
+        'CORE_EMAIL_SERVICE_NAME' => '',
+        'CORE_EMAIL_TIMEOUT_SECONDS' => '10',
+        'MAIL_REDIRECT' => '',
+        'MAIL_MODE' => '',
+        // Who may set X-Forwarded-For (comma-separated addresses or ranges). Docker: DESKOS_SUBNET (compose sets it)
+        'TRUSTED_PROXIES' => '127.0.0.1',
+        'OTP_LENGTH' => '6',
+        'OTP_TTL_MINUTES' => '10',
+        'OTP_COOLDOWN_SECONDS' => '60',
+        'OTP_MAX_PER_HOUR' => '5',
+        'OTP_MAX_PER_HOUR_PER_IP' => '20',
+        'VERIFY_MAX_PER_HOUR_PER_IP' => '60',
+        'LOGIN_MAX_ATTEMPTS' => '5',
+        'LOGIN_LOCKOUT_MINUTES' => '15',
     );
 }
 

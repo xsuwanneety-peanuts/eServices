@@ -5,8 +5,8 @@
 // switching an account off ends its sessions at once.
 
 define('SESSION_COOKIE', 'deskos_session');
-/** Without "remember me" a sign-in lasts until the browser closes, and 12 hours at most. */
-define('SESSION_SHORT_MS', 12 * 3600 * 1000);
+/** Without "remember me" a sign-in lasts until the browser closes, and 8 hours at most (company OTP manual: SESSION_TTL 8h). */
+define('SESSION_SHORT_MS', 8 * 3600 * 1000);
 
 /** A whole positive number from the settings, or $default. */
 function config_int($config, $key, $default)

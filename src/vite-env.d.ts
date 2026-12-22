@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_ADMIN_EMAILS: string;
   /** Address of the OTP sign-in Worker (otp-worker/), e.g. https://jmi-eservice-otp-dev.<account>.workers.dev */
   readonly VITE_OTP_API_URL: string;
+  /** 'core': the new OTP sent by JMI Core Email (/api/auth/*, DeskOS image). Anything else: Backoffice OTP. */
+  readonly VITE_OTP_FLOW?: string;
 }
 
 interface ImportMeta {
