@@ -170,8 +170,26 @@ PHP ล้วน ไม่ต้องลง Composer รันได้ตั�
   (เก็บแค่ SHA-256 ของรหัสในคุกกี้) คุกกี้ `deskos_session` เป็น `HttpOnly; Secure; SameSite=Lax`
   - ต้องมี `DB_*` และ `APP_SECRET` (สุ่มยาวๆ เช่น `openssl rand -hex 32`) ใน `.env.prod`
   - ใครเข้าได้: พนักงานในตาราง `employees` ที่ไม่ถูกปิดบัญชี และอีเมลใน `ADMIN_EMAILS` (เข้าได้แม้ยังไม่มีในตาราง)
-  - "จดจำการเข้าสู่ระบบ" อยู่ได้ `REMEMBER_DAYS` วัน (ค่าเริ่มต้น 30) ถ้าไม่จดจำ หมดเมื่อปิดเบราว์เซอร์ และไม่เกิน 12 ชั่วโมง
+  - "จดจำการเข้าสู่ระบบ" อยู่ได้ `REMEMBER_DAYS` วัน (ค่าเริ่มต้น 30) ถ้าไม่จดจำ หมดเมื่อปิดเบราว์เซอร์ และไม่เกิน 8 ชั่วโมง
   - ปิดบัญชีพนักงานแล้ว session ของคนนั้นหมดทันทีในคำขอถัดไป
+
+## OTP แบบใหม่ (มาตรฐาน "Login ด้วย OTP ทางอีเมล" ของบริษัท)
+DeskOS สร้างรหัสเอง เก็บแค่ HMAC-SHA256 แล้วส่งเมลผ่าน JMI Core Email Service แทน `getOTP.php` ของ Backoffice
+ใช้ได้ทั้ง `AUTH_MODE=firebase` (ได้บัตรผ่าน Firebase) และ `session`
+
+- เปิดใช้: `OTP_FLOW=core` ใน `.env.prod` **และ** ship image ด้วย `OTP_FLOW=core bash scripts/ship-image.sh`
+  (หน้าเว็บต้องตรงกับเซิร์ฟเวอร์ ถ้าเปิดฝั่งเดียว login ไม่ได้) ปิด: กลับเป็น `backoffice` ทั้งสองฝั่ง
+- เส้นทาง: `POST /api/auth/send-otp` `{email}`, `POST /api/auth/verify-otp` `{email, code, remember?}`, `POST /api/auth/logout`
+- ข้อมูล: ไฟล์ SQLite `DATA_DIR/otp.sqlite` (ตาราง `otp_requests`, `otp_verifies`, `login_otps`, `otp_users`, `audit_log`)
+  ลบแถวเก่ากว่า 1 วันเองทุกครั้งที่มีคนขอรหัส ย้ายไป SQL Server ทีหลังได้
+- ค่าที่ต้องตั้ง (ดู `.env.prod.example`): `ALLOWED_EMAIL_DOMAIN`, `OTP_HMAC_SECRET` (≥ 32 ตัว คนละตัวกับ `APP_SECRET`),
+  `CORE_EMAIL_URL`, `CORE_EMAIL_TOKEN`, `CORE_EMAIL_SERVICE_NAME` (ขอจากทีม IT ที่ดูแล Core Email; token ตั้งด้วย `secrets/set-secret.sh`)
+- เพดาน (ค่าเริ่มต้นตามคู่มือ): ขอรหัส 5 ครั้ง/ชม./อีเมล, รอ 60 วินาทีระหว่างครั้ง, 20 ครั้ง/ชม./IP,
+  ยืนยัน 60 ครั้ง/ชม./IP, ผิด 5 ครั้งล็อก 15 นาที ถ้าทั้งออฟฟิศออกเน็ตด้วย IP เดียว ให้เพิ่ม `OTP_MAX_PER_HOUR_PER_IP`
+- `APP_ENV=production`: ไม่ใช้ `MAIL_REDIRECT` และ `MAIL_MODE=outbox` แม้จะตั้งไว้ และถ้า `OTP_FLOW=core`
+  แต่ขาดค่าข้างบน container จะไม่ขึ้น (`tools/check-config.php` บอกชื่อค่าที่ขาด)
+- dev / UAT: `MAIL_REDIRECT=อีเมลเรา` ส่งเมลทุกฉบับมาที่เรา, `MAIL_MODE=outbox` ไม่ส่งจริง เขียนเมลไว้ที่ `DATA_DIR/outbox/`
+- ดูว่าส่งเมลไม่สำเร็จไหม: ตาราง `audit_log` แถว `send_failed` (ช่อง `reason` เช่น `status_500`, `network`) ไม่มีรหัสหรือ token ในตารางนี้
 
 ## รันชุดทดสอบ
 ชุดทดสอบรันใน Docker image ของระบบเอง (PHP 8.3 พร้อม `sqlsrv` เหมือนบนเซิร์ฟเวอร์) ไม่ต้องติดตั้ง PHP บนเครื่อง
