@@ -127,7 +127,7 @@ test('session: a verified code sets an HttpOnly, Secure, SameSite=Lax cookie and
     eq($store->session_get($token), null, 'the token itself is not stored');
     $row = $store->session_get(hash('sha256', $token));
     eq($row['email'], 'somchai@jmi.co.th');
-    eq($row['expires_at'], (int) (T_S_NOW + 12 * T_S_HOUR), 'without "remember": 12 hours at most');
+    eq($row['expires_at'], (int) (T_S_NOW + 8 * T_S_HOUR), 'without "remember": 8 hours at most (company manual SESSION_TTL)');
     eq(s_json($reply)['user']['email'], 'somchai@jmi.co.th');
     ok(strpos($reply[2], $token) === false, 'token not in the body');
 });

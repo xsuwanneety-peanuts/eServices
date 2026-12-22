@@ -12,6 +12,37 @@ try {
 }
 $path = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
 $method = $_SERVER['REQUEST_METHOD'];
+
+// The new OTP (company manual) at /api/auth/*: works in both sign-in modes
+if (is_string($path) && strpos($path, '/api/auth/') === 0) {
+    $session = isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session';
+    try {
+        $out = api_auth_handle($method, $path, array(
+            'cookie' => (string) request_header('Cookie'),
+            'content_type' => isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] : '',
+            'remote_addr' => isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '',
+            'xff' => (string) request_header('X-Forwarded-For'),
+            'ua' => (string) request_header('User-Agent'),
+        ), raw_body(), $config, array('http' => curl_http(), 'store' => $session ? db_store($config) : null), now_ms());
+    } catch (Exception $e) {
+        // The class only: messages can quote input
+        log_line('auth failed: ' . get_class($e));
+        send_reply(reply(502, array('error' => otp_message('unavailable'))));
+        exit;
+    }
+    send_reply($out['reply']);
+    if ($out['after'] !== null) {
+        // The reply is out before the account lookup and the mail, so it takes the same time for any email
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        try {
+            call_user_func($out['after']);
+        } catch (Exception $e) {
+            log_line('auth after reply failed: ' . get_class($e));
+        }
+    }
+    exit;
+}
+
 if (!isset($config['AUTH_MODE']) || $config['AUTH_MODE'] !== 'session') {
     // Stage 1: nothing here yet, and no database to open
     send_reply(reply(404, array('error' => 'Not found')));
