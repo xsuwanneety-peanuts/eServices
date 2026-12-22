@@ -245,3 +245,20 @@ test('codes are stored as hmac only', function () {
     $row = $w['store']->latest_code('a@jaymartinsurance.co.th', CORE_T0);
     eq($row['otp_hash'], hash_hmac('sha256', $code, CORE_SECRET));
 });
+
+test('a code starting with 0 works (kept as a string end to end)', function () {
+    $w = core_world();
+    core_send($w, 'a@jaymartinsurance.co.th', CORE_T0);
+    // Replace the sent code with one that starts with zeros, as random_int can give
+    $w['store']->replace_code('a@jaymartinsurance.co.th', hash_hmac('sha256', '000123', CORE_SECRET), CORE_T0 + 600, CORE_T0 + 1);
+    eq(core_verify($w, 'a@jaymartinsurance.co.th', '123', CORE_T0 + 2)[0], 400, 'a number without its zeros is not a code');
+    eq(core_verify($w, 'a@jaymartinsurance.co.th', '000123', CORE_T0 + 3)[0], 200);
+});
+
+test('generated codes keep their leading zeros', function () {
+    $w = core_world();
+    for ($i = 0; $i < 300; $i++) {
+        $code = otp_core_code($w['config']);
+        ok(strlen($code) === 6 && ctype_digit($code), 'six digits: ' . $code);
+    }
+});
