@@ -23,7 +23,7 @@ if (is_string($path) && strpos($path, '/api/auth/') === 0) {
             'remote_addr' => isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '',
             'xff' => (string) request_header('X-Forwarded-For'),
             'ua' => (string) request_header('User-Agent'),
-        ), raw_body(), $config, array('http' => curl_http(), 'store' => $session ? db_store($config) : null, 'early_reply' => function_exists('fastcgi_finish_request')), now_ms());
+        ), raw_body(), $config, array('http' => curl_http(), 'store' => $session ? data_store($config) : null, 'early_reply' => function_exists('fastcgi_finish_request')), now_ms());
     } catch (Throwable $e) {
         // The class only: messages can quote input
         log_line('auth failed: ' . get_class($e));
@@ -49,7 +49,7 @@ if (!isset($config['AUTH_MODE']) || $config['AUTH_MODE'] !== 'session') {
     exit;
 }
 try {
-    $store = db_store($config);
+    $store = data_store($config);
 } catch (Exception $e) {
     log_line('api database: ' . substr($e->getMessage(), 0, 120));
     send_reply(reply(503, array('error' => 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง')));
@@ -59,4 +59,16 @@ $req = array(
     'cookie' => (string) request_header('Cookie'),
     'content_type' => isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] : '',
 );
+// The data itself (Task 3): GET /api/data/changes, PUT/DELETE /api/data/{collection}/{id}, POST /api/data/seed
+if (is_string($path) && strpos($path, '/api/data/') === 0) {
+    try {
+        send_reply(data_handle($method, $path, $_GET, raw_body(), array(
+            'store' => $store, 'config' => $config, 'cookie' => $req['cookie'], 'content_type' => $req['content_type'], 'nowMs' => now_ms(),
+        )));
+    } catch (Throwable $e) {
+        log_line('data failed: ' . get_class($e));
+        send_reply(reply(503, array('error' => 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง')));
+    }
+    exit;
+}
 send_reply(api_handle($method, is_string($path) ? $path : '/', $req, raw_body(), $config, $store, curl_http(), now_ms()));
