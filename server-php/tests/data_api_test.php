@@ -181,3 +181,42 @@ test('data: a changed code is written into the form numbers too', function () {
     eq($d['quotation']['docNo'], 'VMR-2027-00003');
     eq($d['vendorMaster']['name'], 'x', 'other fields untouched');
 });
+
+// ---- found in the final review
+
+test('data: a delete from the web needs no Content-Type (it has no body)', function () {
+    $w = da_world();
+    list($store, $config, $cookies) = $w;
+    da_call($w, 'a', 'PUT', '/api/data/requestDrafts/d1', array('data' => array('id' => 'd1', 'ownerEmail' => 'a@x.co', 'state' => '{}')));
+    $ctx = array('store' => $store, 'config' => $config, 'cookie' => $cookies['a'], 'content_type' => '', 'nowMs' => DA_T0 + 2000);
+    $reply = data_handle('DELETE', '/api/data/requestDrafts/d1', array(), '', $ctx);
+    eq($reply[0], 200);
+});
+
+test('data: a later edit cannot change the code the server gave', function () {
+    $w = da_world();
+    list($store) = $w;
+    $store->next_number('VMR', 2027);
+    da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002')));
+    list(, $two) = da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array('id' => 'r2', 'code' => 'VMR-2027-00002')));
+    eq($two['row']['data']['code'], 'VMR-2027-00003');
+    list(, $edit) = da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array('id' => 'r2', 'code' => 'VMR-2027-00002', 'status' => 'pending')));
+    eq($edit['row']['data']['code'], 'VMR-2027-00003', 'stored code kept');
+});
+
+test('data: notifications carry the code the server gave, whichever arrives first', function () {
+    $w = da_world();
+    list($store) = $w;
+    $store->next_number('VMR', 2027);
+    da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002')));
+    // Notification first, then its request (which gets a new code)
+    da_call($w, 'b', 'PUT', '/api/data/notifications/n1', array('data' => array('id' => 'n1', 'requestId' => 'r2', 'requestCode' => 'VMR-2027-00002', 'recipientEmail' => 'a@x.co')));
+    da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array('id' => 'r2', 'code' => 'VMR-2027-00002')));
+    $n1 = $store->get('notifications', 'n1');
+    eq($n1['data']['requestCode'], 'VMR-2027-00003', 'fixed when the request arrives');
+    // Request first, then its notification
+    list(, $three) = da_call($w, 'b', 'PUT', '/api/data/requests/r3', array('data' => array('id' => 'r3', 'code' => 'VMR-2027-00003')));
+    eq($three['row']['data']['code'], 'VMR-2027-00004');
+    list(, $n2) = da_call($w, 'b', 'PUT', '/api/data/notifications/n2', array('data' => array('id' => 'n2', 'requestId' => 'r3', 'requestCode' => 'VMR-2027-00003', 'recipientEmail' => 'a@x.co')));
+    eq($n2['row']['data']['requestCode'], 'VMR-2027-00004', 'taken from the stored request');
+});

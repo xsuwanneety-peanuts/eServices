@@ -11,6 +11,7 @@ import {
 import { ADMIN_EMAILS, auth } from '../lib/firebase';
 import { ON_SERVER } from '../lib/backend';
 import { SIGNED_OUT_EVENT, serverJson } from '../utils/serverApi';
+import { resetServerData } from '../utils/serverCollection';
 import {
   OTP_FLOW,
   OtpError,
@@ -77,7 +78,11 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
       serverJson<{ email: string; name: string }>('GET', '/api/me')
         .then(me => setUser({ email: me.email, uid: `session:${me.email}`, displayName: me.name } as unknown as User))
         .catch(() => setUser(null));
-    const signedOut = () => setUser(null);
+    // Signed out (here, or the server said the session is gone): forget the data before anyone else signs in
+    const signedOut = () => {
+      resetServerData();
+      setUser(null);
+    };
     void load();
     window.addEventListener(SIGNED_IN_EVENT, load);
     window.addEventListener(SIGNED_OUT_EVENT, signedOut);
@@ -96,7 +101,11 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
         user,
         isAdminLogin: ADMIN_EMAILS.includes(user.email?.toLowerCase() ?? ''),
         signOutUser: ON_SERVER
-          ? () => void serverJson('POST', '/api/auth/logout', {}).finally(() => setUser(null))
+          ? () =>
+              void serverJson('POST', '/api/auth/logout', {}).finally(() => {
+                resetServerData();
+                setUser(null);
+              })
           : () => void signOut(auth),
       }}
     >

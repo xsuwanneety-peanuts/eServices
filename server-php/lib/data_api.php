@@ -41,14 +41,25 @@ function data_assign_code($store, $code, $nowMs)
     return $m[1] . '-' . $year . '-' . str_pad((string) $number, strlen($m[3]), '0', STR_PAD_LEFT);
 }
 
+/** The forms print the request number too (the web copied its guess into them): put $code where $guess is. */
+function data_code_copies($after, $guess, $code)
+{
+    $copies = array('memo' => 'docNo', 'poRequest' => 'refNo', 'quotation' => 'docNo', 'vendorMaster' => 'docNo');
+    foreach ($copies as $form => $field) {
+        if (isset($after[$form][$field]) && $after[$form][$field] === $guess) $after[$form][$field] = $code;
+    }
+    return $after;
+}
+
 /** One /api/data call. $ctx: store, config, cookie (Cookie header), content_type, nowMs. Returns a reply array. */
 function data_handle($method, $path, $query, $rawBody, $ctx)
 {
     $store = $ctx['store'];
     $user = current_user(array('store' => $store, 'config' => $ctx['config'], 'cookie' => $ctx['cookie'], 'nowMs' => $ctx['nowMs']));
     if ($user === null) return reply(401, array('error' => 'กรุณาเข้าสู่ระบบ'));
-    // Writes must be JSON: a form on another site cannot send that (with the SameSite cookie, no CSRF)
-    if ($method !== 'GET' && !is_json_type(isset($ctx['content_type']) ? $ctx['content_type'] : '')) {
+    // Writes must be JSON: a form on another site cannot send that (with the SameSite cookie, no CSRF).
+    // A DELETE has no body; another site cannot send one without a CORS preflight, which is refused.
+    if ($method !== 'GET' && $method !== 'DELETE' && !is_json_type(isset($ctx['content_type']) ? $ctx['content_type'] : '')) {
         return reply(415, array('error' => 'Content-Type must be application/json'));
     }
     $collections = data_collections();
@@ -112,16 +123,21 @@ function data_handle($method, $path, $query, $rawBody, $ctx)
         $after['id'] = $id;
         if (!data_can_write($table, $before, $after, $user)) return reply(403, array('error' => 'ไม่มีสิทธิ์แก้ไขรายการนี้'));
         $expected = isset($body['expectedUpdatedAt']) ? (int) $body['expectedUpdatedAt'] : null;
-        if ($table === 'requests' && $current === null && isset($after['code'])) {
+        $renamed = null;
+        if ($table === 'requests' && isset($after['code'])) {
             $guess = $after['code'];
-            $after['code'] = data_assign_code($store, $guess, $ctx['nowMs']);
-            // The forms print the request number too (the web copied its guess into them)
+            // A new request gets its number here; later edits keep the stored one (the web may still hold its guess)
+            if ($current === null) $after['code'] = data_assign_code($store, $guess, $ctx['nowMs']);
+            elseif (isset($before['code'])) $after['code'] = $before['code'];
             if ($after['code'] !== $guess) {
-                $copies = array('memo' => 'docNo', 'poRequest' => 'refNo', 'quotation' => 'docNo', 'vendorMaster' => 'docNo');
-                foreach ($copies as $form => $field) {
-                    if (isset($after[$form][$field]) && $after[$form][$field] === $guess) $after[$form][$field] = $after['code'];
-                }
+                $after = data_code_copies($after, $guess, $after['code']);
+                if ($current === null) $renamed = array($guess, $after['code']);
             }
+        }
+        // A notification shows its request's number: the stored one, if the request is already here
+        if ($table === 'notifications' && isset($after['requestId'], $after['requestCode']) && is_string($after['requestId'])) {
+            $request = $store->get('requests', $after['requestId']);
+            if ($request !== null && isset($request['data']['code'])) $after['requestCode'] = $request['data']['code'];
         }
         $sort = isset($body['_order']) && is_numeric($body['_order']) ? (float) $body['_order'] : ($current ? $current['sort_order'] : null);
         try {
@@ -129,6 +145,16 @@ function data_handle($method, $path, $query, $rawBody, $ctx)
         } catch (StoreConflict $e) {
             $now = $e->current === null ? null : data_row_out($e->current, $user, $table);
             return reply(409, array('error' => 'มีคนแก้ไขรายการนี้ไปก่อนแล้ว', 'current' => $now));
+        }
+        // Notifications sent before their request arrived still hold the guess
+        if ($renamed !== null) {
+            foreach ($store->rows('notifications', 0) as $n) {
+                $d = $n['data'];
+                if (empty($n['deleted']) && isset($d['requestId'], $d['requestCode']) && $d['requestId'] === $id && $d['requestCode'] === $renamed[0]) {
+                    $d['requestCode'] = $renamed[1];
+                    $store->put('notifications', array('id' => $n['id'], 'data' => $d, 'sort_order' => $n['sort_order']));
+                }
+            }
         }
         return reply(200, array('row' => data_row_out($row, $user, $table)));
     }
