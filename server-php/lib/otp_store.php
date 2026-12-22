@@ -69,6 +69,18 @@ class OtpStore
         return $row['t'] === null ? null : (int) $row['t'];
     }
 
+    /** One verify-otp call from $ip (for the per-IP verify cap). */
+    public function add_verify($ip, $now)
+    {
+        $this->run('INSERT INTO otp_verifies (ip, created_at) VALUES (?, ?)', array($ip, (int) $now));
+    }
+
+    public function count_verifies_ip($ip, $since)
+    {
+        $row = $this->one('SELECT COUNT(*) AS n FROM otp_verifies WHERE ip = ? AND created_at >= ?', array($ip, (int) $since));
+        return (int) $row['n'];
+    }
+
     /** Marks every unused code of $email used, then adds the new one; returns its id. */
     public function replace_code($email, $hash, $expiresAt, $now)
     {
@@ -153,6 +165,7 @@ class OtpStore
         $before = (int) $now - 86400;
         $this->run('DELETE FROM otp_requests WHERE created_at < ?', array($before));
         $this->run('DELETE FROM login_otps WHERE created_at < ?', array($before));
+        $this->run('DELETE FROM otp_verifies WHERE created_at < ?', array($before));
     }
 }
 
@@ -167,6 +180,8 @@ function otp_store_open($path)
     $pdo->exec('CREATE TABLE IF NOT EXISTS otp_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, ip TEXT NOT NULL, created_at INTEGER NOT NULL)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS otp_requests_email ON otp_requests (email, created_at)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS otp_requests_ip ON otp_requests (ip, created_at)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS otp_verifies (id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, created_at INTEGER NOT NULL)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS otp_verifies_ip ON otp_verifies (ip, created_at)');
     $pdo->exec('CREATE TABLE IF NOT EXISTS login_otps (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, otp_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER NULL, created_at INTEGER NOT NULL)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS login_otps_email ON login_otps (email, used_at)');
     $pdo->exec('CREATE TABLE IF NOT EXISTS otp_users (email TEXT PRIMARY KEY, failed_count INTEGER NOT NULL DEFAULT 0, lockout_until INTEGER NOT NULL DEFAULT 0)');

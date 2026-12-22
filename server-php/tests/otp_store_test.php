@@ -59,6 +59,17 @@ test('request counts by email and ip', function () {
     eq($s->last_request_at('nobody@x.co'), null);
 });
 
+test('verify counts by ip', function () {
+    $s = fresh_otp_store();
+    $s->add_verify('1.1.1.1', 1000);
+    $s->add_verify('1.1.1.1', 1100);
+    $s->add_verify('2.2.2.2', 1100);
+    eq($s->count_verifies_ip('1.1.1.1', 1000), 2);
+    eq($s->count_verifies_ip('1.1.1.1', 1050), 1);
+    $s->prune(1100 + 86401);
+    eq($s->count_verifies_ip('1.1.1.1', 0), 0);
+});
+
 test('failures lock at max', function () {
     $s = fresh_otp_store();
     eq($s->user_state('a@x.co'), array('failed' => 0, 'lockout_until' => 0));
