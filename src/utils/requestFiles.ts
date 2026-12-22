@@ -1,6 +1,8 @@
 import { Bytes, doc, getDoc, writeBatch } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { formatFileSize } from './kbFiles';
+import { ON_SERVER } from '../lib/backend';
+import { deleteFromServer, downloadFromServer, uploadToServer } from './serverApi';
 
 // Files attached to requests, stored in Firestore like Knowledge Base files (no Cloud
 // Storage bucket, which needs a paid plan): each file is split into chunks saved as
@@ -27,6 +29,11 @@ const chunkId = (fileId: string, index: number) => `${fileId}_${index}`;
 
 /** Save a picked file and return what the form keeps about it. */
 export const uploadRequestFile = async (file: File): Promise<RequestFile> => {
+  if (ON_SERVER) {
+    // One file on the server; chunks: 1 keeps the shape every form and draft already reads
+    const id = await uploadToServer(file, 'request', '');
+    return { id, chunks: 1, name: file.name, size: formatFileSize(file.size), type: file.type || 'application/octet-stream' };
+  }
   const createdBy = (auth.currentUser?.email ?? '').toLowerCase();
   const id = `rqf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const data = new Uint8Array(await file.arrayBuffer());
@@ -48,6 +55,7 @@ export const uploadRequestFile = async (file: File): Promise<RequestFile> => {
 /** Read a file back and hand it to the browser to save. */
 export const downloadRequestFile = async (file: RequestFile): Promise<void> => {
   if (!file.id || !file.chunks) throw new Error('not stored');
+  if (ON_SERVER) return downloadFromServer(file.id, file.name);
   const parts = await Promise.all(
     Array.from({ length: file.chunks }, (_, i) => getDoc(doc(db, COLLECTION, chunkId(file.id!, i))))
   );
@@ -90,6 +98,7 @@ export const filesInDraftState = (state: string): RequestFile[] => {
 /** Remove a file that was taken off a form before it was sent. */
 export const deleteRequestFile = async (file: RequestFile): Promise<void> => {
   if (!file.id || !file.chunks) return;
+  if (ON_SERVER) return deleteFromServer(file.id);
   const batch = writeBatch(db);
   for (let i = 0; i < file.chunks; i++) batch.delete(doc(db, COLLECTION, chunkId(file.id, i)));
   await batch.commit();

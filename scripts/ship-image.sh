@@ -3,6 +3,7 @@
 # builds (a build there takes its 2 CPUs and RAM from LeaveOS and Daily Dashboard).
 #   bash scripts/ship-image.sh [ssh-host]        default host: deskos (an entry in ~/.ssh/config)
 #   OTP_FLOW=core bash scripts/ship-image.sh     web pages use the new OTP (the server needs OTP_FLOW=core too)
+#   BACKEND=server OTP_FLOW=core bash scripts/ship-image.sh   data from this server, not Firebase (AUTH_MODE=session)
 # Then on the server: cd /root/deskos && bash scripts/deploy.sh
 # The tag is deskos:<date>-<commit> of this checkout, which must be clean and pushed, so the server's
 # git pull lands on the same commit and deploy.sh finds the image by the same tag.
@@ -21,7 +22,7 @@ fi
 
 TAG=$(date +%Y-%m-%d)-$(git rev-parse --short HEAD)
 echo "building deskos:$TAG on this PC"
-docker build --pull -q --build-arg "VITE_OTP_FLOW=${OTP_FLOW:-backoffice}" -t "deskos:$TAG" . >/dev/null
+docker build --pull -q --build-arg "VITE_OTP_FLOW=${OTP_FLOW:-backoffice}" --build-arg "VITE_BACKEND=${BACKEND:-firebase}" -t "deskos:$TAG" . >/dev/null
 size=$(docker image inspect -f '{{.Size}}' "deskos:$TAG")
 echo "sending deskos:$TAG ($((size / 1048576)) MB before compression) to $host"
 docker save "deskos:$TAG" | gzip -1 | $ssh_cmd "$host" 'gunzip | docker load'

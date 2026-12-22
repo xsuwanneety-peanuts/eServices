@@ -17,6 +17,8 @@ interface ImportMetaEnv {
   readonly VITE_OTP_API_URL: string;
   /** 'core': the new OTP sent by JMI Core Email (/api/auth/*, DeskOS image). Anything else: Backoffice OTP. */
   readonly VITE_OTP_FLOW?: string;
+  /** 'server': data, files and sign-in from the DeskOS server (/api/*). Anything else: Firebase. */
+  readonly VITE_BACKEND?: string;
 }
 
 interface ImportMeta {

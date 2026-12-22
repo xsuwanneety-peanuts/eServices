@@ -12,6 +12,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { ON_SERVER } from '../lib/backend';
+import { seedOnServer, useServerCollection } from './serverCollection';
 
 type WithId = { id: string };
 
@@ -45,7 +47,7 @@ const stableStringify = (value: unknown): string => {
  * `_order` is stored with each document to keep list order: items added at the front of the
  * array (e.g. a new request) sort first, items added elsewhere sort last.
  */
-export const useFirestoreCollection = <T extends WithId>(
+const useFirebaseCollection = <T extends WithId>(
   name: string,
   onWriteError: (error: unknown) => void,
   scope?: CollectionScope
@@ -138,6 +140,11 @@ export const useFirestoreCollection = <T extends WithId>(
   return [items, setItems, loaded] as const;
 };
 
+/** Firestore (GitHub Pages) or the DeskOS server, as the web was built (VITE_BACKEND); same shape either way. */
+export const useFirestoreCollection: typeof useFirebaseCollection = ON_SERVER
+  ? (useServerCollection as unknown as typeof useFirebaseCollection)
+  : useFirebaseCollection;
+
 /**
  * Fill an empty project with starting data, once. A marker document records that seeding
  * happened, so deleting items later never brings the samples back.
@@ -150,6 +157,7 @@ export const seedCollectionsOnce = async (
   markerId = 'seed',
   startOrder = 0
 ): Promise<boolean> => {
+  if (ON_SERVER) return seedOnServer(seeds, markerId, startOrder);
   const marker = doc(db, 'meta', markerId);
   if ((await getDoc(marker)).exists()) return false;
   const batch = writeBatch(db);

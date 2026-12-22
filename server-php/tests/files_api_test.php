@@ -43,7 +43,7 @@ test('files: upload and download round trip', function () {
     eq($status, 200);
     eq($body['name'], 'report.pdf');
     eq($body['size'], 14);
-    ok(preg_match('/^[0-9a-f]{24}$/', $body['id']) === 1, 'random id');
+    ok(preg_match('/^rqf-[0-9a-f]{24}$/', $body['id']) === 1, 'random id with the web\'s request-file prefix');
     $got = fa_get($w, 'b', $body['id']);
     eq($got[0], 200);
     eq($got[2], "%PDF-1.4 hello");
@@ -98,4 +98,10 @@ test('files: filename with Thai and quotes is safe in header', function () {
 test('files: unknown owner kind is 400', function () {
     $w = fa_world();
     eq(fa_post($w, 'a', fa_upload('x'), array('ownerKind' => 'employee'))[0], 400);
+});
+
+test('files: article uploads get the kbf- prefix', function () {
+    $w = fa_world();
+    list(, $body) = fa_post($w, 'a', fa_upload('x'), array('ownerKind' => 'article', 'ownerId' => ''));
+    ok(preg_match('/^kbf-[0-9a-f]{24}$/', $body['id']) === 1);
 });

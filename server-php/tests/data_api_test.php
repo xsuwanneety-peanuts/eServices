@@ -159,3 +159,25 @@ test('data: writes need a json content type', function () {
     $ctx['content_type'] = 'application/json; charset=utf-8';
     eq(data_handle('PUT', '/api/data/requests/r1', array(), json_encode(array('data' => array('id' => 'r1'))), $ctx)[0], 200);
 });
+
+test('data: a changed code is written into the form numbers too', function () {
+    $w = da_world();
+    list($store) = $w;
+    $store->next_number('VMR', 2027);
+    da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002')));
+    $guess = 'VMR-2027-00002';
+    list(, $two) = da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array(
+        'id' => 'r2', 'code' => $guess,
+        'vendorMaster' => array('docNo' => $guess, 'name' => 'x'),
+        'memo' => array('docNo' => $guess),
+        'poRequest' => array('refNo' => $guess),
+        'quotation' => array('docNo' => $guess),
+    )));
+    $d = $two['row']['data'];
+    eq($d['code'], 'VMR-2027-00003');
+    eq($d['vendorMaster']['docNo'], 'VMR-2027-00003');
+    eq($d['memo']['docNo'], 'VMR-2027-00003');
+    eq($d['poRequest']['refNo'], 'VMR-2027-00003');
+    eq($d['quotation']['docNo'], 'VMR-2027-00003');
+    eq($d['vendorMaster']['name'], 'x', 'other fields untouched');
+});

@@ -9,12 +9,15 @@ import {
   User,
 } from 'firebase/auth';
 import { ADMIN_EMAILS, auth } from '../lib/firebase';
+import { ON_SERVER } from '../lib/backend';
+import { SIGNED_OUT_EVENT, serverJson } from '../utils/serverApi';
 import {
   OTP_FLOW,
   OtpError,
   PendingOtp,
   RESEND_AFTER_MS,
   checkCode,
+  checkCodeSession,
   loadPending,
   requestOtp,
   savePending,
@@ -53,6 +56,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Server build: the sign-in screen fires this once the session cookie is set. */
+const SIGNED_IN_EVENT = 'deskos:signed-in';
+
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used inside AuthGate');
@@ -64,7 +70,22 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
   // undefined: still checking the saved sign-in, null: signed out
   const [user, setUser] = useState<User | null | undefined>(undefined);
 
-  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  useEffect(() => {
+    if (!ON_SERVER) return onAuthStateChanged(auth, setUser);
+    // Server build: who is signed in comes from the session cookie (GET /api/me)
+    const load = () =>
+      serverJson<{ email: string; name: string }>('GET', '/api/me')
+        .then(me => setUser({ email: me.email, uid: `session:${me.email}`, displayName: me.name } as unknown as User))
+        .catch(() => setUser(null));
+    const signedOut = () => setUser(null);
+    void load();
+    window.addEventListener(SIGNED_IN_EVENT, load);
+    window.addEventListener(SIGNED_OUT_EVENT, signedOut);
+    return () => {
+      window.removeEventListener(SIGNED_IN_EVENT, load);
+      window.removeEventListener(SIGNED_OUT_EVENT, signedOut);
+    };
+  }, []);
 
   if (user === undefined) return <FullScreenLoader message="กำลังตรวจสอบการเข้าสู่ระบบ..." />;
   if (user === null) return <SignInScreen />;
@@ -74,7 +95,9 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
       value={{
         user,
         isAdminLogin: ADMIN_EMAILS.includes(user.email?.toLowerCase() ?? ''),
-        signOutUser: () => void signOut(auth),
+        signOutUser: ON_SERVER
+          ? () => void serverJson('POST', '/api/auth/logout', {}).finally(() => setUser(null))
+          : () => void signOut(auth),
       }}
     >
       {children}
@@ -211,6 +234,14 @@ const SignInScreen: React.FC = () => {
     }
     setBusy(true);
     try {
+      if (ON_SERVER) {
+        // The server sets the session cookie; AuthGate then reads who is signed in from /api/me
+        await checkCodeSession(pending.email, otp, pending.remember);
+        saveRememberedEmail(pending.remember ? pending.email : '');
+        savePending(null);
+        window.dispatchEvent(new Event(SIGNED_IN_EVENT));
+        return;
+      }
       const token =
         OTP_FLOW === 'core'
           ? await checkCode(pending.email, otp)

@@ -51,7 +51,8 @@ function files_handle($method, $path, $req, $ctx)
             return reply($tooBig ? 413 : 400, array('error' => $tooBig ? 'ไฟล์ใหญ่เกิน 5 MB' : 'ไม่พบไฟล์'));
         }
         if ((int) $file['size'] > FILES_MAX_BYTES) return reply(413, array('error' => 'ไฟล์ใหญ่เกิน 5 MB'));
-        $id = bin2hex(random_bytes(12));
+        // Same prefixes as the web's own ids (drafts find their files by rqf-), then 24 random hex characters
+        $id = ($kind === 'article' ? 'kbf-' : 'rqf-') . bin2hex(random_bytes(12));
         if (!is_dir($dir)) mkdir($dir, 0700, true);
         if (!call_user_func($ctx['move'], $file['tmp_name'], $dir . '/' . $id)) return reply(500, array('error' => 'บันทึกไฟล์ไม่สำเร็จ'));
         $type = is_string($file['type']) && preg_match('#^[\w.+-]+/[\w.+-]+$#', $file['type']) ? $file['type'] : 'application/octet-stream';
@@ -70,7 +71,7 @@ function files_handle($method, $path, $req, $ctx)
         return reply(200, array('id' => $id, 'name' => $data['name'], 'size' => $data['size'], 'type' => $type));
     }
 
-    // New uploads get 24 hex characters; files imported from Firestore keep their ids (rqf-…, kbf-…)
+    // Ids: rqf-/kbf- + 24 hex for uploads here; files imported from Firestore keep their own ids
     if (!preg_match('#^/api/files/([A-Za-z0-9_-]{1,100})$#', $path, $m)) return reply(404, array('error' => 'Not found'));
     $row = $store->get('files', $m[1]);
     // Missing and not allowed look the same, so nobody can tell a hidden file exists

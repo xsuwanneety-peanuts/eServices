@@ -113,7 +113,15 @@ function data_handle($method, $path, $query, $rawBody, $ctx)
         if (!data_can_write($table, $before, $after, $user)) return reply(403, array('error' => 'ไม่มีสิทธิ์แก้ไขรายการนี้'));
         $expected = isset($body['expectedUpdatedAt']) ? (int) $body['expectedUpdatedAt'] : null;
         if ($table === 'requests' && $current === null && isset($after['code'])) {
-            $after['code'] = data_assign_code($store, $after['code'], $ctx['nowMs']);
+            $guess = $after['code'];
+            $after['code'] = data_assign_code($store, $guess, $ctx['nowMs']);
+            // The forms print the request number too (the web copied its guess into them)
+            if ($after['code'] !== $guess) {
+                $copies = array('memo' => 'docNo', 'poRequest' => 'refNo', 'quotation' => 'docNo', 'vendorMaster' => 'docNo');
+                foreach ($copies as $form => $field) {
+                    if (isset($after[$form][$field]) && $after[$form][$field] === $guess) $after[$form][$field] = $after['code'];
+                }
+            }
         }
         $sort = isset($body['_order']) && is_numeric($body['_order']) ? (float) $body['_order'] : ($current ? $current['sort_order'] : null);
         try {
