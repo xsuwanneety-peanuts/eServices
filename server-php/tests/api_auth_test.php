@@ -36,7 +36,7 @@ function outbox_code($config)
 {
     $files = glob($config['DATA_DIR'] . '/outbox/*.html');
     sort($files);
-    preg_match('#<b>(\d+)</b>#', file_get_contents($files[count($files) - 1]), $m);
+    preg_match('#class="otp-code"[^>]*>(\d+)<#', file_get_contents($files[count($files) - 1]), $m);
     return $m[1];
 }
 

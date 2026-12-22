@@ -94,7 +94,7 @@ test('find_employee reads disabled from the first document', function () {
             array('document' => array('name' => 'e/1', 'fields' => array('disabled' => array('booleanValue' => true)))),
         ))),
     )), $calls);
-    eq(find_employee(test_sa(), 'a@b.co', $http, temp_dir(), 1000), array('disabled' => true));
+    eq(find_employee(test_sa(), 'a@b.co', $http, temp_dir(), 1000), array('disabled' => true, 'name' => ''));
     $query = json_decode($calls[1]['body'], true);
     eq($query['structuredQuery']['where']['fieldFilter']['value']['stringValue'], 'a@b.co');
 
@@ -129,4 +129,13 @@ test('bot_id_token signs in with a custom token and caches the session', functio
     $signIns = 0;
     foreach ($calls as $call) if (strpos($call['url'], 'signInWithCustomToken?key=API') !== false) $signIns++;
     eq($signIns, 1);
+});
+
+test('find_employee reads the name for the OTP mail', function () {
+    $http = fake_http(google_routes(array(
+        array('documents:runQuery', array(200, array(
+            array('document' => array('name' => 'e/1', 'fields' => array('name' => array('stringValue' => 'Suwannee Tongoaumyai')))),
+        ))),
+    )), $calls);
+    eq(find_employee(test_sa(), 'a@b.co', $http, temp_dir(), 1000), array('disabled' => false, 'name' => 'Suwannee Tongoaumyai'));
 });

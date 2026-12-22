@@ -30,7 +30,7 @@ function core_world($accounts = array('a@jaymartinsurance.co.th'), $mailReply = 
     $w['http'] = function ($method, $url, $headers, $body) use (&$mails, &$calls, $mailReply) {
         $calls[] = $body;
         $sent = json_decode($body, true);
-        if (preg_match('#<b>(\d+)</b>#', $sent['data']['body'], $m)) $mails[$sent['data']['email'][0]['to']][] = $m[1];
+        if (preg_match('#class="otp-code"[^>]*>(\d+)<#', $sent['data']['body'], $m)) $mails[$sent['data']['email'][0]['to']][] = $m[1];
         return array('status' => 200, 'body' => json_encode($mailReply === null ? array(array('status' => 200)) : $mailReply));
     };
     $w['account'] = function ($email, $create) use ($accounts) {
@@ -261,4 +261,22 @@ test('generated codes keep their leading zeros', function () {
         $code = otp_core_code($w['config']);
         ok(strlen($code) === 6 && ctype_digit($code), 'six digits: ' . $code);
     }
+});
+
+test('mail greets the employee by name', function () {
+    $w = core_world();
+    $out = otp_send(array('email' => 'a@jaymartinsurance.co.th'), array_merge(core_ctx($w, CORE_T0), array(
+        'name_of' => function ($email) { return 'สมชาย ใจดี'; },
+    )));
+    call_user_func($out['after']);
+    ok(strpos($w['calls'][0], 'สวัสดี สมชาย ใจดี') !== false, 'greeting');
+});
+
+test('a failing name lookup still sends the code', function () {
+    $w = core_world();
+    $out = otp_send(array('email' => 'a@jaymartinsurance.co.th'), array_merge(core_ctx($w, CORE_T0), array(
+        'name_of' => function ($email) { throw new Exception('directory down'); },
+    )));
+    call_user_func($out['after']);
+    ok(last_code($w, 'a@jaymartinsurance.co.th') !== null, 'code sent without a name');
 });

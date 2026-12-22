@@ -65,6 +65,10 @@ function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
             if (session_user($store, $config, $email) === null) throw new OtpFailure(404, otp_message('noAccount'));
             return $email;
         };
+        $ctx['name_of'] = function ($email) use ($store, $config) {
+            $user = session_user($store, $config, $email);
+            return $user === null ? '' : $user['name'];
+        };
         $ctx['signed_in'] = function ($email, $uid) use ($store, $config, $remember, $nowMs) {
             return array('cookie' => session_open($store, $config, $email, $remember, $nowMs), 'user' => session_user($store, $config, $email));
         };
@@ -80,6 +84,10 @@ function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
         );
         $ctx['account'] = function ($email, $create) use ($fb) {
             return active_account($fb, $email, $create);
+        };
+        $ctx['name_of'] = function ($email) use ($fb) {
+            $employee = find_employee($fb['sa'], $email, $fb['http'], $fb['dir'], $fb['now']);
+            return $employee === null ? '' : $employee['name'];
         };
         $ctx['signed_in'] = function ($email, $uid) use ($fb) {
             return array('token' => create_custom_token($fb['sa'], $uid, $fb['now']));

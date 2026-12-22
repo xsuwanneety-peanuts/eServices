@@ -3,11 +3,30 @@
 // answers HTTP 200 even when it failed: only a 2xx with JSON whose (first) "status" is 200 counts.
 // No retry: the person asks for a new code. The reason returned never holds the code or the token.
 
-/** The email body (fixed copy from the manual). */
-function otp_mail_html($code, $ttlMinutes)
+/** Subject (and Core Email's description) of the sign-in mail, in the same style as LeaveOS's. */
+define('OTP_MAIL_SUBJECT', '[DeskOS] รหัส OTP เข้าสู่ระบบ');
+
+/**
+ * The email body, laid out like LeaveOS's OTP mail: title, greeting with the person's name (left
+ * out when unknown), the code large and red, how long it lasts, and a no-reply footer. The code's
+ * digits are spaced with CSS only, so copying it gives the 6 digits. Every value is escaped (manual 6).
+ */
+function otp_mail_html($code, $ttlMinutes, $name = '')
 {
-    return '<p>รหัส OTP ของคุณคือ <b>' . htmlspecialchars((string) $code, ENT_QUOTES, 'UTF-8') . '</b> (หมดอายุใน '
-        . (int) $ttlMinutes . ' นาที)</p>';
+    $e = function ($text) {
+        return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
+    };
+    $name = trim((string) $name);
+    $lead = ($name !== '' ? 'สวัสดี ' . $e($name) . ' — ' : '') . 'รหัส OTP สำหรับเข้าสู่ระบบ DeskOS ของคุณคือ:';
+    return '<div style="font-family:Tahoma,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1f2937">'
+        . '<h2 style="margin:0 0 16px;color:#b91c1c;font-size:22px">รหัส OTP เข้าสู่ระบบ</h2>'
+        . '<p style="margin:0 0 20px;font-size:14px">' . $lead . '</p>'
+        . '<div class="otp-code" style="margin:0 0 20px;font-size:34px;font-weight:bold;letter-spacing:10px;color:#b91c1c">'
+        . $e($code) . '</div>'
+        . '<p style="margin:0 0 8px;font-size:13px">รหัสนี้ใช้ได้ภายใน <b>' . (int) $ttlMinutes . ' นาที</b> และใช้ได้เพียงครั้งเดียว</p>'
+        . '<p style="margin:0 0 20px;font-size:13px">ถ้าคุณไม่ได้ขอรหัสนี้ ไม่ต้องทำอะไร</p>'
+        . '<p style="margin:0;font-size:12px;color:#9ca3af">ระบบ DeskOS — JMI · อีเมลอัตโนมัติ ไม่ต้องตอบกลับ</p>'
+        . '</div>';
 }
 
 /** True when the dev-only mail settings (MAIL_REDIRECT, MAIL_MODE=outbox) may apply (manual S8). */
@@ -17,12 +36,12 @@ function test_mail_allowed($config)
 }
 
 /**
- * Sends $code to $to. Returns array('ok' => bool, 'reason' => one of sent, outbox, http_<status>,
+ * Sends $code to $to ($name: for the greeting, may be empty). Returns array('ok' => bool, 'reason' => one of sent, outbox, http_<status>,
  * bad_json, status_<n>, network).
  */
-function send_otp_mail($config, $http, $to, $code)
+function send_otp_mail($config, $http, $to, $code, $name = '')
 {
-    $html = otp_mail_html($code, otp_setting($config, 'OTP_TTL_MINUTES'));
+    $html = otp_mail_html($code, otp_setting($config, 'OTP_TTL_MINUTES'), $name);
     $redirect = isset($config['MAIL_REDIRECT']) ? trim((string) $config['MAIL_REDIRECT']) : '';
     if (test_mail_allowed($config) && $redirect !== '') $to = $redirect;
 
@@ -38,13 +57,13 @@ function send_otp_mail($config, $http, $to, $code)
         'serviceName' => (string) $config['CORE_EMAIL_SERVICE_NAME'],
         'token' => (string) $config['CORE_EMAIL_TOKEN'],
         'data' => array(
-            'subject' => 'รหัสเข้าสู่ระบบ',
+            'subject' => OTP_MAIL_SUBJECT,
             'body' => $html,
             'email' => array(array('to' => $to)),
             'cc' => array(),
             'bcc' => array(),
             'addAttachment' => array(),
-            'email_description' => 'รหัสเข้าสู่ระบบ',
+            'email_description' => OTP_MAIL_SUBJECT,
         ),
     );
     try {

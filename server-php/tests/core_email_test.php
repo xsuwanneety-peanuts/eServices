@@ -24,12 +24,12 @@ test('core email success', function () {
     eq($sent['serviceName'], 'deskos');
     eq($sent['token'], 'secret-token');
     eq($sent['data']['email'], array(array('to' => 'a@jaymartinsurance.co.th')));
-    eq($sent['data']['subject'], 'รหัสเข้าสู่ระบบ');
-    eq($sent['data']['email_description'], 'รหัสเข้าสู่ระบบ');
+    eq($sent['data']['subject'], '[DeskOS] รหัส OTP เข้าสู่ระบบ');
+    eq($sent['data']['email_description'], '[DeskOS] รหัส OTP เข้าสู่ระบบ');
     eq($sent['data']['cc'], array());
     eq($sent['data']['bcc'], array());
     eq($sent['data']['addAttachment'], array());
-    ok(strpos($sent['data']['body'], '<b>012345</b>') !== false, 'the code is in the body');
+    ok(strpos($sent['data']['body'], '>012345</div>') !== false, 'the code is in the body');
     eq($calls[0]['headers']['Content-Type'], 'application/json');
 });
 
@@ -99,7 +99,37 @@ test('outbox ignored in production', function () {
 });
 
 test('code escaped', function () {
-    $html = otp_mail_html('<b>', 10);
-    ok(strpos($html, '&lt;b&gt;') !== false);
-    eq(otp_mail_html('012345', 10), '<p>รหัส OTP ของคุณคือ <b>012345</b> (หมดอายุใน 10 นาที)</p>');
+    ok(strpos(otp_mail_html('<b>', 10), '&lt;b&gt;') !== false);
+});
+
+test('mail looks like LeaveOS, with the name', function () {
+    $html = otp_mail_html('479299', 10, 'Suwannee Tongoaumyai');
+    foreach (array(
+        'รหัส OTP เข้าสู่ระบบ',
+        'สวัสดี Suwannee Tongoaumyai — รหัส OTP สำหรับเข้าสู่ระบบ DeskOS ของคุณคือ:',
+        'class="otp-code"',
+        '>479299</div>',
+        'รหัสนี้ใช้ได้ภายใน <b>10 นาที</b> และใช้ได้เพียงครั้งเดียว',
+        'ถ้าคุณไม่ได้ขอรหัสนี้ ไม่ต้องทำอะไร',
+        'ระบบ DeskOS — JMI · อีเมลอัตโนมัติ ไม่ต้องตอบกลับ',
+    ) as $part) ok(strpos($html, $part) !== false, 'missing: ' . $part);
+});
+
+test('mail without a name skips the greeting', function () {
+    $html = otp_mail_html('479299', 10, '');
+    ok(strpos($html, 'สวัสดี') === false, 'no empty greeting');
+    ok(strpos($html, 'รหัส OTP สำหรับเข้าสู่ระบบ DeskOS ของคุณคือ:') !== false);
+});
+
+test('name is escaped in the mail', function () {
+    $html = otp_mail_html('479299', 10, '<script>x</script>');
+    ok(strpos($html, '<script>') === false);
+    ok(strpos($html, '&lt;script&gt;') !== false);
+});
+
+test('send uses the name', function () {
+    $http = fake_http(array(array('core-mail.test', array(200, array(array('status' => 200))))), $calls);
+    send_otp_mail(mail_config(), $http, 'a@x.co', '012345', 'สมชาย ใจดี');
+    $sent = json_decode($calls[0]['body'], true);
+    ok(strpos($sent['data']['body'], 'สวัสดี สมชาย ใจดี') !== false);
 });
