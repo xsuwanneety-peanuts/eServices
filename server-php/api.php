@@ -23,8 +23,8 @@ if (is_string($path) && strpos($path, '/api/auth/') === 0) {
             'remote_addr' => isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '',
             'xff' => (string) request_header('X-Forwarded-For'),
             'ua' => (string) request_header('User-Agent'),
-        ), raw_body(), $config, array('http' => curl_http(), 'store' => $session ? db_store($config) : null), now_ms());
-    } catch (Exception $e) {
+        ), raw_body(), $config, array('http' => curl_http(), 'store' => $session ? db_store($config) : null, 'early_reply' => function_exists('fastcgi_finish_request')), now_ms());
+    } catch (Throwable $e) {
         // The class only: messages can quote input
         log_line('auth failed: ' . get_class($e));
         send_reply(reply(502, array('error' => otp_message('unavailable'))));
@@ -36,7 +36,7 @@ if (is_string($path) && strpos($path, '/api/auth/') === 0) {
         if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
         try {
             call_user_func($out['after']);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             log_line('auth after reply failed: ' . get_class($e));
         }
     }

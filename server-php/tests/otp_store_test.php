@@ -107,6 +107,22 @@ test('transaction rolls back', function () {
     eq($s->transaction(function ($st) { return 'done'; }), 'done');
 });
 
+test('transaction rolls back on a php error too', function () {
+    $s = fresh_otp_store();
+    try {
+        $s->transaction(function ($st) {
+            $st->add_request('a@x.co', '1.1.1.1', 1000);
+            throw new TypeError('bad');
+        });
+    } catch (Throwable $e) {
+        eq(get_class($e), 'TypeError');
+    }
+    eq($s->count_requests_email('a@x.co', 0), 0);
+    // The store is usable again afterwards (no transaction left open)
+    $s->transaction(function ($st) { $st->add_request('b@x.co', '1.1.1.1', 1000); });
+    eq($s->count_requests_email('b@x.co', 0), 1);
+});
+
 test('audit is kept', function () {
     $s = fresh_otp_store();
     $s->audit('send_ok', 'a@x.co', true, '', '1.1.1.1', 'UA', 1000);

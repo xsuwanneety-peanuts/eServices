@@ -14,7 +14,8 @@
  *   POST /api/auth/send-otp   {email}                  -> {ok:true}   (mail goes out after the reply)
  *   POST /api/auth/verify-otp {email, code, remember?} -> stage 1 {ok, token}; session {user} + cookie
  *   POST /api/auth/logout                              -> {ok:true} (session: the cookie removed)
- * $req: cookie, content_type, remote_addr, xff, ua. $deps: http, store (db store, session mode only).
+ * $req: cookie, content_type, remote_addr, xff, ua. $deps: http, store (db store, session mode only),
+ * early_reply (true when the reply can be sent before 'after' runs: fastcgi_finish_request).
  * Returns array('reply' => reply array, 'after' => callable|null): run 'after' once the reply is sent.
  */
 function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
@@ -27,6 +28,18 @@ function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
         return $none(reply(404, array('error' => 'Not found')));
     }
     if (!is_json_type($req['content_type'])) return $none(reply(415, array('error' => 'Content-Type must be application/json')));
+    // Checked on every call too, not only at container start (S9), e.g. on a server without start.sh
+    $problems = otp_problems($config);
+    if ($problems) {
+        log_line('auth: settings missing: ' . implode(', ', $problems));
+        return $none(reply(503, array('error' => otp_message('unavailable'))));
+    }
+    // Without an early reply the mail would go out first, and the reply time would tell whether
+    // the email has an account (S5): refuse rather than leak
+    if (empty($deps['early_reply'])) {
+        log_line('auth: no fastcgi_finish_request on this server');
+        return $none(reply(503, array('error' => otp_message('unavailable'))));
+    }
     $session = isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session';
     $store = isset($deps['store']) ? $deps['store'] : null;
 
@@ -42,7 +55,7 @@ function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
         'config' => $config,
         'http' => $deps['http'],
         'store' => otp_store_open(rtrim((string) $config['DATA_DIR'], '/\\') . '/otp.sqlite'),
-        'ip' => client_ip(isset($req['remote_addr']) ? $req['remote_addr'] : '', isset($req['xff']) ? $req['xff'] : ''),
+        'ip' => client_ip(isset($req['remote_addr']) ? $req['remote_addr'] : '', isset($req['xff']) ? $req['xff'] : '', $config['TRUSTED_PROXIES']),
         'ua' => isset($req['ua']) ? (string) $req['ua'] : '',
         'now' => $now,
     );

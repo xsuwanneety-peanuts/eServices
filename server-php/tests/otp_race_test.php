@@ -48,3 +48,17 @@ test('2 parallel verify with the right code: exactly 1 ok', function () {
         eq($statuses, array(200, 401), 'round ' . $round);
     }
 });
+
+test('20 parallel wrong codes: only 5 are checked, then locked', function () {
+    for ($round = 0; $round < 3; $round++) {
+        $db = temp_dir() . '/otp.sqlite';
+        $store = otp_store_open($db);
+        $store->replace_code('a@jaymartinsurance.co.th', hash_hmac('sha256', '123456', str_repeat('r', 40)), 1800000600, 1800000000);
+        $statuses = race(20, array('verify', $db, 'a@jaymartinsurance.co.th', '000000'));
+        eq(array_values(array_unique($statuses)), array(401));
+        $wrong = 0;
+        foreach ($store->audit_rows() as $row) if (strpos($row['reason'], 'wrong') === 0) $wrong++;
+        eq($wrong, 5, 'round ' . $round . ': codes compared');
+        eq($store->user_state('a@jaymartinsurance.co.th')['failed'], 0, 'round ' . $round . ': the count restarted at the lock');
+    }
+});

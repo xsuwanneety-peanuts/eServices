@@ -18,6 +18,8 @@ services:
     env_file: .env.prod
     environment:
       TZ: Asia/Bangkok
+      # Only the container's own network (the server's nginx comes in through it) may set X-Forwarded-For
+      TRUSTED_PROXIES: ${DESKOS_SUBNET}
     ports:
       - "127.0.0.1:${DESKOS_PORT:-8001}:8080"   # loopback only; the server's nginx sends the domain here
     volumes:

@@ -26,7 +26,7 @@ class OtpStore
             $this->depth--;
             $this->pdo->exec('COMMIT');
             return $result;
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             $this->depth--;
             $this->pdo->exec('ROLLBACK');
             throw $e;

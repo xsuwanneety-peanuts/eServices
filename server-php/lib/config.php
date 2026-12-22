@@ -45,6 +45,8 @@ function config_defaults()
         'CORE_EMAIL_TIMEOUT_SECONDS' => '10',
         'MAIL_REDIRECT' => '',
         'MAIL_MODE' => '',
+        // Who may set X-Forwarded-For (comma-separated addresses or ranges). Docker: DESKOS_SUBNET (compose sets it)
+        'TRUSTED_PROXIES' => '127.0.0.1',
         'OTP_LENGTH' => '6',
         'OTP_TTL_MINUTES' => '10',
         'OTP_COOLDOWN_SECONDS' => '60',

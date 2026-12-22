@@ -266,3 +266,12 @@ test('502 and never logs any part of a broken key', function () {
     ok(strpos($res[2], 'SECRETKEYM') === false, 'key in reply');
     unset($GLOBALS['log_sink']);
 });
+
+test('old otp routes closed once the new OTP is on', function () {
+    $config = otp_config(temp_dir());
+    $config['OTP_FLOW'] = 'core';
+    $http = otp_world(array(array('uid' => 'u1')), null, sent_ref('AB12CD'), $calls);
+    eq(post_otp('/otp/request', array('email' => 'name@jaymart.co.th'), $config, $http)['status'], 404);
+    eq(post_otp('/otp/verify', array('email' => 'name@jaymart.co.th'), $config, $http)['status'], 404);
+    eq(count($calls), 0, 'Backoffice not called');
+});

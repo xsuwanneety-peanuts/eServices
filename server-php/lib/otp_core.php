@@ -134,26 +134,24 @@ function otp_check($body, $ctx)
         $audit(false, 'no_account');
         return $denied;
     }
-    if ($store->user_state($email)['lockout_until'] > $now) {
-        $audit(false, 'locked');
+    // Lockout check, compare and count in one write transaction, so a burst of guesses sent at once
+    // is checked one by one and stops at the lock (S4). Local SQLite only: the lock is held briefly.
+    $outcome = $store->transaction(function ($s) use ($email, $now, $config, $code) {
+        if ($s->user_state($email)['lockout_until'] > $now) return 'locked';
+        $row = $s->latest_code($email, $now);
+        if ($row === null) return 'no_code';
+        if (!hash_equals($row['otp_hash'], otp_core_hash($config, $code))) {
+            $until = $now + otp_setting($config, 'LOGIN_LOCKOUT_MINUTES') * 60;
+            return $s->add_failure($email, otp_setting($config, 'LOGIN_MAX_ATTEMPTS'), $until) ? 'wrong_locked' : 'wrong';
+        }
+        if (!$s->use_code($row['id'], $now)) return 'race';
+        $s->clear_failures($email);
+        return 'ok';
+    });
+    if ($outcome !== 'ok') {
+        $audit(false, $outcome);
         return $denied;
     }
-    $row = $store->latest_code($email, $now);
-    if ($row === null) {
-        $audit(false, 'no_code');
-        return $denied;
-    }
-    if (!hash_equals($row['otp_hash'], otp_core_hash($config, $code))) {
-        $until = $now + otp_setting($config, 'LOGIN_LOCKOUT_MINUTES') * 60;
-        $locked = $store->add_failure($email, otp_setting($config, 'LOGIN_MAX_ATTEMPTS'), $until);
-        $audit(false, $locked ? 'wrong_locked' : 'wrong');
-        return $denied;
-    }
-    if (!$store->use_code($row['id'], $now)) {
-        $audit(false, 'race');
-        return $denied;
-    }
-    $store->clear_failures($email);
     $result = call_user_func($ctx['signed_in'], $email, $uid);
     $audit(true, '');
     if (isset($result['cookie'])) return reply(200, array('user' => $result['user']), array('Set-Cookie' => $result['cookie']));

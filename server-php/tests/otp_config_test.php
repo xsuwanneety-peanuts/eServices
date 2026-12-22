@@ -39,18 +39,21 @@ test('otp setting from env', function () {
 });
 
 test('client ip takes last xff entry', function () {
-    eq(client_ip('172.28.250.1', '1.2.3.4, 10.0.0.9'), '10.0.0.9');
+    eq(client_ip('172.28.250.1', '1.2.3.4, 10.0.0.9', '172.28.250.0/28'), '10.0.0.9');
 });
 
 test('client ip without xff', function () {
-    eq(client_ip('10.1.1.1', ''), '10.1.1.1');
-    eq(client_ip('10.1.1.1', null), '10.1.1.1');
+    eq(client_ip('10.1.1.1', '', '172.28.250.0/28'), '10.1.1.1');
+    eq(client_ip('10.1.1.1', null, '172.28.250.0/28'), '10.1.1.1');
 });
 
 test('is production only for production', function () {
     ok(is_production(core_config(array('APP_ENV' => 'production'))));
     ok(!is_production(core_config(array('APP_ENV' => 'uat'))));
-    ok(!is_production(core_config(array())));
+    ok(is_production(core_config(array())), 'empty APP_ENV counts as production');
+    ok(is_production(core_config(array('APP_ENV' => 'Production'))), 'unknown value counts as production');
+    ok(!is_production(core_config(array('APP_ENV' => 'development'))));
+    ok(!is_production(core_config(array('APP_ENV' => 'test'))));
 });
 
 test('production needs core email', function () {
@@ -73,4 +76,18 @@ test('core flow outside production still needs secret and domain', function () {
 
 test('backoffice flow has no problems', function () {
     eq(otp_problems(core_config(array('APP_ENV' => 'production'))), array());
+});
+
+test('xff ignored unless the sender is a trusted proxy', function () {
+    // A client talking to PHP directly (IIS, or the container port) cannot pick its own address
+    eq(client_ip('10.1.1.1', '6.6.6.6', '172.28.250.0/28'), '10.1.1.1');
+    eq(client_ip('10.1.1.1', '6.6.6.6', ''), '10.1.1.1');
+    eq(client_ip('172.28.250.1', '6.6.6.6', '127.0.0.1, 172.28.250.0/28'), '6.6.6.6');
+    eq(client_ip('172.28.250.17', '6.6.6.6', '172.28.250.0/28'), '172.28.250.17', 'outside the /28');
+});
+
+test('production core email must be https', function () {
+    $c = core_production('');
+    $c['CORE_EMAIL_URL'] = 'http://mail.example/send';
+    eq(otp_problems($c), array('CORE_EMAIL_URL'));
 });

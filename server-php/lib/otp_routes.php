@@ -103,6 +103,8 @@ function otp_handle($path, $method, $origin, $rawBody, $config, $http, $nowMs)
     $cors = cors_headers($origin, $config['ALLOWED_ORIGINS']);
     if (empty($cors)) return text_reply(403, 'Forbidden');
     if ($method === 'OPTIONS') return array(204, $cors, '');
+    // Once the new OTP is on, Backoffice's OTP is closed: every sign-in follows the company manual
+    if (isset($config['OTP_FLOW']) && $config['OTP_FLOW'] === 'core') return reply(404, array('error' => 'Not found'), $cors);
     if ($method !== 'POST' || ($path !== '/otp/request' && $path !== '/otp/verify')) {
         return reply(404, array('error' => 'Not found'), $cors);
     }

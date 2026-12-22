@@ -16,6 +16,7 @@ function auth_config($over = array())
         'APP_SECRET' => 'app-secret',
         'ADMIN_EMAILS' => '',
         'REMEMBER_DAYS' => '30',
+        'TRUSTED_PROXIES' => '172.28.250.0/28',
         'DATA_DIR' => temp_dir(),
         'SERVICE_ACCOUNT_JSON' => file_get_contents(__DIR__ . '/fixtures/test-service-account.json'),
     ), $over);
@@ -41,7 +42,7 @@ function outbox_code($config)
 
 function auth_deps($http, $store = null)
 {
-    return array('http' => $http, 'store' => $store);
+    return array('http' => $http, 'store' => $store, 'early_reply' => true);
 }
 
 test('auth routes 404 unless core', function () {
@@ -106,4 +107,21 @@ test('logout clears cookie', function () {
     ok(strpos($reply[1]['Set-Cookie'], 'Max-Age=0') !== false, 'cookie removed');
     $stage1 = auth_call('/api/auth/logout', array(), auth_config(), auth_deps($http));
     eq($stage1[0], 200);
+});
+
+test('auth routes 503 when settings are missing', function () {
+    $http = fake_http(array(), $calls);
+    $reply = auth_call('/api/auth/send-otp', array('email' => 'a@jaymartinsurance.co.th'), auth_config(array('OTP_HMAC_SECRET' => '')), auth_deps($http));
+    eq($reply[0], 503);
+    $prod = auth_config(array('APP_ENV' => 'production', 'MAIL_MODE' => ''));
+    eq(auth_call('/api/auth/verify-otp', array('email' => 'a@jaymartinsurance.co.th', 'code' => '123456'), $prod, auth_deps($http))[0], 503, 'production without Core Email');
+});
+
+test('auth routes 503 without an early reply', function () {
+    // Without fastcgi_finish_request the mail would go out before the reply, and its time would tell
+    // whether the email has an account (manual S5)
+    $http = fake_http(array(), $calls);
+    $deps = auth_deps($http);
+    $deps['early_reply'] = false;
+    eq(auth_call('/api/auth/send-otp', array('email' => 'a@jaymartinsurance.co.th'), auth_config(), $deps)[0], 503);
 });
