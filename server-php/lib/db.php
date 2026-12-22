@@ -229,6 +229,13 @@ class MemoryStore
         return $this->numbers[$key];
     }
 
+    /** Sets the counter to at least $lastNo (the importer, so numbering continues after imported codes). */
+    public function raise_number($prefix, $year, $lastNo)
+    {
+        $key = $prefix . '|' . (int) $year;
+        $this->numbers[$key] = max(isset($this->numbers[$key]) ? $this->numbers[$key] : 0, (int) $lastNo);
+    }
+
     public function find($table, $column, $value)
     {
         list($column, $value) = store_find_column($table, $column, $value);
@@ -391,6 +398,20 @@ class SqlServerStore
             }
             $self->exec('UPDATE dbo.request_numbers SET last_no = last_no + 1 WHERE prefix = ? AND year = ?', array($prefix, $year));
             return (int) $found[0]['last_no'] + 1;
+        });
+    }
+
+    /** Sets the counter to at least $lastNo (the importer, so numbering continues after imported codes). */
+    public function raise_number($prefix, $year, $lastNo)
+    {
+        $self = $this;
+        $this->transaction(function () use ($self, $prefix, $year, $lastNo) {
+            $found = $self->select('SELECT last_no FROM dbo.request_numbers WITH (UPDLOCK, HOLDLOCK) WHERE prefix = ? AND year = ?', array((string) $prefix, (int) $year));
+            if (!$found) {
+                $self->exec('INSERT INTO dbo.request_numbers (prefix, year, last_no) VALUES (?, ?, ?)', array((string) $prefix, (int) $year, (int) $lastNo));
+            } elseif ((int) $found[0]['last_no'] < (int) $lastNo) {
+                $self->exec('UPDATE dbo.request_numbers SET last_no = ? WHERE prefix = ? AND year = ?', array((int) $lastNo, (string) $prefix, (int) $year));
+            }
         });
     }
 

@@ -70,7 +70,8 @@ function files_handle($method, $path, $req, $ctx)
         return reply(200, array('id' => $id, 'name' => $data['name'], 'size' => $data['size'], 'type' => $type));
     }
 
-    if (!preg_match('#^/api/files/([0-9a-f]{24})$#', $path, $m)) return reply(404, array('error' => 'Not found'));
+    // New uploads get 24 hex characters; files imported from Firestore keep their ids (rqf-…, kbf-…)
+    if (!preg_match('#^/api/files/([A-Za-z0-9_-]{1,100})$#', $path, $m)) return reply(404, array('error' => 'Not found'));
     $row = $store->get('files', $m[1]);
     // Missing and not allowed look the same, so nobody can tell a hidden file exists
     if ($row === null || !files_can_read($store, $row['data'], $user)) return reply(404, array('error' => 'Not found'));
