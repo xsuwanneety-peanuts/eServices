@@ -12,6 +12,10 @@ COPY public/ public/
 COPY src/ src/
 ARG VITE_OTP_API_URL=/
 ENV VITE_OTP_API_URL=$VITE_OTP_API_URL
+# core: the new OTP (/api/auth/*, needs OTP_FLOW=core in .env.prod). backoffice: Backoffice's OTP.
+# Build with --build-arg VITE_OTP_FLOW=core (scripts/ship-image.sh: OTP_FLOW=core) once the server is set up.
+ARG VITE_OTP_FLOW=backoffice
+ENV VITE_OTP_FLOW=$VITE_OTP_FLOW
 RUN npm run build
 
 # 2. The server

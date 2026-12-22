@@ -9,7 +9,18 @@ import {
   User,
 } from 'firebase/auth';
 import { ADMIN_EMAILS, auth } from '../lib/firebase';
-import { PendingOtp, RESEND_AFTER_MS, loadPending, requestOtp, savePending, verifyOtp } from '../utils/otpLogin';
+import {
+  OTP_FLOW,
+  OtpError,
+  PendingOtp,
+  RESEND_AFTER_MS,
+  checkCode,
+  loadPending,
+  requestOtp,
+  savePending,
+  sendCode as sendCoreCode,
+  verifyOtp,
+} from '../utils/otpLogin';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -160,11 +171,20 @@ const SignInScreen: React.FC = () => {
     setNotice('');
     setBusy(true);
     try {
-      const { ref, proof } = await requestOtp(address, resend);
-      keepPending({ email: address, ref, proof, sentAt: Date.now(), remember });
+      if (OTP_FLOW === 'core') {
+        await sendCoreCode(address);
+        keepPending({ email: address, sentAt: Date.now(), remember });
+      } else {
+        const { ref, proof } = await requestOtp(address, resend);
+        keepPending({ email: address, ref, proof, sentAt: Date.now(), remember });
+      }
       setOtp('');
       setNotice(resend ? 'ส่งรหัส OTP ใหม่แล้ว' : '');
     } catch (err) {
+      // Asked again too soon: a code went out moments ago, so wait on the code step for the time the server gives
+      if (err instanceof OtpError && err.secondsLeft !== undefined) {
+        keepPending({ email: address, sentAt: Date.now() - (RESEND_AFTER_MS - err.secondsLeft * 1000), remember });
+      }
       setError((err as Error).message);
     }
     setBusy(false);
@@ -191,7 +211,10 @@ const SignInScreen: React.FC = () => {
     }
     setBusy(true);
     try {
-      const token = await verifyOtp(pending.email, otp, pending.ref, pending.proof);
+      const token =
+        OTP_FLOW === 'core'
+          ? await checkCode(pending.email, otp)
+          : await verifyOtp(pending.email, otp, pending.ref ?? '', pending.proof ?? '');
       // Remembered: stays signed in on this browser until signing out. Not remembered: only
       // until the tab or browser is closed (for shared computers)
       await setPersistence(auth, pending.remember ? browserLocalPersistence : browserSessionPersistence);
@@ -265,18 +288,26 @@ const SignInScreen: React.FC = () => {
                 <ShieldCheck className="w-5 h-5 text-red-700" />
                 ใส่รหัส OTP
               </p>
-              <p className="text-xs text-slate-500">ส่งรหัส 6 หลักไปที่อีเมลของคุณแล้ว</p>
+              {OTP_FLOW !== 'core' && <p className="text-xs text-slate-500">ส่งรหัส 6 หลักไปที่อีเมลของคุณแล้ว</p>}
             </div>
 
-            <div role="status" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
-              <p className="flex items-center gap-1.5 font-semibold text-slate-800 break-all">
-                <MailCheck className="w-4 h-4 shrink-0 text-red-700" />
-                {pending.email}
-              </p>
-              <p>
-                รหัสอ้างอิง (Ref): <strong className="font-mono text-slate-900">{pending.ref}</strong>
-              </p>
-            </div>
+            {OTP_FLOW === 'core' ? (
+              // Company manual 7: the same words whether or not the email has an account
+              <div role="status" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+                <MailCheck className="inline w-4 h-4 mr-1 -mt-0.5 text-red-700" />
+                ถ้าอีเมล <strong className="text-slate-900 break-all">{pending.email}</strong> อยู่ในระบบ จะได้รับรหัส 6 หลัก · รหัสหมดอายุใน 10 นาที · ไม่ได้รับให้ตรวจ junk แล้วกดส่งรหัสใหม่ หรือติดต่อผู้ดูแลระบบ
+              </div>
+            ) : (
+              <div role="status" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+                <p className="flex items-center gap-1.5 font-semibold text-slate-800 break-all">
+                  <MailCheck className="w-4 h-4 shrink-0 text-red-700" />
+                  {pending.email}
+                </p>
+                <p>
+                  รหัสอ้างอิง (Ref): <strong className="font-mono text-slate-900">{pending.ref}</strong>
+                </p>
+              </div>
+            )}
 
             <OtpBoxes id="signin-otp" value={otp} onChange={setOtp} disabled={busy} />
 
@@ -287,7 +318,7 @@ const SignInScreen: React.FC = () => {
             )}
             {errorLine}
 
-            <button type="submit" disabled={busy} className={primaryButton}>
+            <button type="submit" disabled={busy || (OTP_FLOW === 'core' && !/^\d{6}$/.test(otp))} className={primaryButton}>
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
               ยืนยัน
             </button>
@@ -300,7 +331,13 @@ const SignInScreen: React.FC = () => {
                 className="inline-flex items-center gap-1.5 text-red-700 hover:text-red-800 disabled:text-slate-400 disabled:cursor-default cursor-pointer"
               >
                 <RotateCw className="w-3.5 h-3.5" />
-                {resendWait > 0 ? `ส่งรหัสอีกครั้ง (${resendWait} วิ)` : 'ส่งรหัสอีกครั้ง'}
+                {OTP_FLOW === 'core'
+                  ? resendWait > 0
+                    ? `ส่งรหัสใหม่ (${resendWait} วิ)`
+                    : 'ส่งรหัสใหม่'
+                  : resendWait > 0
+                    ? `ส่งรหัสอีกครั้ง (${resendWait} วิ)`
+                    : 'ส่งรหัสอีกครั้ง'}
               </button>
               <button
                 type="button"
@@ -355,7 +392,7 @@ const SignInScreen: React.FC = () => {
 
             <button type="submit" disabled={busy} className={primaryButton}>
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
-              ขอรหัส OTP
+              {OTP_FLOW === 'core' ? 'รับรหัส OTP' : 'ขอรหัส OTP'}
             </button>
 
             <p className="text-[11px] text-slate-400 text-center">ขอบัญชีเข้าใช้งานได้จากฝ่าย Information Technology</p>
