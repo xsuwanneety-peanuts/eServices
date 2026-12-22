@@ -18,6 +18,8 @@ function config_defaults()
         'TEAMS_HMAC_SECRET' => '',
         'TEAMS_WORKFLOW_URL' => '',
         // SQL Server (lib/db.php). DB_SERVER is host,port; DB_TRUST_CERT=0 once the server has a trusted certificate.
+        // sqlite (DATA_DIR/deskos.sqlite) or sqlsrv; empty = sqlite unless DB_SERVER is set
+        'DB_DRIVER' => '',
         'DB_SERVER' => '',
         'DB_NAME' => '',
         'DB_USER' => '',
