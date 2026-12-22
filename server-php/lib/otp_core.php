@@ -90,7 +90,16 @@ function otp_send($body, $ctx)
         if ($state['lockout_until'] > $now) return $audit('send_skipped', false, 'locked');
         $code = otp_core_code($config);
         $id = $store->replace_code($email, otp_core_hash($config, $code), $now + otp_setting($config, 'OTP_TTL_MINUTES') * 60, $now);
-        $sent = send_otp_mail($config, $ctx['http'], $email, $code);
+        // The name only makes the greeting: a failed lookup sends the code without it
+        $name = '';
+        if (isset($ctx['name_of'])) {
+            try {
+                $name = (string) call_user_func($ctx['name_of'], $email);
+            } catch (Exception $e) {
+                $name = '';
+            }
+        }
+        $sent = send_otp_mail($config, $ctx['http'], $email, $code, $name);
         if (!$sent['ok']) {
             $store->delete_code($id);
             return $audit('send_failed', false, $sent['reason']);

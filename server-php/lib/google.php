@@ -128,7 +128,8 @@ function find_employee($sa, $email, $http, $cacheDir, $now)
         if (!isset($row['document'])) continue;
         $fields = isset($row['document']['fields']) ? $row['document']['fields'] : array();
         $disabled = isset($fields['disabled']['booleanValue']) && $fields['disabled']['booleanValue'] === true;
-        return array('disabled' => $disabled);
+        $name = isset($fields['name']['stringValue']) ? (string) $fields['name']['stringValue'] : '';
+        return array('disabled' => $disabled, 'name' => $name);
     }
     return null;
 }
