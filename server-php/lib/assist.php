@@ -225,7 +225,7 @@ function assist_user_text($question, $context, $urls)
  * Handles one call. $config: ALLOWED_ORIGINS, DATA_DIR, SERVICE_ACCOUNT_JSON (its project is the
  * Firebase project whose sign-ins are accepted), ANTHROPIC_API_KEY, ASSIST_MODEL. Returns a reply array.
  */
-function assist_handle($method, $origin, $authHeader, $rawBody, $config, $http, $now, $clock)
+function assist_handle($method, $origin, $authHeader, $rawBody, $config, $http, $now, $clock, $sessionUser = null)
 {
     $cors = cors_headers($origin, $config['ALLOWED_ORIGINS'], 'authorization, content-type');
     if (empty($cors)) return text_reply(403, 'Forbidden');
@@ -235,12 +235,19 @@ function assist_handle($method, $origin, $authHeader, $rawBody, $config, $http, 
     $dir = $config['DATA_DIR'];
     $token = is_string($authHeader) && preg_match('/^Bearer\s+(\S+)$/', $authHeader, $m) ? $m[1] : '';
     try {
-        if ($token === '') throw new Exception('no token');
-        $sa = parse_service_account($config['SERVICE_ACCOUNT_JSON']);
-        $certsFor = function ($refresh) use ($http, $dir, $now) {
-            return google_id_certs($http, $dir, $now, $refresh);
-        };
-        $claims = verify_firebase_id_token($token, $certsFor, $sa['project_id'], $now);
+        // AUTH_MODE=session: the person is the one signed in with the session cookie (no Firebase)
+        if (isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session') {
+            $user = $sessionUser === null ? null : call_user_func($sessionUser);
+            if ($user === null) throw new Exception('no session');
+            $claims = array('sub' => 'session:' . $user['email']);
+        } else {
+            if ($token === '') throw new Exception('no token');
+            $sa = parse_service_account($config['SERVICE_ACCOUNT_JSON']);
+            $certsFor = function ($refresh) use ($http, $dir, $now) {
+                return google_id_certs($http, $dir, $now, $refresh);
+            };
+            $claims = verify_firebase_id_token($token, $certsFor, $sa['project_id'], $now);
+        }
     } catch (Exception $e) {
         log_line('assist sign-in refused: ' . substr($e->getMessage(), 0, 30));
         return reply(401, array('error' => 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง'), $cors);

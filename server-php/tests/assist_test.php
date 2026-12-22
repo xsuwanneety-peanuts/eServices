@@ -295,3 +295,28 @@ test('assist: suggest with nothing to read asks nothing; an unreadable answer gi
     eq(t_json(t_assist(array('mode' => 'suggest', 'context' => 'c'), array(t_message(array(t_text('ไม่ใช่ JSON')))), $calls)),
         array('suggestions' => array()));
 });
+
+// ---- session mode (data on the company server, no Firebase)
+
+test('assist accepts a session in session mode', function () {
+    $config = assist_config(temp_dir());
+    $config['AUTH_MODE'] = 'session';
+    $who = function ($person) {
+        return function () use ($person) {
+            return $person === null ? null : array('email' => $person);
+        };
+    };
+    $clock = function () {
+        return 1000.0;
+    };
+    $answer = array(t_message(array(array('type' => 'text', 'text' => 'ok'))));
+    $calls = array();
+    $signed = assist_handle('POST', T_ASSIST_ORIGIN, '', json_encode(array('question' => 'q')), $config,
+        assist_world($answer, $calls), T_ASSIST_NOW, $clock, $who('a@x.co'));
+    eq($signed[0], 200, 'a session is enough, no Firebase token');
+    $calls = array();
+    $none = assist_handle('POST', T_ASSIST_ORIGIN, 'Bearer ' . t_id_token(), json_encode(array('question' => 'q')), $config,
+        assist_world($answer, $calls), T_ASSIST_NOW, $clock, $who(null));
+    eq($none[0], 401, 'no session: a Firebase token is not accepted in session mode');
+    eq(count(calls_matching($calls, 'api.anthropic.com')), 0);
+});

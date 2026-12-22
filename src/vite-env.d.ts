@@ -19,6 +19,8 @@ interface ImportMetaEnv {
   readonly VITE_OTP_FLOW?: string;
   /** 'server': data, files and sign-in from the DeskOS server (/api/*). Anything else: Firebase. */
   readonly VITE_BACKEND?: string;
+  /** POST /assist on the company server (server-php), where the Assistance page asks Claude. */
+  readonly VITE_ASSIST_URL?: string;
 }
 
 interface ImportMeta {
