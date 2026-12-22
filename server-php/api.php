@@ -59,6 +59,25 @@ $req = array(
     'cookie' => (string) request_header('Cookie'),
     'content_type' => isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] : '',
 );
+// Attachments (Task 3): POST /api/files, GET/DELETE /api/files/{id}
+if (is_string($path) && ($path === '/api/files' || strpos($path, '/api/files/') === 0)) {
+    try {
+        send_reply(files_handle($method, $path, array(
+            'file' => isset($_FILES['file']) ? $_FILES['file'] : null,
+            'fields' => $_POST,
+        ), array(
+            'store' => $store, 'config' => $config, 'cookie' => $req['cookie'], 'nowMs' => now_ms(),
+            'files_dir' => rtrim((string) $config['DATA_DIR'], '/\\') . '/files',
+            'csrf' => request_header('X-DeskOS') !== null,
+            'move' => 'move_uploaded_file',
+        )));
+    } catch (Throwable $e) {
+        log_line('files failed: ' . get_class($e));
+        send_reply(reply(503, array('error' => 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง')));
+    }
+    exit;
+}
+
 // The data itself (Task 3): GET /api/data/changes, PUT/DELETE /api/data/{collection}/{id}, POST /api/data/seed
 if (is_string($path) && strpos($path, '/api/data/') === 0) {
     try {
