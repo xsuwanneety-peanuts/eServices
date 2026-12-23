@@ -53,8 +53,7 @@ PHP ล้วน ไม่ต้องลง Composer รันได้ตั�
    cp .env.prod.example .env.prod && chmod 600 .env.prod    # แล้วกรอกค่าจริง
    printf 'DESKOS_PORT=8001\nDESKOS_SUBNET=<วง IP ที่ IT ยืนยันว่าว่าง เช่น 10.x.y.0/24>\n' > .env
    printf '.env.prod\n.env\nsecrets/\ndeploy.log\n.deploy-confirmed\n' >> .git/info/exclude
-   mkdir -p secrets                                         # วางกุญแจ Firebase เป็น secrets/firebase-service-account.json
-   chown 10001 secrets/firebase-service-account.json && chmod 400 secrets/firebase-service-account.json
+   # ไม่ต้องใช้กุญแจ Firebase แล้ว (AUTH_MODE=session: ข้อมูลอยู่ใน SQLite บนเครื่องนี้)
    ```
 4. **ห้าม build บนเครื่องนี้** (2 CPU / แรม 3.8 GB ใช้ร่วมกับระบบอื่น) build บน PC ใน WSL แล้วส่ง image ขึ้นมา
    (WSL ต้อง ssh เข้าเครื่องนี้ได้ด้วยชื่อ `deskos` ใน `~/.ssh/config` ของ WSL):
@@ -197,9 +196,8 @@ DeskOS สร้างรหัสเอง เก็บแค่ HMAC-SHA256 �
 - ดูว่าส่งเมลไม่สำเร็จไหม: ตาราง `audit_log` แถว `send_failed` (ช่อง `reason` เช่น `status_500`, `network`) ไม่มีรหัสหรือ token ในตารางนี้
 
 ## พัฒนาบนเครื่องตัวเอง (localhost ไม่ใช้ Cloudflare)
-1. ดาวน์โหลด key ของ Firebase dev (e-service-mockup → Project settings → Service accounts → Generate new private key)
-   บันทึกเป็น `secrets/dev-firebase-service-account.json` (ไม่ขึ้น git)
-2. `.env.development.local` ใส่ `VITE_OTP_FLOW=core`
+1. `.env.development.local` ใส่ `VITE_BACKEND=server` (ข้อมูล ไฟล์ และการล็อกอินมาจาก PHP บนเครื่อง ไม่ใช้ Firebase)
+2. ครั้งแรกที่รัน `npm run dev:api` จะสร้าง `.env.dev-api` ให้เอง (AUTH_MODE=session, SQLite, เมลเขียนลง outbox)
 3. เปิด 2 terminal: `npm run dev:api` (PHP ใน Docker ที่ `127.0.0.1:8091` ปิดหน้าต่างนี้ไม่ได้) และ `npm run dev`
 4. ขอรหัสที่ http://localhost:3000 แล้วดูรหัสด้วย `npm run dev:otp` (ไม่ส่งเมลจริง: `MAIL_MODE=outbox`)
 - แก้ PHP ใน `server-php/` เห็นผลทันที (mount เข้า container) ค่าตั้งอยู่ใน `.env.dev-api` (สร้างเองครั้งแรก ไม่ขึ้น git)

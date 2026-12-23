@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-for need in .env.prod .env secrets/firebase-service-account.json; do
+for need in .env.prod .env; do
   [ -f "$need" ] || { echo "missing $need (see server-php/README.md)"; exit 1; }
 done
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "working tree has local changes: stopping"; exit 1; }

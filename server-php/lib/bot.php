@@ -46,6 +46,8 @@ function firestore_fields($fields)
  */
 function read_open_articles($config, $http, $dir, $now)
 {
+    // AUTH_MODE=session: the articles are in this server's own store, so no Firebase at all
+    if (isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session') return store_open_articles(data_store($config));
     $path = cache_path($dir, 'articles');
     $cached = read_json_file($path);
     if ($cached !== null && isset($cached['at'], $cached['articles']) && $now - $cached['at'] < ARTICLES_TTL) {
@@ -78,6 +80,26 @@ function read_open_articles($config, $http, $dir, $now)
         ));
     }
     write_json_file($path, array('at' => $now, 'articles' => $articles));
+    return $articles;
+}
+
+/** Articles open to every department (visibility 'all', or none set) from the server's store. */
+function store_open_articles($store)
+{
+    $articles = array();
+    foreach ($store->rows('kb_articles', 0) as $row) {
+        if (!empty($row['deleted']) || !is_array($row['data'])) continue;
+        $data = $row['data'];
+        $visibility = isset($data['visibility']) && is_string($data['visibility']) ? $data['visibility'] : 'all';
+        if ($visibility !== 'all') continue;
+        $articles[] = array_merge($data, array(
+            'id' => $row['id'],
+            'title' => isset($data['title']) && is_string($data['title']) ? $data['title'] : '',
+            'summary' => isset($data['summary']) && is_string($data['summary']) ? $data['summary'] : '',
+            'sections' => isset($data['sections']) && is_array($data['sections']) ? $data['sections'] : array(),
+            'tags' => isset($data['tags']) && is_array($data['tags']) ? $data['tags'] : array(),
+        ));
+    }
     return $articles;
 }
 

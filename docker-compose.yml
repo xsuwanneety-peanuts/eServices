@@ -4,7 +4,7 @@
 # never built on the server), and only this job's container and network are touched.
 #   bash scripts/deploy.sh                                             start, wait until healthy, guard
 #   DESKOS_IMAGE_TAG=<older tag> docker compose up -d --no-deps app     roll back
-# Needs next to this file: .env.prod (from .env.prod.example), secrets/firebase-service-account.json
+# Needs next to this file: .env.prod (from .env.prod.example)
 # and .env with DESKOS_PORT (8001 on that server) and DESKOS_SUBNET.
 # A fixed project name: the network is always deskos_default and the volume deskos_deskos-data,
 # whatever the folder is called (scripts/check-subnet.sh skips deskos_default by name).
@@ -24,7 +24,6 @@ services:
       - "127.0.0.1:${DESKOS_PORT:-8001}:8080"   # loopback only; the server's nginx sends the domain here
     volumes:
       - deskos-data:/var/lib/deskos
-      - ./secrets/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
     restart: unless-stopped
     user: "10001:10001"
     cap_drop: [ALL]
