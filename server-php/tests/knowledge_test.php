@@ -1,6 +1,12 @@
 <?php
-// Compares with what the TypeScript code gives (tests/fixtures/relevance.json, written by
-// `npm run export:knowledge`).
+// Compares with what the TypeScript code gave (tests/fixtures/relevance.json, written once by the old
+// export script) for the sample articles in tests/fixtures/knowledge.json (the articles that were built
+// into the web until 2026-12-23; they are now ordinary articles on the server).
+
+function sample_articles()
+{
+    return json_decode(file_get_contents(__DIR__ . '/fixtures/knowledge.json'), true);
+}
 
 function relevance_fixture()
 {
@@ -18,18 +24,14 @@ function articles_by_id($ids)
 {
     $picked = array();
     foreach ($ids as $id) {
-        foreach (builtin_articles() as $a) if ($a['id'] === $id) $picked[] = $a;
+        foreach (sample_articles() as $a) if ($a['id'] === $id) $picked[] = $a;
     }
     return $picked;
 }
 
-test('the built-in articles are exported', function () {
-    ok(count(builtin_articles()) > 0, 'data/knowledge.json is empty or missing');
-});
-
 test('picks the same articles as the TypeScript bot for every sample question', function () {
     foreach (relevance_fixture()['picks'] as $case) {
-        eq(ids_of(relevant_articles($case['question'], builtin_articles())), $case['ids'], $case['question']);
+        eq(ids_of(relevant_articles($case['question'], sample_articles())), $case['ids'], $case['question']);
     }
 });
 
@@ -70,5 +72,5 @@ test('score weights match bot/src/relevance.ts', function () {
 });
 
 test('no article is picked when nothing matches', function () {
-    eq(relevant_articles('zz', builtin_articles()), array());
+    eq(relevant_articles('zz', sample_articles()), array());
 });

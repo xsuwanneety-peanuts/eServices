@@ -16,6 +16,9 @@ function bot_config($dir, $workflow = 'https://workflow.example/post')
     );
     data_store($config)->put('kb_articles', array('id' => 'a1', 'data' => array('id' => 'a1',
         'title' => 'ระเบียบการลาป่วยของบริษัท', 'summary' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์', 'tags' => array('ลา'), 'visibility' => 'all')));
+    // An unrelated one, so the bot also has other articles to name by title
+    data_store($config)->put('kb_articles', array('id' => 'a2', 'data' => array('id' => 'a2',
+        'title' => 'Excel shortcuts', 'summary' => 'Ctrl + C copies, Ctrl + V pastes', 'tags' => array('Excel'), 'visibility' => 'all')));
     return $config;
 }
 
@@ -154,6 +157,7 @@ test('Claude gets the bot rules, the closest article in full and the others by t
     ok(strpos($text, "คำถามของผู้ใช้:\nลาป่วยต้องมีใบรับรองแพทย์ไหม") === 0, 'question first');
     ok(strpos($text, '[บทความ Knowledge Base: ระเบียบการลาป่วยของบริษัท]') !== false, 'stored article in full');
     ok(strpos($text, '[บทความอื่นใน Knowledge Base (มีแค่ชื่อ)]') !== false, 'other titles');
+    ok(strpos($text, '- Excel shortcuts') !== false, 'the other stored article by title');
 });
 
 test('CLAUDE_MODEL picks another model', function () {

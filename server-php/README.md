@@ -158,13 +158,6 @@ npm run test:php:db    # และเทสต์กับ SQL Server ใน Doc
 ครั้งแรกจะ build image นานหน่อย ครั้งต่อไปใช้ของเดิม ต้องผ่านทั้งสองคำสั่งกับ `npm run lint` ก่อนเปิด Pull Request
 (บน Linux หรือ Mac สั่ง `bash scripts/test-php.sh` หรือ `bash scripts/test-php.sh db` ได้เลย)
 
-## เมื่อแก้บทความที่มากับระบบ
-บทความใน `src/data/knowledgeBase.ts` ต้องส่งออกให้บอทใหม่ทุกครั้ง:
-```powershell
-npm run export:knowledge
-```
-แล้ววาง `server-php/data/knowledge.json` ใหม่บนเซิร์ฟเวอร์ (บทความที่พนักงานเขียนในระบบ บอทอ่านจากฐานข้อมูลเอง)
-
 ## ความปลอดภัย
 - `.env.prod`, `config.php` และ `DATA_DIR` ห้ามเข้า git และห้ามอยู่ในโฟลเดอร์เว็บ
 - log มีแค่ชื่อข้อผิดพลาดสั้นๆ ไม่มีอีเมล รหัส OTP Ref token คำถาม หรือความลับ

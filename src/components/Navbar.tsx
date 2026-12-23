@@ -5,7 +5,6 @@ import { ENV_BADGE, IS_PRODUCTION } from '../lib/env';
 
 import { DepartmentId } from '../types';
 import { DeptIcon } from './DeptIcon';
-import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import companyLogo from '../assets/company-logo.png';
 
 import {
@@ -85,6 +84,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     activeArticleId,
     setActiveArticleId,
     isAdminLogin,
+    knowledgeArticles,
   } = useApp();
 
   const { user, signOutUser } = useAuth();
@@ -173,7 +173,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
   const isAssistActive = activeTab === 'assistance';
   const isDocsActive = activeTab === DOCS_TAB;
   const isKnowledgeActive = isKbActive || isAssistActive || isDocsActive;
-  const activeArticle = isKbActive ? KNOWLEDGE_ARTICLES.find(a => a.id === activeArticleId) : undefined;
+  const activeArticle = isKbActive ? knowledgeArticles.find(a => a.id === activeArticleId) : undefined;
   // System-management screens this user may open
   const adminItems = ADMIN_NAV_ITEMS.filter(item => canAccessTab(item.tab));
   const activeAdminItem = adminItems.find(item => item.tab === activeTab);
