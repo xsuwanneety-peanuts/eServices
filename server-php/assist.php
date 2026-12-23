@@ -13,5 +13,14 @@ try {
 $clock = function () {
     return microtime(true);
 };
+// AUTH_MODE=session: who is asking comes from the session cookie (same store as /api/data)
+$sessionUser = function () use ($config) {
+    return current_user(array(
+        'store' => data_store($config),
+        'config' => $config,
+        'cookie' => (string) request_header('Cookie'),
+        'nowMs' => (int) floor(microtime(true) * 1000),
+    ));
+};
 send_reply(assist_handle($_SERVER['REQUEST_METHOD'], request_header('Origin'), request_header('Authorization'), raw_body(),
-    $config, curl_http(), time(), $clock));
+    $config, curl_http(), time(), $clock, $sessionUser));

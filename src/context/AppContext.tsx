@@ -84,6 +84,7 @@ import { seedCollectionsOnce, useFirestoreCollection } from '../utils/firestoreC
 import { where } from 'firebase/firestore';
 import { useAuth } from '../components/AuthGate';
 import { SEED_SAMPLE_DATA } from '../lib/firebase';
+import { ServerError } from '../utils/serverApi';
 import { CustomFormInput, FORM_CODE_PREFIX } from '../utils/forms';
 
 const ADMIN_TABS = ['access_control', 'workflow_builder', 'employee_directory'];
@@ -416,6 +417,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Firestore listener puts the shared data back the way it was
   const handleWriteError = (error: unknown) => {
     const code = (error as { code?: string })?.code;
+    // The DeskOS server explains in Thai why it refused (no permission, someone saved first)
+    if (error instanceof ServerError && error.status > 0) {
+      showToast(error.message, 'warning');
+      return;
+    }
     showToast(
       code === 'permission-denied'
         ? 'บัญชีนี้ไม่มีสิทธิ์แก้ไขข้อมูลส่วนนี้'

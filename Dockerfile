@@ -16,6 +16,9 @@ ENV VITE_OTP_API_URL=$VITE_OTP_API_URL
 # Build with --build-arg VITE_OTP_FLOW=core (scripts/ship-image.sh: OTP_FLOW=core) once the server is set up.
 ARG VITE_OTP_FLOW=backoffice
 ENV VITE_OTP_FLOW=$VITE_OTP_FLOW
+# server: data, files and sign-in from this server (needs AUTH_MODE=session). firebase: Firestore as before.
+ARG VITE_BACKEND=firebase
+ENV VITE_BACKEND=$VITE_BACKEND
 RUN npm run build
 
 # 2. The server

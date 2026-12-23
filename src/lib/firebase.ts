@@ -1,6 +1,7 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { initializeFirestore } from 'firebase/firestore';
+import { FirebaseApp, initializeApp } from 'firebase/app';
+import { Auth, getAuth } from 'firebase/auth';
+import { Firestore, initializeFirestore } from 'firebase/firestore';
+import { ON_SERVER } from './backend';
 import { ReCaptchaEnterpriseProvider, initializeAppCheck } from 'firebase/app-check';
 
 // Which Firebase project the app talks to depends on how it was started:
@@ -22,17 +23,18 @@ const firebaseConfig = {
 const missing = Object.entries(firebaseConfig)
   .filter(([, value]) => !value)
   .map(([key]) => key);
-if (missing.length > 0) {
+// A server build (VITE_BACKEND=server) never starts Firebase: data, files and sign-in come from the DeskOS server
+if (!ON_SERVER && missing.length > 0) {
   throw new Error(`Firebase config is missing ${missing.join(', ')} — check .env.${env.MODE}`);
 }
 
-export const firebaseApp = initializeApp(firebaseConfig);
-export const auth = getAuth(firebaseApp);
+export const firebaseApp: FirebaseApp = ON_SERVER ? (null as unknown as FirebaseApp) : initializeApp(firebaseConfig);
+export const auth: Auth = ON_SERVER ? (null as unknown as Auth) : getAuth(firebaseApp);
 // App Check proves requests come from this app (reCAPTCHA Enterprise / Fraud Defense). Firebase AI
 // Logic requires it from 21 Jan 2027; Firestore and Auth only monitor it for now. The site key
 // is public, one per environment in .env.*; without one, App Check is simply not started.
 const RECAPTCHA_SITE_KEY = env.VITE_RECAPTCHA_SITE_KEY;
-if (RECAPTCHA_SITE_KEY) {
+if (RECAPTCHA_SITE_KEY && !ON_SERVER) {
   if (env.DEV) {
     // On localhost reCAPTCHA cannot vouch for the page, so App Check uses a debug token: one
     // made under App Check > Apps > Manage debug tokens of the development project and kept in
@@ -48,7 +50,9 @@ if (RECAPTCHA_SITE_KEY) {
 }
 
 // Optional fields are left undefined throughout the app; Firestore would reject them otherwise
-export const db = initializeFirestore(firebaseApp, { ignoreUndefinedProperties: true });
+export const db: Firestore = ON_SERVER
+  ? (null as unknown as Firestore)
+  : initializeFirestore(firebaseApp, { ignoreUndefinedProperties: true });
 
 /** 'development', 'uat' or 'production'. Anything but production shows an environment badge. */
 export const APP_ENV = env.VITE_APP_ENV || 'development';

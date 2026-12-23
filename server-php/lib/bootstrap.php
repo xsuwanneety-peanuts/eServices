@@ -5,7 +5,7 @@ ini_set('display_errors', '0');
 date_default_timezone_set('Asia/Bangkok');
 
 $root = dirname(__DIR__);
-foreach (array('config', 'http', 'otp', 'proof', 'limit', 'google', 'otp_routes', 'knowledge', 'teams', 'claude', 'bot_texts', 'bot', 'db', 'assist', 'session', 'otp_config', 'otp_store', 'core_email', 'otp_core', 'api') as $name) {
+foreach (array('config', 'http', 'otp', 'proof', 'limit', 'google', 'otp_routes', 'knowledge', 'teams', 'claude', 'bot_texts', 'bot', 'db', 'assist', 'session', 'otp_config', 'otp_store', 'core_email', 'otp_core', 'data_rules', 'data_api', 'files_api', 'firestore_import', 'api') as $name) {
     require_once __DIR__ . '/' . $name . '.php';
 }
 

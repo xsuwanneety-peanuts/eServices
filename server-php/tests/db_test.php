@@ -158,6 +158,22 @@ store_contract('memory', function () {
     return memory_store();
 });
 
+store_contract('sqlite', function () {
+    return sqlite_store(temp_dir() . '/deskos.sqlite');
+});
+
+test('db: data_store picks sqlite when DB_DRIVER is sqlite or DB_SERVER is empty', function () {
+    ok(data_store(array('DB_DRIVER' => '', 'DB_SERVER' => '', 'DATA_DIR' => temp_dir())) instanceof SqliteStore);
+    ok(data_store(array('DB_DRIVER' => 'sqlite', 'DB_SERVER' => 'x,1433', 'DATA_DIR' => temp_dir())) instanceof SqliteStore);
+});
+
+test('db: sqlite file survives reopening', function () {
+    $path = temp_dir() . '/deskos.sqlite';
+    sqlite_store($path)->put('meta', array('id' => 'seed', 'data' => array('at' => 1)));
+    $row = sqlite_store($path)->get('meta', 'seed');
+    eq($row['data'], array('at' => 1));
+});
+
 if (extension_loaded('sqlsrv') && getenv('TEST_DB_SERVER')) {
     store_contract('sqlsrv', function () {
         static $schemaApplied = false;
@@ -181,10 +197,10 @@ if (extension_loaded('sqlsrv') && getenv('TEST_DB_SERVER')) {
 
 // ---- The columns kept beside the JSON, for searching and permission checks (section 7) ----
 
-test('db: store_tables lists the 9 data tables', function () {
+test('db: store_tables lists the 10 data tables', function () {
     eq(store_tables(), array(
         'requests', 'request_drafts', 'files', 'notifications', 'team_tasks',
-        'menu_permissions', 'workflows', 'employees', 'kb_articles',
+        'menu_permissions', 'workflows', 'employees', 'kb_articles', 'meta',
     ));
 });
 

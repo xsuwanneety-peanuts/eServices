@@ -112,6 +112,16 @@ CREATE TABLE dbo.kb_articles (
     shared_with NVARCHAR(MAX) NULL -- JSON list of lower-case emails
 );
 GO
+-- Markers such as "starting data loaded" (Firestore's meta/{id} before)
+IF OBJECT_ID('dbo.meta') IS NULL
+CREATE TABLE dbo.meta (
+    id NVARCHAR(100) NOT NULL PRIMARY KEY,
+    data NVARCHAR(MAX) NOT NULL CHECK (ISJSON(data) = 1),
+    sort_order FLOAT NULL,
+    updated_at BIGINT NOT NULL,
+    deleted BIT NOT NULL DEFAULT 0
+);
+GO
 
 -- Request numbers: one counter per form prefix per year, taken inside a transaction so two
 -- people sending the same form at once never get the same number.
@@ -147,7 +157,7 @@ GO
 INSERT INTO dbo.write_clock (table_name, last_ms)
 SELECT t.name, 0
 FROM (VALUES ('requests'), ('request_drafts'), ('files'), ('notifications'), ('team_tasks'),
-             ('menu_permissions'), ('workflows'), ('employees'), ('kb_articles')) AS t(name)
+             ('menu_permissions'), ('workflows'), ('employees'), ('kb_articles'), ('meta')) AS t(name)
 WHERE NOT EXISTS (SELECT 1 FROM dbo.write_clock c WHERE c.table_name = t.name);
 GO
 

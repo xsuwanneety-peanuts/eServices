@@ -42,7 +42,8 @@ export const verifyOtp = async (email: string, otp: string, ref: string, proof: 
  * Which sign-in the page uses. 'core' (the DeskOS image): the server makes the code and sends it by
  * JMI Core Email (/api/auth/*, company manual). 'backoffice' (GitHub Pages UAT): Backoffice's OTP.
  */
-export const OTP_FLOW: 'core' | 'backoffice' = import.meta.env.VITE_OTP_FLOW === 'core' ? 'core' : 'backoffice';
+export const OTP_FLOW: 'core' | 'backoffice' =
+  import.meta.env.VITE_OTP_FLOW === 'core' || import.meta.env.VITE_BACKEND === 'server' ? 'core' : 'backoffice';
 
 /** A refused call; secondsLeft when the server says how long to wait before asking again. */
 export class OtpError extends Error {
@@ -72,6 +73,10 @@ const callAuth = async <T,>(path: string, body: unknown): Promise<T> => {
 
 /** New flow: asks for a code. The answer is the same whether or not the email has an account. */
 export const sendCode = (email: string) => callAuth<{ ok: true }>('/api/auth/send-otp', { email });
+
+/** Server build: checks the code; the server sets the session cookie (remember = stay signed in 30 days). */
+export const checkCodeSession = (email: string, code: string, remember: boolean) =>
+  callAuth<{ user: unknown }>('/api/auth/verify-otp', { email, code, remember });
 
 /** New flow: checks the code; returns the Firebase custom token to sign in with. */
 export const checkCode = async (email: string, code: string) =>
