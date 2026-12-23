@@ -23,6 +23,10 @@ export const articleText = (article: KnowledgeArticle): string => {
     section.steps?.forEach((step, i) => parts.push(`${i + 1}. ${step}`));
     if (section.tip) parts.push(`เคล็ดลับ: ${section.tip}`);
   });
+  // Words read from the attached files (PDF, Word, .txt) belong to the article too
+  article.attachments?.forEach(file => {
+    if (file.text?.trim()) parts.push(`[ไฟล์แนบ: ${file.name}]\n${file.text.trim()}`);
+  });
   return parts.filter(Boolean).join('\n');
 };
 

@@ -74,3 +74,12 @@ test('score weights match bot/src/relevance.ts', function () {
 test('no article is picked when nothing matches', function () {
     eq(relevant_articles('zz', sample_articles()), array());
 });
+
+test('article text adds the words read from each attached file, under its name', function () {
+    $article = array('title' => 'ระเบียบการลา', 'summary' => 'สรุป', 'body' => 'เนื้อหาบทความ', 'sections' => array(),
+        'attachments' => array(
+            array('id' => 'f1', 'name' => 'ระเบียบ.pdf', 'text' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์'),
+            array('id' => 'f2', 'name' => 'รูป.png'),
+        ));
+    eq(article_text($article), "ระเบียบการลา\nสรุป\nเนื้อหาบทความ\n[ไฟล์แนบ: ระเบียบ.pdf]\nลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์");
+});

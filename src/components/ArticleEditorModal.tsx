@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
-import { DepartmentId, KbAttachment, KbVisibility, KnowledgeArticle } from '../types';
+import { DepartmentId, FileTextStatus, KbAttachment, KbVisibility, KnowledgeArticle } from '../types';
 import { MAX_FILES_PER_ARTICLE, MAX_FILE_BYTES, formatFileSize } from '../utils/kbFiles';
+import { extractFileText, FileText, MAX_FILE_TEXT_CHARS, READABLE_FILE_TYPES } from '../utils/fileText';
 import { Globe, Lock, Paperclip, Trash2, X } from 'lucide-react';
 import type { JSONContent } from '@tiptap/react';
 import { RichTextEditor } from './RichText';
@@ -32,6 +33,9 @@ export const ArticleEditorModal: React.FC<{
   const [content, setContent] = useState<JSONContent | undefined>(article?.content);
   const [kept, setKept] = useState<KbAttachment[]>(article?.attachments ?? []);
   const [newFiles, setNewFiles] = useState<File[]>([]);
+  // The words of each new file, read for the AI as soon as it is picked
+  const [fileTexts, setFileTexts] = useState<Map<File, FileText>>(new Map());
+  const reading = useRef<Map<File, Promise<FileText>>>(new Map());
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -47,7 +51,13 @@ export const ArticleEditorModal: React.FC<{
     const ok = picked.filter(f => f.size <= MAX_FILE_BYTES);
     const room = MAX_FILES_PER_ARTICLE - fileCount;
     if (ok.length > room) showToast(`แนบได้สูงสุด ${MAX_FILES_PER_ARTICLE} ไฟล์ต่อบทความ`, 'warning');
-    setNewFiles(prev => [...prev, ...ok.slice(0, Math.max(0, room))]);
+    const added = ok.slice(0, Math.max(0, room));
+    setNewFiles(prev => [...prev, ...added]);
+    added.forEach(file => {
+      const read = extractFileText(file);
+      reading.current.set(file, read);
+      void read.then(result => setFileTexts(prev => new Map(prev).set(file, result)));
+    });
     if (fileInput.current) fileInput.current.value = '';
   };
 
@@ -57,6 +67,8 @@ export const ArticleEditorModal: React.FC<{
       return;
     }
     setSaving(true);
+    // Files still being read are waited for, so their words are saved too
+    const newFileTexts = await Promise.all(newFiles.map(file => reading.current.get(file) ?? extractFileText(file)));
     const id = await saveArticle(
       {
         title,
@@ -69,6 +81,7 @@ export const ArticleEditorModal: React.FC<{
         content,
         keptAttachments: kept,
         newFiles,
+        newFileTexts,
       },
       article?.id
     );
@@ -93,10 +106,29 @@ export const ArticleEditorModal: React.FC<{
   const inputClass =
     'w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-sm text-slate-800 focus:outline-hidden focus:border-red-500';
 
-  const fileRow = (key: string, name: string, size: number, onRemove: () => void) => (
+  /** Whether the AI can read a file: nothing for files attached before this existed. */
+  const aiLabel = (status: FileTextStatus | 'reading' | undefined, cut?: boolean) => {
+    if (!status) return null;
+    const [text, tone] =
+      status === 'reading'
+        ? ['กำลังอ่านไฟล์…', 'text-slate-400']
+        : status === 'ok'
+          ? [cut ? `AI อ่านได้ (ยาวเกิน อ่านแค่ ${MAX_FILE_TEXT_CHARS.toLocaleString()} ตัวอักษรแรก)` : 'AI อ่านได้', 'text-emerald-600']
+          : status === 'empty'
+            ? ['AI อ่านไม่ได้: ไม่มีตัวหนังสือ (เช่น ไฟล์สแกน)', 'text-amber-600']
+            : status === 'unsupported'
+              ? [`AI อ่านเฉพาะ ${READABLE_FILE_TYPES.join(', ')}`, 'text-slate-400']
+              : ['AI อ่านไฟล์นี้ไม่ได้', 'text-amber-600'];
+    return <span className={`block text-[11px] ${tone}`}>{text}</span>;
+  };
+
+  const fileRow = (key: string, name: string, size: number, onRemove: () => void, ai?: React.ReactNode) => (
     <li key={key} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
       <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-      <span className="flex-1 min-w-0 truncate text-slate-700">{name}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate text-slate-700">{name}</span>
+        {ai}
+      </span>
       <span className="text-slate-400 shrink-0">{formatFileSize(size)}</span>
       <button
         type="button"
@@ -272,10 +304,19 @@ export const ArticleEditorModal: React.FC<{
             </div>
             {fileCount > 0 ? (
               <ul className="space-y-1.5">
-                {kept.map(a => fileRow(a.id, a.name, a.size, () => setKept(prev => prev.filter(k => k.id !== a.id))))}
-                {newFiles.map((f, i) =>
-                  fileRow(`new-${i}-${f.name}`, f.name, f.size, () => setNewFiles(prev => prev.filter((_, j) => j !== i)))
+                {kept.map(a =>
+                  fileRow(a.id, a.name, a.size, () => setKept(prev => prev.filter(k => k.id !== a.id)), aiLabel(a.textStatus, a.textCut))
                 )}
+                {newFiles.map((f, i) => {
+                  const read = fileTexts.get(f);
+                  return fileRow(
+                    `new-${i}-${f.name}`,
+                    f.name,
+                    f.size,
+                    () => setNewFiles(prev => prev.filter((_, j) => j !== i)),
+                    aiLabel(read ? read.status : 'reading', read?.cut)
+                  );
+                })}
               </ul>
             ) : (
               <p className="text-slate-400">ยังไม่มีไฟล์แนบ</p>

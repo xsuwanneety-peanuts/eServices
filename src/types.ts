@@ -567,7 +567,16 @@ export interface KbAttachment {
   size: number;
   type: string;
   chunks: number;
+  /** The file's words, read in the browser when it was attached, for the AI (PDF, Word, .txt). */
+  text?: string;
+  /** Whether the AI can read it: 'ok', or why not. Missing on files attached before this existed. */
+  textStatus?: FileTextStatus;
+  /** True when the text was longer than the AI reads and was cut. */
+  textCut?: boolean;
 }
+
+/** What reading a file's words gave: its text, a file with no text (scanned), a type not read, or an error. */
+export type FileTextStatus = 'ok' | 'empty' | 'unsupported' | 'error';
 
 /** 'file' lets the requester pick files; only their names and sizes are kept for now (no upload yet). */
 export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'select' | 'checkbox' | 'file';

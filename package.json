@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
+    "test": "vitest run",
     "test:php": "node scripts/test-php.mjs",
     "test:php:db": "node scripts/test-php.mjs db",
     "dev:api": "node scripts/wsl.mjs scripts/dev-api.sh",
@@ -27,7 +28,9 @@
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.546.0",
+    "mammoth": "^1.13.1",
     "marked": "^12.0.2",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0"
@@ -38,6 +41,7 @@
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

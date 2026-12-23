@@ -1,5 +1,6 @@
 import { KnowledgeArticle } from '../types';
 import { AssistantNote, buildContext } from './assistantPrompt';
+import { rankArticles } from './relevance';
 
 export { articleText } from './assistantPrompt';
 export type { AssistantNote } from './assistantPrompt';
@@ -66,7 +67,8 @@ export const assistantErrorMessage = (error: unknown): string => {
 export const askAssistant = async (question: string, sources: Sources): Promise<AssistantAnswer> => {
   const answer = await askServer<Partial<AssistantAnswer>>({
     question,
-    context: buildContext(sources.articles, sources.notes),
+    // The closest articles first, so they still fit when long attachments fill the context
+    context: buildContext(rankArticles(question, sources.articles), sources.notes),
     urls: sources.urls.slice(0, MAX_URLS_PER_SOURCE),
   });
   return {

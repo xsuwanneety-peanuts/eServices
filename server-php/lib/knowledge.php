@@ -27,6 +27,12 @@ function article_text($article)
         }
         if (!empty($section['tip'])) $parts[] = 'เคล็ดลับ: ' . $section['tip'];
     }
+    // Words read from the attached files (PDF, Word, .txt) in the browser, as in src/utils/assistantPrompt.ts
+    $files = isset($article['attachments']) && is_array($article['attachments']) ? $article['attachments'] : array();
+    foreach ($files as $file) {
+        $text = isset($file['text']) && is_string($file['text']) ? trim($file['text']) : '';
+        if ($text !== '') $parts[] = '[ไฟล์แนบ: ' . (isset($file['name']) ? $file['name'] : '') . "]\n" . $text;
+    }
     $kept = array();
     foreach ($parts as $part) {
         if ($part !== '' && $part !== null) $kept[] = $part;
