@@ -1,7 +1,6 @@
 <?php
 // POST /assist: the web Knowledge › Assistance page asks Claude through this server, so the Claude
-// key never reaches the browser. Called with "Authorization: Bearer <Firebase ID token>" of the
-// signed-in employee (from Task 2 on, the server's own session instead) and a JSON body:
+// key never reaches the browser. Called with the signed-in employee's session cookie and a JSON body:
 //   {"question": "...", "context": "...", "urls": ["https://..."]}   -> {"text": "...", "urls": [{url, status}]}
 //   {"mode": "suggest", "context": "...", "urls": [...]}             -> {"suggestions": ["...", ...]}
 // The page builds "context" from what the person can already read (articles, pasted notes).
@@ -24,8 +23,6 @@ define('ASSIST_MAX_RESUMES', 3);
 define('ASSIST_MAX_TOKENS', 8192);
 /** Each page read is cut to about this many tokens, to keep the cost of a long page down. */
 define('ASSIST_PAGE_TOKENS', 20000);
-define('GOOGLE_ID_CERTS_URL', 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com');
-define('GOOGLE_ID_CERTS_TTL', 3600);
 
 /** The Assistance page's rules (moved here from src/utils/assistantPrompt.ts, with links read by web fetch). */
 function assist_instruction()
@@ -47,52 +44,6 @@ function b64url_decode($text)
     $pad = strlen($text) % 4;
     if ($pad) $text .= str_repeat('=', 4 - $pad);
     return base64_decode($text, true);
-}
-
-/** Google's certificates for Firebase ID tokens (kid => PEM), cached for an hour. */
-function google_id_certs($http, $dir, $now, $refresh = false)
-{
-    $path = cache_path($dir, 'google-id-certs');
-    $cached = read_json_file($path);
-    if (!$refresh && $cached !== null && isset($cached['at'], $cached['certs']) && $now - $cached['at'] < GOOGLE_ID_CERTS_TTL) {
-        return $cached['certs'];
-    }
-    $certs = google_call($http, 'GET', GOOGLE_ID_CERTS_URL, array(), null, 'id certs');
-    write_json_file($path, array('at' => $now, 'certs' => $certs));
-    return $certs;
-}
-
-/**
- * The claims of a valid Firebase ID token for $projectId, checked the way Firebase documents it
- * (RS256 by one of Google's keys, audience, issuer, times, a user). Throws otherwise.
- * $certsFor($refresh) returns kid => PEM; it is asked again once for a key it did not have.
- */
-function verify_firebase_id_token($token, $certsFor, $projectId, $now)
-{
-    $parts = explode('.', (string) $token);
-    if (count($parts) !== 3) throw new Exception('token shape');
-    $header = json_decode((string) b64url_decode($parts[0]), true);
-    $claims = json_decode((string) b64url_decode($parts[1]), true);
-    $signature = b64url_decode($parts[2]);
-    if (!is_array($header) || !is_array($claims) || $signature === false) throw new Exception('token unreadable');
-    if (!isset($header['alg']) || $header['alg'] !== 'RS256' || empty($header['kid']) || !is_string($header['kid'])) {
-        throw new Exception('token alg');
-    }
-    $certs = call_user_func($certsFor, false);
-    if (!isset($certs[$header['kid']])) $certs = call_user_func($certsFor, true);
-    if (!isset($certs[$header['kid']])) throw new Exception('token key');
-    $key = openssl_pkey_get_public($certs[$header['kid']]);
-    if ($key === false || openssl_verify($parts[0] . '.' . $parts[1], $signature, $key, OPENSSL_ALGO_SHA256) !== 1) {
-        throw new Exception('token signature');
-    }
-    $skew = 300;
-    if (!isset($claims['aud']) || $claims['aud'] !== $projectId) throw new Exception('token audience');
-    if (!isset($claims['iss']) || $claims['iss'] !== 'https://securetoken.google.com/' . $projectId) throw new Exception('token issuer');
-    if (!isset($claims['exp']) || !is_numeric($claims['exp']) || $claims['exp'] <= $now) throw new Exception('token expired');
-    if (!isset($claims['iat']) || !is_numeric($claims['iat']) || $claims['iat'] > $now + $skew) throw new Exception('token issued later');
-    if (isset($claims['auth_time']) && (!is_numeric($claims['auth_time']) || $claims['auth_time'] > $now + $skew)) throw new Exception('token auth time');
-    if (empty($claims['sub']) || !is_string($claims['sub']) || strlen($claims['sub']) > 128) throw new Exception('token user');
-    return $claims;
 }
 
 /** The http(s) links from the request, at most 20. */
@@ -222,8 +173,8 @@ function assist_user_text($question, $context, $urls)
 }
 
 /**
- * Handles one call. $config: ALLOWED_ORIGINS, DATA_DIR, SERVICE_ACCOUNT_JSON (its project is the
- * Firebase project whose sign-ins are accepted), ANTHROPIC_API_KEY, ASSIST_MODEL. Returns a reply array.
+ * Handles one call. $config: ALLOWED_ORIGINS, DATA_DIR, ANTHROPIC_API_KEY, ASSIST_MODEL. $sessionUser()
+ * returns the signed-in person (from the session cookie) or null. Returns a reply array.
  */
 function assist_handle($method, $origin, $authHeader, $rawBody, $config, $http, $now, $clock, $sessionUser = null)
 {
@@ -233,25 +184,13 @@ function assist_handle($method, $origin, $authHeader, $rawBody, $config, $http, 
     if ($method !== 'POST') return reply(404, array('error' => 'Not found'), $cors);
 
     $dir = $config['DATA_DIR'];
-    $token = is_string($authHeader) && preg_match('/^Bearer\s+(\S+)$/', $authHeader, $m) ? $m[1] : '';
-    try {
-        // AUTH_MODE=session: the person is the one signed in with the session cookie (no Firebase)
-        if (isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session') {
-            $user = $sessionUser === null ? null : call_user_func($sessionUser);
-            if ($user === null) throw new Exception('no session');
-            $claims = array('sub' => 'session:' . $user['email']);
-        } else {
-            if ($token === '') throw new Exception('no token');
-            $sa = parse_service_account($config['SERVICE_ACCOUNT_JSON']);
-            $certsFor = function ($refresh) use ($http, $dir, $now) {
-                return google_id_certs($http, $dir, $now, $refresh);
-            };
-            $claims = verify_firebase_id_token($token, $certsFor, $sa['project_id'], $now);
-        }
-    } catch (Exception $e) {
-        log_line('assist sign-in refused: ' . substr($e->getMessage(), 0, 30));
+    // The person is the one signed in with the session cookie
+    $user = $sessionUser === null ? null : call_user_func($sessionUser);
+    if ($user === null) {
+        log_line('assist sign-in refused: no session');
         return reply(401, array('error' => 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง'), $cors);
     }
+    $claims = array('sub' => 'session:' . $user['email']);
     if ($config['ANTHROPIC_API_KEY'] === '') {
         return reply(503, array('error' => 'ยังไม่ได้ตั้งค่า AI บนเซิร์ฟเวอร์ กรุณาติดต่อผู้ดูแลระบบ'), $cors);
     }

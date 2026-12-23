@@ -5,17 +5,16 @@ coverage/
 .DS_Store
 *.log
 .env*
-# Firebase web config is not secret; these two are committed so CI can build each environment
+# Build settings of the web (no secrets): committed
 !.env.development
 !.env.production
-# Teams bot (Cloudflare Worker): local secrets and build output
-bot/.dev.vars
-bot/.wrangler/
-bot/node_modules/
+# Old Cloudflare Worker folders, if still on a PC: never committed
+bot/
+otp-worker/
 # PHP server: settings and runtime files stay on the server
 server-php/config.php
 server-php/data/runtime/
 
-# Docker on the server: settings and the Firebase key stay on the server
+# Docker on the server: settings and secrets stay on the server
 !.env.prod.example
 secrets/

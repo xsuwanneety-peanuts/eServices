@@ -2,18 +2,21 @@
 
 define('T_TEAMS_SECRET', base64_encode('teams-secret-bytes'));
 
+/** Settings with the server's own store in $dir, holding one article open to everyone. */
 function bot_config($dir, $workflow = 'https://workflow.example/post')
 {
-    return array(
-        'SERVICE_ACCOUNT_JSON' => file_get_contents(__DIR__ . '/fixtures/test-service-account.json'),
+    $config = array(
         'DATA_DIR' => $dir,
-        'FIREBASE_API_KEY' => 'WEBKEY',
-        'BOT_EMAIL' => 'teams-bot@jmi.local',
+        'DB_DRIVER' => 'sqlite',
+        'DB_SERVER' => '',
         'ANTHROPIC_API_KEY' => 'CLAUDEKEY',
         'CLAUDE_MODEL' => '',
         'TEAMS_HMAC_SECRET' => T_TEAMS_SECRET,
         'TEAMS_WORKFLOW_URL' => $workflow,
     );
+    data_store($config)->put('kb_articles', array('id' => 'a1', 'data' => array('id' => 'a1',
+        'title' => 'ระเบียบการลาป่วยของบริษัท', 'summary' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์', 'tags' => array('ลา'), 'visibility' => 'all')));
+    return $config;
 }
 
 function signed($raw)
@@ -39,29 +42,14 @@ function claude_reply($text)
     ));
 }
 
-/** Google, Firestore articles and Claude; $answers answer each Claude call in turn (the last repeats). */
-function bot_world($answers, &$calls, $articles = null)
+/** Claude and the Teams Workflow; $answers answer each Claude call in turn (the last repeats). */
+function bot_world($answers, &$calls)
 {
     $state = array('answers' => $answers);
     $next = function () use (&$state) {
         return count($state['answers']) > 1 ? array_shift($state['answers']) : $state['answers'][0];
     };
-    if ($articles === null) {
-        $articles = array(array('document' => array(
-            'name' => 'projects/p/databases/(default)/documents/kbArticles/a1',
-            'fields' => array(
-                'title' => array('stringValue' => 'ระเบียบการลาป่วยของบริษัท'),
-                'summary' => array('stringValue' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์'),
-                'tags' => array('arrayValue' => array('values' => array(array('stringValue' => 'ลา')))),
-                'visibility' => array('stringValue' => 'all'),
-            ),
-        )));
-    }
     return fake_http(array(
-        array('oauth2.googleapis.com', array(200, array('access_token' => 'AT', 'expires_in' => 3600))),
-        array('accounts:lookup', array(200, array('users' => array(array('localId' => 'BOT'))))),
-        array('signInWithCustomToken', array(200, array('idToken' => 'BOTID', 'expiresIn' => '3600'))),
-        array('documents:runQuery', array(200, $articles)),
         array('api.anthropic.com', $next),
         array('workflow.example', array(202, '')),
     ), $calls);
@@ -220,16 +208,6 @@ test('an empty answer asks to rephrase', function () {
         'ขอโทษค่ะ หนูหาคำตอบไม่ได้ ลองถามใหม่ด้วยคำอื่นนะคะ');
 });
 
-test('articles are read as the bot account and cached', function () {
-    $dir = temp_dir();
-    $http = bot_world(array(claude_reply('ok')), $calls);
-    bot_answer('ลาป่วย', bot_config($dir), $http, $dir, 1000, 30, fixed_clock());
-    bot_answer('ลาป่วย', bot_config($dir), $http, $dir, 1100, 30, fixed_clock());
-    $reads = calls_matching($calls, 'documents:runQuery');
-    eq(count($reads), 1);
-    eq($reads[0]['headers']['Authorization'], 'Bearer BOTID');
-});
-
 test('a busy or overloaded API is asked once more', function () {
     foreach (array(429, 500, 503, 529) as $status) {
         $answer = bot_answer('ลาป่วย', bot_config(temp_dir()), bot_world(array(array($status, 'busy'), claude_reply('ตอบรอบสอง')), $calls), temp_dir(), 1000, 30, fixed_clock());
@@ -271,32 +249,20 @@ test('a spent budget says it took too long', function () {
 
 test('a failure reading articles gives the sorry message and logs no question', function () {
     $GLOBALS['log_sink'] = array();
-    $http = fake_http(array(array('oauth2', array(500, 'x'))), $calls);
-    eq(bot_answer('คำถามลับมาก', bot_config(temp_dir()), $http, temp_dir(), 1000, 30, fixed_clock()), bot_text('FAILED'));
+    $config = bot_config(temp_dir());
+    $config['DATA_DIR'] = temp_dir() . '/missing/deeper';
+    $http = bot_world(array(claude_reply('x')), $calls);
+    eq(bot_answer('คำถามลับมาก', $config, $http, temp_dir(), 1000, 30, fixed_clock()), bot_text('FAILED'));
+    eq(count(calls_matching($calls, 'api.anthropic.com')), 0, 'Claude not asked');
     ok(strpos(implode("\n", $GLOBALS['log_sink']), 'คำถามลับมาก') === false, 'question in log');
     unset($GLOBALS['log_sink']);
 });
 
-test('Firestore typed values become plain values', function () {
-    eq(firestore_fields(array(
-        's' => array('stringValue' => 'a'),
-        'n' => array('integerValue' => '3'),
-        'b' => array('booleanValue' => true),
-        'l' => array('arrayValue' => array('values' => array(array('stringValue' => 'x')))),
-        'm' => array('mapValue' => array('fields' => array('k' => array('stringValue' => 'v')))),
-        'e' => array('arrayValue' => array()),
-        'z' => array('nullValue' => null),
-    )), array('s' => 'a', 'n' => 3.0, 'b' => true, 'l' => array('x'), 'm' => array('k' => 'v'), 'e' => array(), 'z' => null));
-});
+// ---- articles from the server's own store ----
 
-// ---- session mode: articles from the server's own store, no Firebase ----
-
-test('bot in session mode reads open articles from SQLite and never calls Google', function () {
+test('the bot reads open articles from SQLite and never calls Google', function () {
     $dir = temp_dir();
     $config = bot_config($dir);
-    $config['AUTH_MODE'] = 'session';
-    $config['DB_DRIVER'] = 'sqlite';
-    $config['DB_SERVER'] = '';
     $store = data_store($config);
     $store->put('kb_articles', array('id' => 'open', 'data' => array('id' => 'open', 'title' => 'ระเบียบการลาป่วยของบริษัท',
         'summary' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์', 'tags' => array('ลา'), 'visibility' => 'all')));

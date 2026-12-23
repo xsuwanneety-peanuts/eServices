@@ -1,22 +1,18 @@
 <?php
 // /api/*: the web app's own API on the same address as the web (api.php sends every call here).
-// Only with AUTH_MODE=session; until then (stage 1) everything here is 404 and the web keeps
-// signing in through /otp/* and Firebase.
-//   POST /api/otp/request {email}                       -> {ref, proof}
-//   POST /api/otp/verify  {email, otp, ref, proof, remember} -> {user}, and the session cookie
-//   POST /api/logout                                    -> {ok}, and the cookie removed
-//   GET  /api/me                                        -> the signed-in person and pollSeconds
+//   POST /api/auth/send-otp   {email}                  -> {ok:true}   (mail goes out after the reply)
+//   POST /api/auth/verify-otp {email, code, remember?} -> {user}, and the session cookie
+//   POST /api/auth/logout                              -> {ok:true}, and the cookie removed
+//   GET  /api/me                                       -> the signed-in person and pollSeconds
+//   POST /api/logout                                   -> {ok}, and the cookie removed
 // Same address as the web, so no CORS: a page on another site cannot read any of it. Every POST
 // must be JSON, which a form on another site cannot send. Never logs emails, codes or tokens.
 
 /**
- * /api/auth/*: the new OTP (company manual), when OTP_FLOW=core, in both sign-in modes.
- *   POST /api/auth/send-otp   {email}                  -> {ok:true}   (mail goes out after the reply)
- *   POST /api/auth/verify-otp {email, code, remember?} -> stage 1 {ok, token}; session {user} + cookie
- *   POST /api/auth/logout                              -> {ok:true} (session: the cookie removed)
- * $req: cookie, content_type, remote_addr, xff, ua. $deps: http, store (db store, session mode only),
- * early_reply (true when the reply can be sent before 'after' runs: fastcgi_finish_request).
- * Returns array('reply' => reply array, 'after' => callable|null): run 'after' once the reply is sent.
+ * /api/auth/*: the OTP of the company manual. $req: cookie, content_type, remote_addr, xff, ua.
+ * $deps: http, store (the data store), early_reply (true when the reply can be sent before 'after'
+ * runs: fastcgi_finish_request). Returns array('reply' => reply array, 'after' => callable|null):
+ * run 'after' once the reply is sent.
  */
 function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
 {
@@ -24,9 +20,7 @@ function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
     $none = function ($reply) {
         return array('reply' => $reply, 'after' => null);
     };
-    if (!isset($config['OTP_FLOW']) || $config['OTP_FLOW'] !== 'core' || $method !== 'POST' || !in_array($path, $routes, true)) {
-        return $none(reply(404, array('error' => 'Not found')));
-    }
+    if ($method !== 'POST' || !in_array($path, $routes, true)) return $none(reply(404, array('error' => 'Not found')));
     if (!is_json_type($req['content_type'])) return $none(reply(415, array('error' => 'Content-Type must be application/json')));
     // Checked on every call too, not only at container start (S9), e.g. on a server without start.sh
     $problems = otp_problems($config);
@@ -40,17 +34,16 @@ function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
         log_line('auth: no fastcgi_finish_request on this server');
         return $none(reply(503, array('error' => otp_message('unavailable'))));
     }
-    $session = isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session';
-    $store = isset($deps['store']) ? $deps['store'] : null;
+    $store = $deps['store'];
 
     if ($path === '/api/auth/logout') {
-        if (!$session) return $none(reply(200, array('ok' => true)));
         session_close($store, isset($req['cookie']) ? (string) $req['cookie'] : '');
         return $none(reply(200, array('ok' => true), array('Set-Cookie' => session_cookie('', 0))));
     }
 
     $body = json_body($rawBody);
     $now = (int) floor($nowMs / 1000);
+    $remember = isset($body['remember']) && $body['remember'] === true;
     $ctx = array(
         'config' => $config,
         'http' => $deps['http'],
@@ -58,41 +51,18 @@ function api_auth_handle($method, $path, $req, $rawBody, $config, $deps, $nowMs)
         'ip' => client_ip(isset($req['remote_addr']) ? $req['remote_addr'] : '', isset($req['xff']) ? $req['xff'] : '', $config['TRUSTED_PROXIES']),
         'ua' => isset($req['ua']) ? (string) $req['ua'] : '',
         'now' => $now,
-    );
-    if ($session) {
-        $remember = isset($body['remember']) && $body['remember'] === true;
-        $ctx['account'] = function ($email, $create) use ($store, $config) {
+        'account' => function ($email, $create) use ($store, $config) {
             if (session_user($store, $config, $email) === null) throw new OtpFailure(404, otp_message('noAccount'));
             return $email;
-        };
-        $ctx['name_of'] = function ($email) use ($store, $config) {
+        },
+        'name_of' => function ($email) use ($store, $config) {
             $user = session_user($store, $config, $email);
             return $user === null ? '' : $user['name'];
-        };
-        $ctx['signed_in'] = function ($email, $uid) use ($store, $config, $remember, $nowMs) {
+        },
+        'signed_in' => function ($email, $uid) use ($store, $config, $remember, $nowMs) {
             return array('cookie' => session_open($store, $config, $email, $remember, $nowMs), 'user' => session_user($store, $config, $email));
-        };
-    } else {
-        // Stage 1: the Firebase account, and a right code gets a Firebase custom token
-        $fb = array(
-            'config' => $config,
-            'http' => $deps['http'],
-            'sa' => parse_service_account($config['SERVICE_ACCOUNT_JSON']),
-            'dir' => $config['DATA_DIR'],
-            'now' => $now,
-            'nowMs' => $nowMs,
-        );
-        $ctx['account'] = function ($email, $create) use ($fb) {
-            return active_account($fb, $email, $create);
-        };
-        $ctx['name_of'] = function ($email) use ($fb) {
-            $employee = find_employee($fb['sa'], $email, $fb['http'], $fb['dir'], $fb['now']);
-            return $employee === null ? '' : $employee['name'];
-        };
-        $ctx['signed_in'] = function ($email, $uid) use ($fb) {
-            return array('token' => create_custom_token($fb['sa'], $uid, $fb['now']));
-        };
-    }
+        },
+    );
     if ($path === '/api/auth/send-otp') return otp_send($body, $ctx);
     return $none(otp_check($body, $ctx));
 }
@@ -104,15 +74,13 @@ function is_json_type($contentType)
 }
 
 /**
- * Handles one /api call. $req: cookie (the Cookie header), content_type. $store: db_store() or
- * memory_store(). Returns a reply array.
+ * GET /api/me and POST /api/logout. $req: cookie (the Cookie header), content_type. $store: the data
+ * store. Returns a reply array.
  */
 function api_handle($method, $path, $req, $rawBody, $config, $store, $http, $nowMs)
 {
-    $routes = array('POST /api/otp/request', 'POST /api/otp/verify', 'POST /api/logout', 'GET /api/me');
-    if (!isset($config['AUTH_MODE']) || $config['AUTH_MODE'] !== 'session' || !in_array($method . ' ' . $path, $routes, true)) {
-        return reply(404, array('error' => 'Not found'));
-    }
+    $routes = array('POST /api/logout', 'GET /api/me');
+    if (!in_array($method . ' ' . $path, $routes, true)) return reply(404, array('error' => 'Not found'));
     if ($method === 'POST' && !is_json_type($req['content_type'])) {
         return reply(415, array('error' => 'Content-Type must be application/json'));
     }
@@ -128,40 +96,6 @@ function api_handle($method, $path, $req, $rawBody, $config, $store, $http, $now
         $user['pollSeconds'] = config_int($config, 'POLL_SECONDS', 12);
         return reply(200, $user);
     }
-    if ($path === '/api/logout') {
-        session_close($store, $cookie);
-        return reply(200, array('ok' => true), array('Set-Cookie' => session_cookie('', 0)));
-    }
-
-    // Sign-in: the same OTP steps as stage 1, with the employees table and a session instead of Firebase
-    $body = json_body($rawBody);
-    $remember = isset($body['remember']) && $body['remember'] === true;
-    $ctx = array(
-        'config' => $config,
-        'http' => $http,
-        'dir' => $config['DATA_DIR'],
-        'now' => (int) floor($nowMs / 1000),
-        'nowMs' => $nowMs,
-        'secret' => $config['APP_SECRET'],
-        'account' => function ($email, $create) use ($store, $config) {
-            if (session_user($store, $config, $email) === null) throw new OtpFailure(404, otp_message('noAccount'));
-            return $email;
-        },
-        'signed_in' => function ($email, $unused) use ($store, $config, $remember, $nowMs) {
-            return array(
-                'cookie' => session_open($store, $config, $email, $remember, $nowMs),
-                'user' => session_user($store, $config, $email),
-            );
-        },
-    );
-    try {
-        if ($path === '/api/otp/request') return reply(200, otp_request($body, $ctx));
-        $result = otp_verify($body, $ctx);
-        return reply(200, array('user' => $result['user']), array('Set-Cookie' => $result['cookie']));
-    } catch (OtpFailure $e) {
-        return reply($e->status, array('error' => $e->getMessage()));
-    } catch (Exception $e) {
-        log_line('api sign-in failed: ' . get_class($e));
-        return reply(502, array('error' => otp_message('unavailable')));
-    }
+    session_close($store, $cookie);
+    return reply(200, array('ok' => true), array('Set-Cookie' => session_cookie('', 0)));
 }

@@ -15,7 +15,6 @@ function core_world($accounts = array('a@jaymartinsurance.co.th'), $mailReply = 
     $w['store'] = otp_store_open(temp_dir() . '/otp.sqlite');
     $w['config'] = array(
         'APP_ENV' => 'uat',
-        'OTP_FLOW' => 'core',
         'ALLOWED_EMAIL_DOMAIN' => 'jaymartinsurance.co.th',
         'OTP_HMAC_SECRET' => CORE_SECRET,
         'CORE_EMAIL_URL' => 'https://core-mail.test/send',
@@ -40,7 +39,7 @@ function core_world($accounts = array('a@jaymartinsurance.co.th'), $mailReply = 
     $signed = &$w['signed'];
     $w['signed_in'] = function ($email, $uid) use (&$signed) {
         $signed[] = $uid;
-        return array('token' => 'firebase-token-for-' . $uid);
+        return array('cookie' => 'deskos_session=for-' . $uid . '; HttpOnly', 'user' => array('email' => $email));
     };
     return $w;
 }
@@ -138,7 +137,8 @@ test('right code 200', function () {
     core_send($w, 'a@jaymartinsurance.co.th', CORE_T0);
     $reply = core_verify($w, 'A@jaymartinsurance.co.th', last_code($w, 'a@jaymartinsurance.co.th'), CORE_T0 + 30);
     eq($reply[0], 200);
-    eq(core_body($reply), array('ok' => true, 'token' => 'firebase-token-for-uid-a@jaymartinsurance.co.th'));
+    eq(core_body($reply), array('user' => array('email' => 'a@jaymartinsurance.co.th')));
+    eq($reply[1]['Set-Cookie'], 'deskos_session=for-uid-a@jaymartinsurance.co.th; HttpOnly');
 });
 
 test('session mode sets the cookie', function () {

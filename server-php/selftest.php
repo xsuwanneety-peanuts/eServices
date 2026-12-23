@@ -1,6 +1,6 @@
 <?php
 // For IT, on the server: php selftest.php
-// Checks PHP, the settings, the key file, the data folder, SQL Server (when set), Google and (when set) Claude.
+// Checks PHP, the settings, the data store and folder, SQL Server (when set), the OTP settings and (when set) Claude.
 // Prints only ✓ / ✗ and short reasons, never a secret.
 
 if (PHP_SAPI !== 'cli') {
@@ -31,36 +31,22 @@ try {
     exit(1);
 }
 
-check('OTP_API_URL set', $config['OTP_API_URL'] !== '');
 check('ALLOWED_ORIGINS set', $config['ALLOWED_ORIGINS'] !== '');
-// AUTH_MODE=session: data, sign-in and the bot use this server's own store; Firebase is not used
-$sessionMode = isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session';
-$sa = null;
-if ($sessionMode) {
-    echo "(Firebase not used here: AUTH_MODE=session)\n";
-    try {
-        $store = data_store($config);
-        check('data store opens (' . ($config['DB_DRIVER'] !== '' ? $config['DB_DRIVER'] : 'auto') . ')', true);
-        check('employees in the directory', count($store->rows('employees', 0)) > 0, 'import them or add them in Employee Directory');
-    } catch (Exception $e) {
-        check('data store opens', false, get_class($e) . ' ' . substr($e->getMessage(), 0, 40));
-    }
-} else {
-    check('key file readable', $config['SERVICE_ACCOUNT_JSON'] !== '', 'check SERVICE_ACCOUNT_FILE and its permissions');
-    try {
-        $sa = parse_service_account($config['SERVICE_ACCOUNT_JSON']);
-        check('key file is a service-account key (project ' . $sa['project_id'] . ')', true);
-    } catch (Exception $e) {
-        check('key file is a service-account key', false, $e->getMessage());
-    }
+try {
+    $store = data_store($config);
+    check('data store opens (' . ($config['DB_DRIVER'] !== '' ? $config['DB_DRIVER'] : 'auto') . ')', true);
+    check('employees in the directory', count($store->rows('employees', 0)) > 0, 'import them or add them in Employee Directory');
+} catch (Exception $e) {
+    check('data store opens', false, get_class($e) . ' ' . substr($e->getMessage(), 0, 40));
 }
+foreach (otp_problems($config) as $name) check($name . ' set', false, 'the OTP needs it');
 
 $dir = $config['DATA_DIR'];
 $probe = rtrim($dir, '/\\') . '/selftest.json';
 check('DATA_DIR writable', $dir !== '' && write_json_file($probe, array('ok' => true)), 'create it and let the server user write (IIS app pool, or user 10001 in Docker)');
 @unlink($probe);
 $webRoot = realpath(__DIR__);
-foreach (array('SERVICE_ACCOUNT_FILE' => $config['SERVICE_ACCOUNT_FILE'], 'DATA_DIR' => $dir) as $name => $path) {
+foreach (array('DATA_DIR' => $dir) as $name => $path) {
     $real = $path !== '' ? realpath($path) : false;
     check($name . ' outside the web folder', $real === false || stripos($real, $webRoot) !== 0, 'move it out of ' . $webRoot);
 }
@@ -80,21 +66,6 @@ if ($config['DB_SERVER'] !== '') {
 }
 
 $http = curl_http();
-if ($sa !== null) {
-    try {
-        google_access_token($sa, $http, $dir, time());
-        check('Google sign-in with the key', true);
-    } catch (Exception $e) {
-        check('Google sign-in with the key', false, get_class($e) . ' ' . substr($e->getMessage(), 0, 30));
-    }
-}
-try {
-    $res = call_user_func($http, 'POST', $config['OTP_API_URL'], array('Content-Type' => 'application/x-www-form-urlencoded'), '', 15);
-    check('Backoffice OTP API reachable (HTTP ' . $res['status'] . ')', true);
-} catch (Exception $e) {
-    check('Backoffice OTP API reachable', false, $e->getMessage());
-}
-
 if ($config['ANTHROPIC_API_KEY'] !== '') {
     $clock = function () {
         return microtime(true);

@@ -1,5 +1,5 @@
 <?php
-// Sign-ins held by the server (Task 2, AUTH_MODE=session). The browser keeps a random token in an
+// Sign-ins held by the server. The browser keeps a random token in an
 // HttpOnly cookie; the database keeps only its SHA-256 (sessions.id), so a copy of the table signs
 // no one in. Who someone is and their role come from the employees table on every request, so
 // switching an account off ends its sessions at once.

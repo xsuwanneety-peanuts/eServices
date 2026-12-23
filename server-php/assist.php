@@ -13,7 +13,7 @@ try {
 $clock = function () {
     return microtime(true);
 };
-// AUTH_MODE=session: who is asking comes from the session cookie (same store as /api/data)
+// Who is asking comes from the session cookie (same store as /api/data)
 $sessionUser = function () use ($config) {
     return current_user(array(
         'store' => data_store($config),

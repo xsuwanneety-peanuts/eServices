@@ -66,7 +66,6 @@ import {
 } from '../utils/vendorMaster';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
-import { syncUserDepartments } from '../utils/userDepartments';
 import { departmentsByEmail, handledBy, isOpenRequest, workLabel } from '../utils/workBoard';
 import {
   CORPORATE_DEPARTMENTS,
@@ -80,10 +79,9 @@ import { resolveStepApprover } from '../utils/approvers';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
-import { seedCollectionsOnce, useFirestoreCollection } from '../utils/firestoreCollection';
-import { where } from 'firebase/firestore';
+import { seedCollectionsOnce, useDataCollection } from '../utils/dataCollection';
 import { useAuth } from '../components/AuthGate';
-import { SEED_SAMPLE_DATA } from '../lib/firebase';
+import { SEED_SAMPLE_DATA } from '../lib/env';
 import { ServerError } from '../utils/serverApi';
 import { CustomFormInput, FORM_CODE_PREFIX } from '../utils/forms';
 
@@ -163,7 +161,7 @@ const isAdminRole = (user: UserPersona) =>
   user.role === 'admin' || user.role === 'director' || user.role === 'system_admin';
 
 // Who may open each screen. System-management screens need an individual admin sign-in;
-// the shared staff account cannot open them (and firestore.rules blocks its writes there).
+// the server refuses everyone else's writes there too (lib/data_rules.php).
 const canUserAccessTab = (isAdminLogin: boolean, tab: string): boolean =>
   !ADMIN_TABS.includes(tab) || isAdminLogin;
 
@@ -227,7 +225,7 @@ interface AppContextType {
   addEmployee: (employee: Omit<UserPersona, 'id' | 'avatar' | 'departmentName'>) => void;
   updateEmployee: (id: string, patch: Partial<Omit<UserPersona, 'id'>>) => void;
 
-  /** True once the shared data has loaded from Firestore. */
+  /** True once the shared data has loaded from the server. */
   dataReady: boolean;
 
   // Navigation
@@ -413,8 +411,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const { user, isAdminLogin: isBuiltInAdmin } = useAuth();
   const signedInEmail = (user.email ?? '').toLowerCase();
 
-  // Write failures (e.g. the staff account editing admin-only data) are reported, and the
-  // Firestore listener puts the shared data back the way it was
+  // Write failures (e.g. editing admin-only data) are reported, and the next read from the
+  // server puts the shared data back the way it was
   const handleWriteError = (error: unknown) => {
     const code = (error as { code?: string })?.code;
     // The DeskOS server explains in Thai why it refused (no permission, someone saved first)
@@ -430,8 +428,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  // Shared through Firestore: every device sees the same data
-  const [employees, setEmployees, employeesLoaded] = useFirestoreCollection<UserPersona>('employees', handleWriteError);
+  // Shared through the DeskOS server: every device sees the same data
+  const [employees, setEmployees, employeesLoaded] = useDataCollection<UserPersona>('employees', handleWriteError);
 
   // Each account is one employee: the directory entry with the same email as the sign-in
   const directoryEntry = employees.find(e => e.email.toLowerCase() === signedInEmail);
@@ -448,7 +446,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const devActingAs = devActAsAllowed && devActAsId ? employees.find(e => e.id === devActAsId && !e.disabled) : undefined;
   const linkedEmployee = devActingAs ?? (isDisabledAccount ? undefined : directoryEntry);
   const isLinkedAccount = !!linkedEmployee;
-  // Firestore rules give the role the same rights, from userDepartments (see userDepartments.ts)
+  // The server gives the role the same rights (lib/session.php)
   const isAdminLogin = devActingAs
     ? devActingAs.role === 'system_admin'
     : isBuiltInAdmin || linkedEmployee?.role === 'system_admin';
@@ -489,12 +487,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setFillingFormIdState(draft.formId);
   };
 
-  // Each person's drafts, read only by them (Firestore rules)
-  const draftScope = useMemo(
-    () => ({ key: signedInEmail, queries: [[where('createdBy', '==', signedInEmail)]] }),
-    [signedInEmail]
-  );
-  const [draftRows, setDraftRows] = useFirestoreCollection<RequestDraft>('requestDrafts', handleWriteError, draftScope);
+  // Each person's drafts (the server sends only their own)
+  const [draftRows, setDraftRows] = useDataCollection<RequestDraft>('requestDrafts', handleWriteError);
   const requestDrafts = useMemo(() => [...draftRows].sort((a, b) => b.savedAtMs - a.savedAtMs), [draftRows]);
 
   const saveRequestDraft = (
@@ -523,58 +517,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [formBuilder, setFormBuilder] = useState<{ deptId: DepartmentId; form: MenuItemPermission | null } | null>(
     null
   );
-  // Admins read every article. Everyone else asks only for what the Firestore rules let them
-  // read: articles for everyone, their own department's, and their own (a listener on the
-  // whole collection would be refused once any article is limited to another department).
-  const kbScope = useMemo(() => {
-    if (isAdminLogin) return undefined;
-    const dept = linkedEmployee?.departmentId;
-    return {
-      key: `${signedInEmail}|${dept ?? ''}`,
-      queries: [
-        [where('visibility', '==', 'all')],
-        [where('createdBy', '==', signedInEmail)],
-        // Articles of another department that were shared with this person by name
-        [where('sharedWith', 'array-contains', signedInEmail)],
-        ...(dept ? [[where('visibility', '==', 'department'), where('visibleDepartmentId', '==', dept)]] : []),
-      ],
-    };
-  }, [isAdminLogin, signedInEmail, linkedEmployee?.departmentId]);
-  const [kbArticles, setKbArticles] = useFirestoreCollection<KnowledgeArticle>(
+  // The server sends only the articles this person may read
+  const [kbArticles, setKbArticles] = useDataCollection<KnowledgeArticle>(
     'kbArticles',
-    handleWriteError,
-    kbScope
+    handleWriteError
   );
 
-  const [menuPermissions, setMenuPermissions, permissionsLoaded] = useFirestoreCollection<MenuItemPermission>(
+  const [menuPermissions, setMenuPermissions, permissionsLoaded] = useDataCollection<MenuItemPermission>(
     'menuPermissions',
     handleWriteError
   );
-  const [workflows, setWorkflows, workflowsLoaded] = useFirestoreCollection<WorkflowDefinition>(
+  const [workflows, setWorkflows, workflowsLoaded] = useDataCollection<WorkflowDefinition>(
     'workflows',
     handleWriteError
   );
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>(INITIAL_WORKFLOWS[0].id);
 
-  const [requests, setRequests, requestsLoaded] = useFirestoreCollection<DocumentRequest>('requests', handleWriteError);
-  // Until the Firestore rules with teamTasks are published, reading it is refused: say so in the
-  // console only, so nobody sees a warning on every sign-in
+  const [requests, setRequests, requestsLoaded] = useDataCollection<DocumentRequest>('requests', handleWriteError);
+  // A refused first read is only logged, so nobody sees a warning on every sign-in
   const teamTasksLoadedRef = useRef(false);
-  const [teamTasks, setTeamTasks, teamTasksLoaded] = useFirestoreCollection<TeamTask>('teamTasks', error => {
+  const [teamTasks, setTeamTasks, teamTasksLoaded] = useDataCollection<TeamTask>('teamTasks', error => {
     if (teamTasksLoadedRef.current) handleWriteError(error);
-    else console.warn('teamTasks not readable yet (publish the Firestore rules):', error);
+    else console.warn('teamTasks not readable:', error);
   });
   teamTasksLoadedRef.current = teamTasksLoaded;
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
 
   const [emailNotifications, setEmailNotifications, notificationsLoaded] =
-    useFirestoreCollection<ActionEmailNotification>('notifications', handleWriteError);
+    useDataCollection<ActionEmailNotification>('notifications', handleWriteError);
 
   const dataReady =
     employeesLoaded && permissionsLoaded && workflowsLoaded && requestsLoaded && notificationsLoaded;
 
-  // A brand-new Firebase project starts empty: the first admin sign-in fills it, once (a
-  // marker document prevents re-seeding after data is cleaned up). Development gets sample
+  // Empty data on a new server: the first admin sign-in fills it, once (a
+  // marker row prevents re-seeding after data is cleaned up). Development gets sample
   // employees and requests; production only gets the standard IT forms and their flows.
   useEffect(() => {
     if (!isAdminLogin) return;
@@ -628,18 +604,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       1100
     ).catch(handleWriteError);
   }, [isAdminLogin, employeesLoaded]);
-
-  // Keep the copy of each employee's department that Firestore rules read (see userDepartments.ts)
-  const departmentsKey = employees
-    .map(e => `${e.email.toLowerCase()}:${e.departmentId}:${e.disabled ? 1 : 0}:${e.role}`)
-    .sort()
-    .join('|');
-  useEffect(() => {
-    if (!isAdminLogin || !employeesLoaded) return;
-    // Refused until the Firestore rules that include userDepartments are published; it runs
-    // again on the next admin sign-in, so nobody needs to see the error
-    syncUserDepartments(employees).catch(error => console.warn('userDepartments not updated:', error));
-  }, [isAdminLogin, employeesLoaded, departmentsKey]);
 
   // ---- Employee Directory ----
   const departmentLabel = (deptId: DepartmentId) => {

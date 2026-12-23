@@ -5,7 +5,7 @@ import { FlaskConical, RotateCcw } from 'lucide-react';
 
 /**
  * Local development only (rendered when DEV_ACT_AS is true, left out of every build): pick an
- * employee to test as. Everything then behaves as that person; Firebase still sees your account.
+ * employee to test as. Everything then behaves as that person; the server still sees your account.
  */
 export const DevActAsBar: React.FC = () => {
   const { devActAs, employees, departments } = useApp();

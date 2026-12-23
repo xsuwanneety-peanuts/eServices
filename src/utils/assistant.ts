@@ -1,5 +1,3 @@
-import { auth } from '../lib/firebase';
-import { ON_SERVER } from '../lib/backend';
 import { KnowledgeArticle } from '../types';
 import { AssistantNote, buildContext } from './assistantPrompt';
 
@@ -12,8 +10,8 @@ export type { AssistantNote } from './assistantPrompt';
 // can already read, with their sign-in so nobody else can use the service.
 
 /** POST /assist on the company server: see server-php/lib/assist.php. */
-// A server build asks the same server (session cookie); otherwise VITE_ASSIST_URL with a Firebase token
-const ASSIST_URL = ON_SERVER ? '/assist' : (import.meta.env.VITE_ASSIST_URL ?? '');
+// The same server that serves the page, with the session cookie
+const ASSIST_URL = '/assist';
 
 export const MAX_URLS_PER_SOURCE = 20;
 
@@ -42,13 +40,7 @@ interface Sources {
 class AssistError extends Error {}
 
 const askServer = async <T>(body: Record<string, unknown>): Promise<T> => {
-  if (!ASSIST_URL) throw new AssistError('ยังไม่ได้ตั้งค่าที่อยู่ของ AI (VITE_ASSIST_URL) กรุณาติดต่อผู้ดูแลระบบ');
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (!ON_SERVER) {
-    const user = auth.currentUser;
-    if (!user) throw new AssistError('กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
-    headers.authorization = `Bearer ${await user.getIdToken()}`;
-  }
   const res = await fetch(ASSIST_URL, {
     method: 'POST',
     credentials: 'same-origin',

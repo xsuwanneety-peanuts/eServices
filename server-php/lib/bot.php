@@ -9,78 +9,10 @@
 define('TEAMS_BUDGET', 4.5);
 /** A late answer, posted through the Workflow, may take this long. */
 define('LATE_BUDGET', 27);
-/** Articles change rarely; reading them once every few minutes keeps answers fast. */
-define('ARTICLES_TTL', 300);
-
-/** Firestore's typed JSON (stringValue, mapValue, ...) as plain values. */
-function firestore_plain($value)
+/** Employee-written articles open to every department, from the server's own store. */
+function read_open_articles($config)
 {
-    if (!is_array($value)) return null;
-    if (array_key_exists('stringValue', $value)) return $value['stringValue'];
-    if (array_key_exists('integerValue', $value)) return (float) $value['integerValue'];
-    if (array_key_exists('doubleValue', $value)) return $value['doubleValue'];
-    if (array_key_exists('booleanValue', $value)) return $value['booleanValue'];
-    if (array_key_exists('timestampValue', $value)) return $value['timestampValue'];
-    if (array_key_exists('arrayValue', $value)) {
-        $list = array();
-        $values = isset($value['arrayValue']['values']) ? $value['arrayValue']['values'] : array();
-        foreach ($values as $item) $list[] = firestore_plain($item);
-        return $list;
-    }
-    if (array_key_exists('mapValue', $value)) {
-        return firestore_fields(isset($value['mapValue']['fields']) ? $value['mapValue']['fields'] : array());
-    }
-    return null;
-}
-
-function firestore_fields($fields)
-{
-    $out = array();
-    foreach ($fields as $key => $value) $out[$key] = firestore_plain($value);
-    return $out;
-}
-
-/**
- * Employee-written articles open to every department (visibility 'all'), read as the bot's own
- * account so the Firestore rules still apply. Cached for a few minutes.
- */
-function read_open_articles($config, $http, $dir, $now)
-{
-    // AUTH_MODE=session: the articles are in this server's own store, so no Firebase at all
-    if (isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session') return store_open_articles(data_store($config));
-    $path = cache_path($dir, 'articles');
-    $cached = read_json_file($path);
-    if ($cached !== null && isset($cached['at'], $cached['articles']) && $now - $cached['at'] < ARTICLES_TTL) {
-        return $cached['articles'];
-    }
-    $sa = parse_service_account($config['SERVICE_ACCOUNT_JSON']);
-    $idToken = bot_id_token($sa, $config['BOT_EMAIL'], $config['FIREBASE_API_KEY'], $http, $dir, $now);
-    $query = array('structuredQuery' => array(
-        'from' => array(array('collectionId' => 'kbArticles')),
-        'where' => array('fieldFilter' => array(
-            'field' => array('fieldPath' => 'visibility'),
-            'op' => 'EQUAL',
-            'value' => array('stringValue' => 'all'),
-        )),
-    ));
-    $rows = google_call($http, 'POST',
-        'https://firestore.googleapis.com/v1/projects/' . $sa['project_id'] . '/databases/(default)/documents:runQuery',
-        bearer_json($idToken), json_encode($query), 'articles');
-    $articles = array();
-    foreach ($rows as $row) {
-        if (!isset($row['document'])) continue;
-        $data = firestore_fields(isset($row['document']['fields']) ? $row['document']['fields'] : array());
-        $name = explode('/', $row['document']['name']);
-        $articles[] = array_merge($data, array(
-            'id' => end($name),
-            'title' => isset($data['title']) && is_string($data['title']) ? $data['title'] : '',
-            'summary' => isset($data['summary']) && is_string($data['summary']) ? $data['summary'] : '',
-            'sections' => isset($data['sections']) && is_array($data['sections']) ? $data['sections'] : array(),
-            'tags' => isset($data['tags']) && is_array($data['tags']) ? $data['tags'] : array(),
-        ));
-    }
-    write_json_file($path, array('at' => $now, 'articles' => $articles));
-    return $articles;
+    return store_open_articles(data_store($config));
 }
 
 /** Articles open to every department (visibility 'all', or none set) from the server's store. */
@@ -106,7 +38,7 @@ function store_open_articles($store)
 /** Ask Claude with the bot's rules and the open Knowledge Base. */
 function bot_ai_answer($question, $config, $http, $dir, $now, $deadline, $clock)
 {
-    $all = array_merge(read_open_articles($config, $http, $dir, $now), builtin_articles());
+    $all = array_merge(read_open_articles($config), builtin_articles());
     // Only the closest articles go to the AI; the titles of the rest let it point people to them
     $picked = relevant_articles($question, $all);
     $others = array();

@@ -3,20 +3,20 @@
 
 test('config: config.php wins when it exists', function () {
     $dir = temp_dir();
-    file_put_contents($dir . '/config.php', "<?php return array('OTP_API_URL' => 'https://file');");
-    $config = read_config($dir . '/config.php', array('OTP_API_URL' => 'https://env'));
-    eq($config['OTP_API_URL'], 'https://file');
+    file_put_contents($dir . '/config.php', "<?php return array('ALLOWED_ORIGINS' => 'https://file');");
+    $config = read_config($dir . '/config.php', array('ALLOWED_ORIGINS' => 'https://env'));
+    eq($config['ALLOWED_ORIGINS'], 'https://file');
     eq($config['DB_TRUST_CERT'], '1', 'defaults still filled in');
 });
 
 test('config: without config.php the settings come from the environment', function () {
     $dir = temp_dir();
     $config = read_config($dir . '/config.php', array(
-        'OTP_API_URL' => 'https://env',
+        'ALLOWED_ORIGINS' => 'https://env',
         'DATA_DIR' => '/var/lib/deskos',
         'PATH' => '/usr/bin',
     ));
-    eq($config['OTP_API_URL'], 'https://env');
+    eq($config['ALLOWED_ORIGINS'], 'https://env');
     eq($config['DATA_DIR'], '/var/lib/deskos');
     eq($config['ANTHROPIC_API_KEY'], '', 'unset ones are empty');
     ok(!isset($config['PATH']), 'other environment variables are not settings');
@@ -24,7 +24,7 @@ test('config: without config.php the settings come from the environment', functi
 
 test('config: an empty environment value counts as not set', function () {
     $dir = temp_dir();
-    $config = read_config($dir . '/config.php', array('OTP_API_URL' => 'https://env', 'DB_TRUST_CERT' => ''));
+    $config = read_config($dir . '/config.php', array('ALLOWED_ORIGINS' => 'https://env', 'DB_TRUST_CERT' => ''));
     eq($config['DB_TRUST_CERT'], '1');
 });
 
@@ -39,13 +39,9 @@ test('config: no config.php and no settings in the environment is an error', fun
     throw new Exception('expected an exception');
 });
 
-test('config: the service-account key is read from SERVICE_ACCOUNT_FILE', function () {
-    $dir = temp_dir();
-    file_put_contents($dir . '/key.json', '{"project_id":"p"}');
-    $config = read_config($dir . '/config.php', array('OTP_API_URL' => 'x', 'SERVICE_ACCOUNT_FILE' => $dir . '/key.json'));
-    eq($config['SERVICE_ACCOUNT_JSON'], '{"project_id":"p"}');
-    $missing = read_config($dir . '/config.php', array('OTP_API_URL' => 'x', 'SERVICE_ACCOUNT_FILE' => $dir . '/none.json'));
-    eq($missing['SERVICE_ACCOUNT_JSON'], '');
+test('config: Firebase settings are gone', function () {
+    $config = read_config(temp_dir() . '/config.php', array('DATA_DIR' => '/x', 'SERVICE_ACCOUNT_FILE' => '/k.json', 'AUTH_MODE' => 'firebase'));
+    foreach (array('SERVICE_ACCOUNT_FILE', 'SERVICE_ACCOUNT_JSON', 'FIREBASE_API_KEY', 'BOT_EMAIL', 'AUTH_MODE', 'OTP_FLOW', 'OTP_API_URL') as $name) ok(!isset($config[$name]), $name);
 });
 
 test('config: the database settings come from the environment too', function () {

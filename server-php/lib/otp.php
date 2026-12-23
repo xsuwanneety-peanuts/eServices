@@ -1,5 +1,5 @@
 <?php
-// Input checks, Backoffice OTP API replies and CORS (same rules as otp-worker/src/otp.ts). No network.
+// Sign-in messages, the sign-in error type and CORS for /assist. No network.
 
 /** Thai messages shown on the login page as they are. */
 function otp_messages()
@@ -20,52 +20,16 @@ function otp_message($key)
     return $all[$key];
 }
 
-/** The email trimmed and lower-cased, or null when it is not an email. */
-function normalize_email($raw)
+/** A refused sign-in step: the HTTP status and the Thai message shown as it is. */
+class OtpFailure extends Exception
 {
-    if (!is_string($raw)) return null;
-    $email = strtolower(trim($raw));
-    return preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/', $email) ? $email : null;
-}
+    public $status;
 
-/** Exactly six digits. */
-function is_otp($raw)
-{
-    return is_string($raw) && preg_match('/^\d{6}$/', $raw) === 1;
-}
-
-function backoffice_json($body)
-{
-    $data = json_decode((string) $body, true);
-    return is_array($data) ? $data : null;
-}
-
-function backoffice_message($data, $fallback)
-{
-    return isset($data['message']) && is_string($data['message']) && trim($data['message']) !== ''
-        ? $data['message']
-        : $fallback;
-}
-
-/** Reply to "send me a code": ok only with status 200 and a ref. */
-function parse_request_reply($body)
-{
-    $data = backoffice_json($body);
-    if ($data === null) return array('ok' => false, 'message' => otp_message('unavailable'));
-    $ref = isset($data['data']['ref']) ? $data['data']['ref'] : null;
-    $status = isset($data['status']) && is_numeric($data['status']) ? (int) $data['status'] : 0;
-    if ($status === 200 && is_string($ref) && $ref !== '') return array('ok' => true, 'ref' => $ref);
-    return array('ok' => false, 'message' => backoffice_message($data, otp_message('unavailable')));
-}
-
-/** Reply to "check this code": ok only with status 200 and message "success". */
-function parse_verify_reply($body)
-{
-    $data = backoffice_json($body);
-    if ($data === null) return array('ok' => false, 'message' => otp_message('unavailable'));
-    $status = isset($data['status']) && is_numeric($data['status']) ? (int) $data['status'] : 0;
-    if ($status === 200 && isset($data['message']) && $data['message'] === 'success') return array('ok' => true);
-    return array('ok' => false, 'message' => backoffice_message($data, otp_message('wrongOtp')));
+    public function __construct($status, $message)
+    {
+        parent::__construct($message);
+        $this->status = $status;
+    }
 }
 
 /** CORS headers for a listed origin; nothing for any other. */

@@ -1,8 +1,7 @@
 <?php
 // The new OTP's rules, in the order of the company manual (4.1 send-otp, 4.2 verify-otp).
 // $ctx: config, http, store (OtpStore), ip, ua, now (seconds), account($email, $create) -> uid or
-// OtpFailure, signed_in($email, $uid) -> array('token' => …) (stage 1) or array('cookie', 'user')
-// (session mode). Never logs or audits a code, a session token or the Core Email token.
+// OtpFailure, signed_in($email, $uid) -> array('cookie', 'user'). Never logs or audits a code, a session token or the Core Email token.
 
 function otp_core_messages()
 {
@@ -163,6 +162,5 @@ function otp_check($body, $ctx)
     }
     $result = call_user_func($ctx['signed_in'], $email, $uid);
     $audit(true, '');
-    if (isset($result['cookie'])) return reply(200, array('user' => $result['user']), array('Set-Cookie' => $result['cookie']));
-    return reply(200, array('ok' => true, 'token' => $result['token']));
+    return reply(200, array('user' => $result['user']), array('Set-Cookie' => $result['cookie']));
 }

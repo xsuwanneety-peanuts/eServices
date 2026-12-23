@@ -1,6 +1,6 @@
 <?php
 // Run before the server starts (docker/start.sh): exit 1, naming each missing setting, when the new
-// OTP is on (OTP_FLOW=core) without what it needs (company manual S9). Prints names, never values.
+// OTP is missing what it needs (company manual S9). Prints names, never values.
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);

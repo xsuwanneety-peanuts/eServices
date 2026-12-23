@@ -1,11 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DASHBOARD_TAB, DEPARTMENT_TAB, DOCS_TAB, useApp } from '../context/AppContext';
 import { useAuth } from './AuthGate';
-import { ENV_BADGE, FIREBASE_PROJECT_ID, IS_PRODUCTION } from '../lib/firebase';
-import { ON_SERVER } from '../lib/backend';
+import { ENV_BADGE, IS_PRODUCTION } from '../lib/env';
 
-// Where the data shown comes from (badge tooltip and backup file name)
-const DATA_SOURCE = ON_SERVER ? 'server' : FIREBASE_PROJECT_ID;
 import { DepartmentId } from '../types';
 import { DeptIcon } from './DeptIcon';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
@@ -92,13 +89,13 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
 
   const { user, signOutUser } = useAuth();
 
-  // Admin backup: everything shared in Firestore, as one JSON file saved by the browser
+  // Admin backup: everything shared on the server, as one JSON file saved by the browser
   const downloadBackup = () => {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
     const backup = {
       exportedAt: new Date().toISOString(),
       exportedBy: user.email,
-      dataSource: ON_SERVER ? 'deskos-server' : 'firebase:' + FIREBASE_PROJECT_ID,
+      dataSource: 'deskos-server',
       employees,
       menuPermissions,
       workflows,
@@ -108,7 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `deskos-backup-${DATA_SOURCE}-${stamp}.json`;
+    link.download = `deskos-backup-${stamp}.json`;
     link.click();
     URL.revokeObjectURL(url);
     setOpenMenu(null);
@@ -236,7 +233,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
           </button>
           {!IS_PRODUCTION && (
             <span
-              title={`ระบบทดสอบ (${ENV_BADGE}) — ข้อมูลจาก ${ON_SERVER ? 'เซิร์ฟเวอร์ DeskOS' : 'Firebase project ' + FIREBASE_PROJECT_ID}`}
+              title={`ระบบทดสอบ (${ENV_BADGE})`}
               className={`text-[10px] font-black tracking-wider px-1.5 py-0.5 rounded ${
                 ENV_BADGE === 'DEV' ? 'bg-amber-400 text-amber-950' : 'bg-sky-500 text-white'
               }`}

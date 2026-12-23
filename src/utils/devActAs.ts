@@ -1,13 +1,10 @@
 // "Test as another employee" for local development only: an admin signed in with OTP picks
 // anyone in the dev Employee Directory and the app behaves as that person (department, role,
-// approve buttons, the name that signs). Firebase still sees the admin's own account.
+// approve buttons, the name that signs). The server still sees the admin's own account.
 //
-// Three locks, all needed: the Vite dev server (`npm run dev`; a build sets DEV to false and the
-// switcher is left out of the bundle), the development settings, and the dev Firebase project.
-export const DEV_ACT_AS =
-  import.meta.env.DEV &&
-  import.meta.env.VITE_APP_ENV === 'development' &&
-  import.meta.env.VITE_FIREBASE_PROJECT_ID === 'e-service-mockup';
+// Two locks, both needed: the Vite dev server (`npm run dev`; a build sets DEV to false and the
+// switcher is left out of the bundle) and the development settings.
+export const DEV_ACT_AS = import.meta.env.DEV && import.meta.env.VITE_APP_ENV === 'development';
 
 const STORAGE_KEY = 'deskos:devActAs';
 
