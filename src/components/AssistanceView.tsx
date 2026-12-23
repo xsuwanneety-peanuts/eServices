@@ -41,6 +41,14 @@ interface ChatMessage {
   error?: boolean;
 }
 
+/**
+ * Link sources are hidden for now (decided 2026-12-23): the planned switch to the JMT bot cannot read
+ * links, so people should not get used to them. Saved links stay in the browser but are not shown or sent.
+ */
+const LINK_SOURCES_ENABLED = false;
+/** The links of a source that are used, none while link sources are hidden. */
+const usedUrls = (source: AssistantSource | undefined) => (LINK_SOURCES_ENABLED ? (source?.urls ?? []) : []);
+
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const DEFAULT_SOURCE = (): AssistantSource => ({ id: newId(), name: 'แหล่งข้อมูลของฉัน', urls: [], notes: [] });
 
@@ -80,7 +88,7 @@ export const AssistanceView: React.FC = () => {
   const endRef = useRef<HTMLDivElement>(null);
 
   const articles = useKb ? knowledgeArticles : [];
-  const urlCount = active?.urls.length ?? 0;
+  const urlCount = usedUrls(active).length;
   const noteCount = active?.notes.length ?? 0;
   const hasSources = articles.length > 0 || urlCount > 0 || noteCount > 0;
 
@@ -107,7 +115,7 @@ export const AssistanceView: React.FC = () => {
     setMessages(prev => [...prev, { id: newId(), sender: 'user', text: q }]);
     setBusy(true);
     try {
-      const answer = await askAssistant(q, { articles, urls: active?.urls ?? [], notes: active?.notes ?? [] });
+      const answer = await askAssistant(q, { articles, urls: usedUrls(active), notes: active?.notes ?? [] });
       setMessages(prev => [...prev, { id: newId(), sender: 'assistant', text: answer.text, urls: answer.urls }]);
     } catch (error) {
       console.warn('Assistant error:', error);
@@ -123,7 +131,7 @@ export const AssistanceView: React.FC = () => {
     if (loadingSuggestions || !hasSources) return;
     setLoadingSuggestions(true);
     try {
-      const list = await suggestQuestions({ articles, urls: active?.urls ?? [], notes: active?.notes ?? [] });
+      const list = await suggestQuestions({ articles, urls: usedUrls(active), notes: active?.notes ?? [] });
       setSuggestions(list);
       if (list.length === 0) showToast('ยังคิดคำถามแนะนำไม่ได้ ลองพิมพ์คำถามเองได้เลย', 'info');
     } catch (error) {
@@ -330,7 +338,7 @@ const PersonalSources: React.FC<{
   onChange: (change: (s: AssistantSource) => AssistantSource) => void;
 }> = ({ sources, active, onSelect, onAdd, onRename, onDelete, onChange }) => {
   const { showToast } = useApp();
-  const [tab, setTab] = useState<'urls' | 'notes'>('urls');
+  const [tab, setTab] = useState<'urls' | 'notes'>(LINK_SOURCES_ENABLED ? 'urls' : 'notes');
   const [url, setUrl] = useState('');
   const [noteTitle, setNoteTitle] = useState('');
   const [noteBody, setNoteBody] = useState('');
@@ -419,7 +427,7 @@ const PersonalSources: React.FC<{
           >
             {sources.map(s => (
               <option key={s.id} value={s.id}>
-                {s.name} ({s.urls.length + s.notes.length})
+                {s.name} ({usedUrls(s).length + s.notes.length})
               </option>
             ))}
           </select>
@@ -437,7 +445,9 @@ const PersonalSources: React.FC<{
               if (
                 await askConfirm({
                   title: `ลบชุด "${active.name}"?`,
-                  message: `ลิงก์ ${active.urls.length} รายการ และข้อความ ${active.notes.length} รายการในชุดนี้จะหายไป`,
+                  message: LINK_SOURCES_ENABLED
+                    ? `ลิงก์ ${active.urls.length} รายการ และข้อความ ${active.notes.length} รายการในชุดนี้จะหายไป`
+                    : `ข้อความ ${active.notes.length} รายการในชุดนี้จะหายไป`,
                   confirmLabel: 'ลบชุดนี้',
                   danger: true,
                 })
@@ -453,18 +463,20 @@ const PersonalSources: React.FC<{
         </div>
       )}
 
-      <div className="flex gap-1 p-1 rounded-xl bg-slate-100">
-        <button type="button" onClick={() => setTab('urls')} className={tabClass(tab === 'urls')}>
-          <Link2 className="w-3.5 h-3.5" />
-          ลิงก์ ({active.urls.length})
-        </button>
-        <button type="button" onClick={() => setTab('notes')} className={tabClass(tab === 'notes')}>
-          <FileText className="w-3.5 h-3.5" />
-          วางข้อความ ({active.notes.length})
-        </button>
-      </div>
+      {LINK_SOURCES_ENABLED && (
+        <div className="flex gap-1 p-1 rounded-xl bg-slate-100">
+          <button type="button" onClick={() => setTab('urls')} className={tabClass(tab === 'urls')}>
+            <Link2 className="w-3.5 h-3.5" />
+            ลิงก์ ({active.urls.length})
+          </button>
+          <button type="button" onClick={() => setTab('notes')} className={tabClass(tab === 'notes')}>
+            <FileText className="w-3.5 h-3.5" />
+            วางข้อความ ({active.notes.length})
+          </button>
+        </div>
+      )}
 
-      {tab === 'urls' ? (
+      {LINK_SOURCES_ENABLED && tab === 'urls' ? (
         <div className="space-y-2">
           <form
             onSubmit={e => {
