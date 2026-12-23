@@ -18,12 +18,12 @@ BACKEND=server OTP_FLOW=core bash scripts/ship-image.sh
 
 ## (b) นำข้อมูลเข้า (เว็บเดิมยังเปิดอยู่)
 
-เปิดเวอร์ชันใหม่แบบชั่วคราวเพื่อใช้เครื่องมือ โดยใช้ที่เก็บข้อมูลจริง `deskos_deskos-data`:
+เปิดเวอร์ชันใหม่แบบชั่วคราวเพื่อใช้เครื่องมือ ผ่าน `docker compose run` (ไม่เปิดพอร์ต ไม่แตะ deskos-app ที่รันอยู่)
+ใช้ที่เก็บข้อมูลจริง เครือข่ายเดิม และอ่าน `.env.prod` แบบเดียวกับเว็บจริง:
 
 ```
-NEW=deskos:<แท็กใหม่>
-run() { docker run --rm --env-file .env.prod -e DB_DRIVER=sqlite -v deskos_deskos-data:/var/lib/deskos \
-  -v "$PWD/secrets/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro" "$NEW" php /var/www/app/tools/"$@"; }
+run() { DESKOS_IMAGE_TAG=<แท็กใหม่> docker compose run --rm --no-deps -T -e AUTH_MODE=session -e DB_DRIVER=sqlite \
+  app php /var/www/app/tools/"$@"; }
 run export-firestore.php /var/lib/deskos/export.json
 run import-firestore.php /var/lib/deskos/export.json --dry-run
 run import-firestore.php /var/lib/deskos/export.json
@@ -84,5 +84,25 @@ DESKOS_IMAGE_TAG=<แท็กเดิม> docker compose up -d --no-deps app
 
 ## บันทึกการซ้อม
 
-ซ้อมในคอนเทนเนอร์แยก `deskos-rehearsal` ที่มีที่เก็บข้อมูลของตัวเอง เว็บจริงจึงไม่ถูกสลับ
-(เติมหลังซ้อม: วันที่ เวลาแต่ละขั้น และสิ่งที่ต้องแก้)
+**23 ธ.ค. 2026** ซ้อมในคอนเทนเนอร์แยก `deskos-rehearsal` (พอร์ต 127.0.0.1:8002, ที่เก็บข้อมูลของตัวเอง) เว็บจริงไม่ถูกสลับ
+ใช้เวลาจริงรวมประมาณ 45 นาที ส่วนใหญ่เป็นการหาสาเหตุ 2 ข้อด้านล่าง
+
+| ขั้น | เวลา | ผล |
+|---|---|---|
+| ส่งเวอร์ชันขึ้น .41 | 20 วิ | ผ่าน |
+| export จาก Firebase | 4 วิ | คำร้อง 13, ฉบับร่าง 2, ไฟล์ 2, พนักงาน 12, แจ้งเตือน 20, งานทีม 24, สิทธิ์เมนู 11, flow 11, บทความ 6, meta 11 |
+| dry-run + import | 1 วิ | ตัวเลขตรงกับ export ทุกตาราง นำเข้าซ้ำได้ตัวเลขเดิม |
+| ล็อกอิน OTP (อีเมลจริง) | — | ผ่าน หลังแก้ 2 ข้อด้านล่าง |
+| เห็นข้อมูลครบ | — | 13 คำร้อง 2 ฉบับร่าง ไม่มีข้อมูลตัวอย่างเพิ่มเข้ามา |
+| ดาวน์โหลดไฟล์แนบเดิม | — | 2 ไฟล์ได้ครบ |
+| ส่งคำร้องใหม่ | — | ได้ TICKET-2026-00004 ต่อจากเลขเดิม |
+| ผู้ช่วย AI | — | ตอบได้ |
+| สำรองข้อมูล | ทันที | ได้ `deskos-20261223.sqlite` |
+| LeaveOS / Daily Dashboard / DeskOS จริง | ตลอดการซ้อม | 200 ทุกครั้ง หน่วยความจำว่าง ~2.3 GB |
+| เก็บกวาด | — | ลบคอนเทนเนอร์ ที่เก็บข้อมูลซ้อม (รวมไฟล์ export) ไฟล์ค่าตั้งชั่วคราว และอิมเมจซ้อมแล้ว |
+
+สิ่งที่พบและแก้แล้ว
+1. **`docker run --env-file` อ่านค่าต่างจาก compose**: ใน `.env.prod` token ของ Core Email อยู่ในเครื่องหมายคำพูด compose ตัดออก แต่ `docker run` ไม่ตัด ส่งอีเมลจึงได้ 401 → คู่มือข้อ (b) เปลี่ยนเป็น `docker compose run` แล้ว
+2. **คอนเทนเนอร์ที่อยู่นอกเครือข่าย `deskos_default` หาที่อยู่ Core Email ผิด** (ใช้ DNS 8.8.8.8 ได้ IP ภายนอก แทน 192.168.20.21 จาก /etc/hosts ของเครื่อง) → `docker compose run` ใช้เครือข่ายเดิมจึงไม่เจอปัญหานี้
+
+ยังไม่ได้ซ้อม: ข้อ (c)–(d) สลับเว็บจริง และการรันคำสั่ง `docker compose run` ในข้อ (b) ตัวจริง (ใช้กลไกเดียวกับเว็บจริง)
