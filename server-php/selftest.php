@@ -81,7 +81,6 @@ if ($config['ANTHROPIC_API_KEY'] !== '') {
     echo bot_uses_jmt($config) ? "(Teams bot answers through the JMT Bot API)\n" : "(Teams bot answers with Claude)\n";
     check('TEAMS_HMAC_SECRET set', $config['TEAMS_HMAC_SECRET'] !== '');
     check('TEAMS_WORKFLOW_URL set', $config['TEAMS_WORKFLOW_URL'] !== '', 'without it answers must fit in 4.5 seconds');
-    check('built-in articles (data/knowledge.json)', count(builtin_articles()) > 0);
 } else {
     echo "(Teams bot and Assistance not set up here: ANTHROPIC_API_KEY is empty)\n";
 }

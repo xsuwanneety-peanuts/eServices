@@ -80,7 +80,7 @@ function jmt_answer($question, $config, $http, $deadline, $clock)
 function bot_ai_answer($question, $config, $http, $dir, $now, $deadline, $clock)
 {
     if (bot_uses_jmt($config)) return jmt_answer($question, $config, $http, $deadline, $clock);
-    $all = array_merge(read_open_articles($config), builtin_articles());
+    $all = read_open_articles($config);
     // Only the closest articles go to the AI; the titles of the rest let it point people to them
     $picked = relevant_articles($question, $all);
     $others = array();

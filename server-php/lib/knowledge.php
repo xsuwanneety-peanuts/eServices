@@ -103,9 +103,3 @@ function build_context($articles)
     return implode("\n\n---\n\n", $sections);
 }
 
-/** The built-in articles exported by `npm run export:knowledge`. */
-function builtin_articles()
-{
-    $data = json_decode((string) @file_get_contents(dirname(__DIR__) . '/data/knowledge.json'), true);
-    return is_array($data) ? $data : array();
-}

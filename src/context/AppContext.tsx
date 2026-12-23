@@ -64,7 +64,6 @@ import {
   vendorDetails,
   vendorTitle,
 } from '../utils/vendorMaster';
-import { KNOWLEDGE_ARTICLES } from '../data/knowledgeBase';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
 import { departmentsByEmail, handledBy, isOpenRequest, workLabel } from '../utils/workBoard';
 import {
@@ -700,7 +699,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (article.sharedWith ?? []).includes(signedInEmail) ||
     (isLinkedAccount && currentUser.departmentId === article.visibleDepartmentId);
   const knowledgeArticles = useMemo(
-    () => [...kbArticles.filter(canReadArticle), ...KNOWLEDGE_ARTICLES],
+    () => kbArticles.filter(canReadArticle),
     [kbArticles, isAdminLogin, signedInEmail, isLinkedAccount, currentUser.departmentId]
   );
 
