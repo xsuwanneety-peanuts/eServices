@@ -106,3 +106,17 @@ DESKOS_IMAGE_TAG=<แท็กเดิม> docker compose up -d --no-deps app
 2. **คอนเทนเนอร์ที่อยู่นอกเครือข่าย `deskos_default` หาที่อยู่ Core Email ผิด** (ใช้ DNS 8.8.8.8 ได้ IP ภายนอก แทน 192.168.20.21 จาก /etc/hosts ของเครื่อง) → `docker compose run` ใช้เครือข่ายเดิมจึงไม่เจอปัญหานี้
 
 ยังไม่ได้ซ้อม: ข้อ (c)–(d) สลับเว็บจริง และการรันคำสั่ง `docker compose run` ในข้อ (b) ตัวจริง (ใช้กลไกเดียวกับเว็บจริง)
+
+## บันทึกวันย้ายจริง
+
+**23 ธ.ค. 2026 10:21** deskos บน .41 ใช้ `deskos:2026-12-23-5124498` (SQLite + `APP_ENV=production`) ยืนยัน deploy จาก Wi-Fi บริษัท
+เวอร์ชันก่อนหน้า `deskos:2026-12-22-f4823c8` จดไว้ใน `/root/deskos/cutover-prev.txt` ค่าตั้งเดิมอยู่ที่ `.env.prod.before-cutover`
+
+- ยังไม่มีการใช้งานจริง จึงเริ่มข้อมูลใหม่: นำเข้าเฉพาะ employees 12, menuPermissions 11, workflows 11, kbArticles 6, meta 11
+  (ไม่เอา requests, requestDrafts, requestFiles, notifications, teamTasks) เลขคำร้องจึงเริ่มที่ 1
+- ตรวจแล้ว: ล็อกอิน OTP อีเมลจริง, ข้อมูลตั้งต้นครบ, หน้าเว็บไม่เรียก Firebase, LeaveOS และ Daily Dashboard ปกติ
+
+สิ่งที่เรียนรู้ระหว่างทำ (ใช้ตอนทำครั้งต่อไป เช่นขึ้น deskos-uat)
+- สคริปต์ที่ส่งผ่าน `ssh ... bash -s` ถ้ามี `docker compose run` อยู่ข้างใน ต้องใส่ `< /dev/null` ไม่งั้นมันกินคำสั่งที่เหลือของสคริปต์
+- `diff` คืนค่า 1 เมื่อไฟล์ต่างกัน สคริปต์ที่ใช้ `set -e -o pipefail` จะหยุดตรงนั้น
+- ป้ายสภาพแวดล้อมบนเว็บมาจาก `VITE_APP_ENV` ตอนสร้าง image (`APP_ENV=uat bash scripts/ship-image.sh` สำหรับ UAT ค่าเริ่มต้นคือ production ไม่มีป้าย)
