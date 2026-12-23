@@ -17,7 +17,8 @@ done
 [ "${DESKOS_SKIP_PULL:-}" = 1 ] || git pull --ff-only
 
 commit=$(git rev-parse --short HEAD)
-TAG=$(docker image ls deskos --format '{{.Tag}}' | grep -E -- "-${commit}\$" | sort | tail -1 || true)
+# The newest image for this commit (several can exist, e.g. rebuilt with other settings): by build time, not by name
+TAG=$(docker image ls deskos --format '{{.CreatedAt}}|{{.Tag}}' | grep -E -- "-${commit}\$" | sort | tail -1 | cut -d'|' -f2 || true)
 [ -n "$TAG" ] || { echo "no image deskos:*-$commit here: on a PC run  bash scripts/ship-image.sh  first"; exit 1; }
 
 subnet=$(grep -E '^DESKOS_SUBNET=' .env | cut -d= -f2- || true)
