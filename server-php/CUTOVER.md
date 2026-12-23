@@ -1,21 +1,39 @@
 # ย้ายข้อมูล DeskOS จาก Firebase มาไว้บนเซิร์ฟเวอร์บริษัท (192.168.30.41)
 
-ขั้นตอนวันย้ายจริง ทำตามลำดับ ทุกคำสั่งรันบนเครื่อง .41 ในโฟลเดอร์ `/root/deskos` เว้นแต่จะบอกไว้
+ทำตามลำดับ คำสั่งรันบน .41 ในโฟลเดอร์ `/root/deskos` เว้นแต่จะบอกไว้
+ตัวนำเข้าข้อมูลมีเฉพาะในเวอร์ชันใหม่ จึงต้องส่งเวอร์ชันใหม่ขึ้นเครื่องก่อน แล้วใช้มันนำเข้าข้อมูลขณะที่เว็บเดิมยังเปิดอยู่
 
 ก่อนเริ่ม
-- ตกลงเวลากับผู้ใช้ (ช่วงที่ไม่มีคนส่งคำร้อง) แจ้งพนักงานว่า "งดใช้ DeskOS ช่วง ... น."
-- จดแท็กอิมเมจที่ใช้อยู่ตอนนี้ไว้ (ใช้ตอนถอยกลับ): `docker inspect deskos-app --format '{{.Config.Image}}'`
-- สำรอง `.env.prod` ไว้: `cp .env.prod .env.prod.before-cutover`
+- ตกลงเวลากับผู้ใช้ และแจ้งพนักงานว่า "งดใช้ DeskOS ช่วง ... น." (คำร้องที่ส่งหลังดึงข้อมูลจะไม่ถูกย้าย)
+- จดแท็กที่ใช้อยู่ไว้ถอยกลับ: `docker inspect deskos-app --format '{{.Config.Image}}'`
+- สำรองค่าตั้ง: `cp -p .env.prod .env.prod.before-cutover`
 
-## (a) สร้างอิมเมจแบบใช้ข้อมูลบนเซิร์ฟเวอร์
+## (a) สร้างเวอร์ชันใหม่แล้วส่งขึ้น .41 (ยังไม่เปิดใช้)
 
-บนเครื่องพัฒนา (WSL `/root/deskos-build`):
+บนเครื่องพัฒนา (WSL `/root/deskos-build`) โค้ดต้อง merge และ push แล้ว:
 
 ```
 BACKEND=server OTP_FLOW=core bash scripts/ship-image.sh
 ```
 
-## (b) ตั้งค่าเซิร์ฟเวอร์ (`.env.prod`)
+## (b) นำข้อมูลเข้า (เว็บเดิมยังเปิดอยู่)
+
+เปิดเวอร์ชันใหม่แบบชั่วคราวเพื่อใช้เครื่องมือ โดยใช้ที่เก็บข้อมูลจริง `deskos_deskos-data`:
+
+```
+NEW=deskos:<แท็กใหม่>
+run() { docker run --rm --env-file .env.prod -e DB_DRIVER=sqlite -v deskos_deskos-data:/var/lib/deskos \
+  -v "$PWD/secrets/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro" "$NEW" php /var/www/app/tools/"$@"; }
+run export-firestore.php /var/lib/deskos/export.json
+run import-firestore.php /var/lib/deskos/export.json --dry-run
+run import-firestore.php /var/lib/deskos/export.json
+```
+
+- บรรทัด `project` ต้องเป็น `e-service-uat-e8402`
+- จำนวนตอน export กับตอน import ต้องตรงกัน (ไฟล์แนบ 1 ไฟล์อาจเก็บเป็นหลายชิ้นใน requestFiles / kbFiles ตัวเลข files จึงอาจน้อยกว่า)
+- นำเข้าซ้ำได้ แต่ **ห้ามนำเข้าซ้ำหลังเปิดใช้จริงแล้ว** เพราะจะทับสิ่งที่พนักงานแก้ไป
+
+## (c) เปลี่ยนค่าตั้ง (`.env.prod`)
 
 ```
 AUTH_MODE=session
@@ -23,39 +41,28 @@ DB_DRIVER=sqlite
 OTP_FLOW=core
 ```
 
-ค่าที่ต้องมีอยู่แล้ว: `APP_SECRET`, `ADMIN_EMAILS`, `ALLOWED_ORIGINS` (มี `https://deskos.jaymartinsurance.co.th`), ค่า Core Email
-ไฟล์ฐานข้อมูลจะอยู่ที่ `/var/lib/deskos/deskos.sqlite` ใน volume `deskos-data` (ไฟล์แนบอยู่ที่ `/var/lib/deskos/files`)
+ต้องมีค่าอยู่แล้ว: `APP_SECRET`, `ADMIN_EMAILS`, `ALLOWED_ORIGINS` (มี `https://deskos.jaymartinsurance.co.th`) และค่า Core Email
 
-## (c) ย้ายข้อมูล
-
-1. ส่งออกข้อมูลล่าสุดจาก Firebase (`e-service-uat-e8402`) เป็นไฟล์ JSON บนเครื่องพัฒนา แล้วคัดลอกขึ้น .41 ไปไว้ใน volume
-   (`docker cp export.json deskos-app:/var/lib/deskos/import/export.json`)
-2. ลองก่อน ไม่เขียนอะไร:
-   `docker exec deskos-app php /var/www/app/tools/import-firestore.php /var/lib/deskos/import/export.json --dry-run`
-   ตัวเลขแต่ละตารางต้องตรงกับจำนวนเอกสารใน Firebase
-3. นำเข้าจริง (รันซ้ำได้ ข้อมูลจะถูกแทนที่ ไม่ซ้ำ):
-   `docker exec deskos-app php /var/www/app/tools/import-firestore.php /var/lib/deskos/import/export.json`
-4. ลบไฟล์ export ออกจากเซิร์ฟเวอร์หลังเช็กเสร็จ (มีอีเมลพนักงานอยู่ข้างใน)
-
-## (d) ขึ้นอิมเมจใหม่
+## (d) เปิดใช้เวอร์ชันใหม่
 
 ```
 bash scripts/deploy.sh
 ```
 
-แล้วยืนยันภายใน 180 วินาทีจากเครื่องพัฒนา (คำสั่ง confirm-deploy) ถ้า deploy.sh เลือกแท็กผิด ให้ขึ้นเองด้วย
-`DESKOS_IMAGE_TAG=<แท็กใหม่> docker compose up -d --no-deps app`
+ยืนยันภายใน 180 วินาทีจากเครื่องที่ต่อ Wi-Fi บริษัท (`confirm-deploy.sh`)
+ถ้าไม่ได้ยืนยัน ระบบจะกลับไปเวอร์ชันเดิมเอง แต่ **ค่าตั้งไม่กลับเอง** ต้องทำข้อ (h) ให้ครบด้วย
 
-## (e) ตรวจหลังขึ้น
+## (e) ตรวจหลังเปิดใช้
 
-- [ ] จำนวนข้อมูลตรงกับ dry-run (ดูหน้า "คำร้องทั้งหมด" และ Employee Directory)
+- [ ] จำนวนคำร้องและพนักงานตรงกับตอนนำเข้า
 - [ ] ล็อกอินด้วย OTP ได้ รีเฟรชแล้วยังอยู่
 - [ ] ส่งคำร้องใหม่ได้ และได้เลขต่อจากเลขเดิม
 - [ ] อนุมัติได้ คนถัดไปเห็นภายใน 12 วินาที
-- [ ] ดาวน์โหลดไฟล์แนบเดิมได้ แนบไฟล์ใหม่ได้
+- [ ] ดาวน์โหลดไฟล์แนบเดิมได้ แนบไฟล์ใหม่ได้ (ลองไฟล์เกือบ 5 MB)
 - [ ] หน้าผู้ช่วย AI ตอบได้
-- [ ] LeaveOS และ GWP บนเครื่องเดียวกันยังตอบ 200 (ไม่กระทบระบบอื่น)
-- [ ] วันถัดไปมีไฟล์สำรอง `/var/lib/deskos/backups/deskos-YYYYMMDD.sqlite` (ทำทุกคืนช่วงตี 2)
+- [ ] LeaveOS และ Daily Dashboard ยังเปิดได้
+- [ ] สั่งสำรองข้อมูลได้: `docker exec deskos-app php /var/www/app/tools/backup.php` (ปกติทำเองทุกคืนช่วงตี 2)
+- [ ] ลบไฟล์ export: `docker exec deskos-app rm /var/lib/deskos/export.json` (มีข้อมูลพนักงาน)
 
 ## (f) ปิด Email-to-Ticket
 
@@ -63,16 +70,19 @@ bash scripts/deploy.sh
 
 ## (g) แจ้งพนักงาน
 
-ลิงก์ใหม่ `https://deskos.jaymartinsurance.co.th` และบอกว่าเลิกใช้ลิงก์ GitHub Pages
+ลิงก์ใหม่ `https://deskos.jaymartinsurance.co.th` และเลิกใช้ลิงก์ GitHub Pages
 
 ## (h) ถอยกลับ (ภายใน 2 วันแรกเท่านั้น)
 
-1. `cp .env.prod.before-cutover .env.prod` (กลับเป็น `AUTH_MODE=firebase`)
-2. `DESKOS_IMAGE_TAG=<แท็กที่จดไว้> docker compose up -d --no-deps app`
-3. แจ้งพนักงานกลับไปใช้ลิงก์เดิม คำร้องที่ส่งหลังวันย้ายต้องส่งใหม่ (ข้อมูลไม่ไหลกลับ Firebase)
+```
+cp -p .env.prod.before-cutover .env.prod
+DESKOS_IMAGE_TAG=<แท็กเดิม> docker compose up -d --no-deps app
+```
 
-หลัง 2 วัน Firebase ไม่ใช่ทางถอยแล้ว ถ้ามีปัญหาให้แก้บนเซิร์ฟเวอร์ และใช้ไฟล์สำรองรายคืนแทน
+แจ้งพนักงานกลับไปใช้ลิงก์เดิม คำร้องที่ส่งหลังวันย้ายต้องส่งใหม่ (ข้อมูลไม่ไหลกลับ Firebase)
+หลัง 2 วันให้แก้บนเซิร์ฟเวอร์ และใช้ไฟล์สำรองรายคืนแทน
 
 ## บันทึกการซ้อม
 
-(เติมหลังซ้อมบน .41: วันที่ ระยะเวลาแต่ละขั้น และสิ่งที่ต้องแก้)
+ซ้อมในคอนเทนเนอร์แยก `deskos-rehearsal` ที่มีที่เก็บข้อมูลของตัวเอง เว็บจริงจึงไม่ถูกสลับ
+(เติมหลังซ้อม: วันที่ เวลาแต่ละขั้น และสิ่งที่ต้องแก้)
