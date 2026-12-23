@@ -33,13 +33,26 @@ try {
 
 check('OTP_API_URL set', $config['OTP_API_URL'] !== '');
 check('ALLOWED_ORIGINS set', $config['ALLOWED_ORIGINS'] !== '');
-check('key file readable', $config['SERVICE_ACCOUNT_JSON'] !== '', 'check SERVICE_ACCOUNT_FILE and its permissions');
+// AUTH_MODE=session: data, sign-in and the bot use this server's own store; Firebase is not used
+$sessionMode = isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session';
 $sa = null;
-try {
-    $sa = parse_service_account($config['SERVICE_ACCOUNT_JSON']);
-    check('key file is a service-account key (project ' . $sa['project_id'] . ')', true);
-} catch (Exception $e) {
-    check('key file is a service-account key', false, $e->getMessage());
+if ($sessionMode) {
+    echo "(Firebase not used here: AUTH_MODE=session)\n";
+    try {
+        $store = data_store($config);
+        check('data store opens (' . ($config['DB_DRIVER'] !== '' ? $config['DB_DRIVER'] : 'auto') . ')', true);
+        check('employees in the directory', count($store->rows('employees', 0)) > 0, 'import them or add them in Employee Directory');
+    } catch (Exception $e) {
+        check('data store opens', false, get_class($e) . ' ' . substr($e->getMessage(), 0, 40));
+    }
+} else {
+    check('key file readable', $config['SERVICE_ACCOUNT_JSON'] !== '', 'check SERVICE_ACCOUNT_FILE and its permissions');
+    try {
+        $sa = parse_service_account($config['SERVICE_ACCOUNT_JSON']);
+        check('key file is a service-account key (project ' . $sa['project_id'] . ')', true);
+    } catch (Exception $e) {
+        check('key file is a service-account key', false, $e->getMessage());
+    }
 }
 
 $dir = $config['DATA_DIR'];

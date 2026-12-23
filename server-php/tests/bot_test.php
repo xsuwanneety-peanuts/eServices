@@ -288,3 +288,31 @@ test('Firestore typed values become plain values', function () {
         'z' => array('nullValue' => null),
     )), array('s' => 'a', 'n' => 3.0, 'b' => true, 'l' => array('x'), 'm' => array('k' => 'v'), 'e' => array(), 'z' => null));
 });
+
+// ---- session mode: articles from the server's own store, no Firebase ----
+
+test('bot in session mode reads open articles from SQLite and never calls Google', function () {
+    $dir = temp_dir();
+    $config = bot_config($dir);
+    $config['AUTH_MODE'] = 'session';
+    $config['DB_DRIVER'] = 'sqlite';
+    $config['DB_SERVER'] = '';
+    $store = data_store($config);
+    $store->put('kb_articles', array('id' => 'open', 'data' => array('id' => 'open', 'title' => 'ระเบียบการลาป่วยของบริษัท',
+        'summary' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์', 'tags' => array('ลา'), 'visibility' => 'all')));
+    $store->put('kb_articles', array('id' => 'nofield', 'data' => array('id' => 'nofield', 'title' => 'บทความไม่มีช่องการมองเห็น')));
+    $store->put('kb_articles', array('id' => 'hr', 'data' => array('id' => 'hr', 'title' => 'เงินเดือนลับฝ่ายบุคคล',
+        'visibility' => 'department', 'visibleDepartmentId' => 'hr')));
+    $store->put('kb_articles', array('id' => 'gone', 'data' => array('id' => 'gone', 'title' => 'บทความที่ลบแล้ว', 'visibility' => 'all')));
+    $store->remove('kb_articles', 'gone');
+    $calls = array();
+    $answer = bot_answer('ลาป่วยต้องมีใบรับรองแพทย์ไหม', $config, bot_world(array(claude_reply('ok')), $calls), $dir, 1000, 30, fixed_clock());
+    eq($answer, 'ok');
+    eq(count(calls_matching($calls, 'googleapis')), 0, 'no Google or Firestore call');
+    $asked = calls_matching($calls, 'api.anthropic.com');
+    $text = json_decode($asked[0]['body'], true)['messages'][0]['content'];
+    ok(strpos($text, 'ระเบียบการลาป่วยของบริษัท') !== false, 'open article sent');
+    ok(strpos($text, 'บทความไม่มีช่องการมองเห็น') !== false, 'no visibility field counts as all');
+    ok(strpos($text, 'เงินเดือนลับฝ่ายบุคคล') === false, 'department-only article not sent');
+    ok(strpos($text, 'บทความที่ลบแล้ว') === false, 'deleted article not sent');
+});
