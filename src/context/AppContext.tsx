@@ -65,6 +65,7 @@ import {
   vendorTitle,
 } from '../utils/vendorMaster';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
+import type { FileText } from '../utils/fileText';
 import { departmentsByEmail, handledBy, isOpenRequest, workLabel } from '../utils/workBoard';
 import {
   CORPORATE_DEPARTMENTS,
@@ -203,6 +204,8 @@ export interface KnowledgeArticleInput {
   /** Attachments already saved that the author kept. */
   keptAttachments: KbAttachment[];
   newFiles: File[];
+  /** The words read from each new file (same order as newFiles), kept for the AI. */
+  newFileTexts?: FileText[];
 }
 
 interface AppContextType {
@@ -709,7 +712,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const articleId = existing?.id ?? `kb-${Date.now().toString(36)}`;
     let uploaded: KbAttachment[];
     try {
-      uploaded = await Promise.all(input.newFiles.map(file => uploadKbFile(file, signedInEmail, articleId)));
+      uploaded = await Promise.all(
+        input.newFiles.map(async (file, i) => {
+          const saved = await uploadKbFile(file, signedInEmail, articleId);
+          const read = input.newFileTexts?.[i];
+          // What the AI reads of the file goes with the article (the server reads it for the Teams bot too)
+          return read
+            ? { ...saved, textStatus: read.status, ...(read.text ? { text: read.text } : {}), ...(read.cut ? { textCut: true } : {}) }
+            : saved;
+        })
+      );
     } catch (error) {
       handleWriteError(error);
       return null;
