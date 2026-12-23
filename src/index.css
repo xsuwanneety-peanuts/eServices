@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* IBM Plex: Plex Sans for Latin text, Plex Sans Thai for Thai (Google serves them with
-   separate unicode ranges, so each script uses its own face), Plex Mono for codes. */
+/* IBM Plex (src/fonts.ts, served with the web): Plex Sans for Latin text, Plex Sans Thai for Thai
+   (separate unicode ranges, so each script uses its own face), Plex Mono for codes. */
 @theme {
   --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
