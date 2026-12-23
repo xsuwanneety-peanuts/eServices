@@ -19,6 +19,9 @@ ENV VITE_OTP_FLOW=$VITE_OTP_FLOW
 # server: data, files and sign-in from this server (needs AUTH_MODE=session). firebase: Firestore as before.
 ARG VITE_BACKEND=firebase
 ENV VITE_BACKEND=$VITE_BACKEND
+# production: no environment badge. uat / development show one. (Overrides VITE_APP_ENV in .env.production.)
+ARG VITE_APP_ENV=production
+ENV VITE_APP_ENV=$VITE_APP_ENV
 RUN npm run build
 
 # 2. The server
