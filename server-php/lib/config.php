@@ -13,6 +13,9 @@ function config_defaults()
         'ASSIST_MODEL' => '',
         'TEAMS_HMAC_SECRET' => '',
         'TEAMS_WORKFLOW_URL' => '',
+        // The Teams bot asks the JMT Bot API (น้องใจ-DeskOS on ai.jmtnetwork.co.th) instead of Claude when this key is set
+        'JMT_BOT_KEY' => '',
+        'JMT_BOT_URL' => 'https://ai.jmtnetwork.co.th/portal/api/v1/bot/chat',
         // SQL Server (lib/db.php). DB_SERVER is host,port; DB_TRUST_CERT=0 once the server has a trusted certificate.
         // sqlite (DATA_DIR/deskos.sqlite) or sqlsrv; empty = sqlite unless DB_SERVER is set
         'DB_DRIVER' => '',

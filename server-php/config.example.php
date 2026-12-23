@@ -47,4 +47,6 @@ return array(
     'TEAMS_HMAC_SECRET' => '',
     // Teams Workflow "Post to a channel when a webhook request is received" (keep secret)
     'TEAMS_WORKFLOW_URL' => '',
+    // Teams bot answers through the JMT Bot API (น้องใจ-DeskOS) instead of Claude when this key is set
+    'JMT_BOT_KEY' => '',
 );
