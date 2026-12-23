@@ -282,3 +282,64 @@ test('the bot reads open articles from SQLite and never calls Google', function 
     ok(strpos($text, 'เงินเดือนลับฝ่ายบุคคล') === false, 'department-only article not sent');
     ok(strpos($text, 'บทความที่ลบแล้ว') === false, 'deleted article not sent');
 });
+
+// ---- JMT Bot API (น้องใจ-DeskOS on ai.jmtnetwork.co.th) instead of Claude, when its key is set ----
+
+function jmt_config($dir, $workflow = 'https://workflow.example/post')
+{
+    $config = bot_config($dir, $workflow);
+    $config['JMT_BOT_KEY'] = 'bot_sk_test123';
+    $config['JMT_BOT_URL'] = 'https://ai.jmtnetwork.co.th/portal/api/v1/bot/chat';
+    return $config;
+}
+
+function jmt_world($reply, &$calls)
+{
+    return fake_http(array(
+        array('ai.jmtnetwork.co.th', $reply),
+        array('api.anthropic.com', claude_reply('claude should not be asked')),
+        array('workflow.example', array(202, '')),
+    ), $calls);
+}
+
+test('with JMT_BOT_KEY the bot asks the JMT Bot API, not Claude, and lists its sources', function () {
+    $reply = array(200, array('answer' => 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์ค่ะ',
+        'citations' => array(array('source' => 'ระเบียบการลา'), array('source' => 'ระเบียบการลา'), array('source' => 'คู่มือพนักงาน')),
+        'session_id' => 's1', 'usage' => array()));
+    $answer = bot_answer('ลาป่วยต้องมีใบรับรองแพทย์ไหม', jmt_config(temp_dir()), jmt_world($reply, $calls), temp_dir(), 1000, 30, fixed_clock());
+    ok(strpos($answer, 'ลาป่วยเกิน 3 วันต้องมีใบรับรองแพทย์ค่ะ') === 0, 'answer first');
+    ok(strpos($answer, 'ระเบียบการลา, คู่มือพนักงาน') !== false, 'sources once each');
+    eq(count(calls_matching($calls, 'api.anthropic.com')), 0, 'Claude not asked');
+    $asked = calls_matching($calls, 'ai.jmtnetwork.co.th');
+    eq(count($asked), 1);
+    eq($asked[0]['method'], 'POST');
+    eq($asked[0]['headers']['Authorization'], 'Bearer bot_sk_test123');
+    $sent = json_decode($asked[0]['body'], true);
+    eq($sent['message'], 'ลาป่วยต้องมีใบรับรองแพทย์ไหม');
+    eq($sent['stream'], false);
+});
+
+test('JMT Bot API errors give the sorry message, and the key never reaches the log', function () {
+    foreach (array(array(401, array('error' => 'bad key')), array(500, 'oops'), array(200, array('answer' => '')), 'down') as $reply) {
+        $GLOBALS['log_sink'] = array();
+        eq(bot_answer('ลาป่วย', jmt_config(temp_dir()), jmt_world($reply, $calls), temp_dir(), 1000, 30, fixed_clock()), bot_text('FAILED'));
+        ok(strpos(implode("\n", $GLOBALS['log_sink']), 'bot_sk_test123') === false, 'key in log');
+        unset($GLOBALS['log_sink']);
+    }
+});
+
+test('a JMT Bot API answer past the time budget says it took too long', function () {
+    $ticks = array(1000.0);
+    $clock = function () use (&$ticks) {
+        $t = $ticks[0];
+        $ticks[0] += 10;
+        return $t;
+    };
+    eq(bot_answer('ลาป่วย', jmt_config(temp_dir()), jmt_world(array(200, array('answer' => 'late')), $calls), temp_dir(), 1000, 5, $clock), bot_text('TOO_SLOW'));
+});
+
+test('Teams replies from the JMT Bot API carry its own footer', function () {
+    $raw = teams_body('<at>น้องใจ</at> ลาป่วย');
+    $out = bot_handle($raw, signed($raw), jmt_config(temp_dir(), ''), jmt_world(array(200, array('answer' => 'ตอบค่ะ')), $calls), 1000, fixed_clock());
+    eq(json_decode($out['reply'][2], true)['text'], 'ตอบค่ะ' . bot_text('FOOTER_JMT'));
+});
