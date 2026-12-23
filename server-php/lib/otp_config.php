@@ -74,7 +74,6 @@ function client_ip($remoteAddr, $xff, $trusted)
 /** Names of the settings that stop the new OTP from working (empty when fine). Never values. */
 function otp_problems($config)
 {
-    if (!isset($config['OTP_FLOW']) || $config['OTP_FLOW'] !== 'core') return array();
     $value = function ($name) use ($config) {
         return isset($config[$name]) ? trim((string) $config[$name]) : '';
     };

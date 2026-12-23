@@ -1,15 +1,13 @@
 <?php
-// Task 2: signing in with the server's own session (lib/session.php, lib/api.php), AUTH_MODE=session.
+// Signing in with the server's own session (lib/session.php, lib/api.php). The OTP steps that lead
+// to a session are tested in otp_core_test.php and api_auth_test.php.
 
-define('T_S_OTP_URL', 'https://backoffice.example/getOTP.php');
 define('T_S_NOW', 1797300000000.0);
 define('T_S_HOUR', 3600000.0);
 
 function s_config($over = array())
 {
     return array_merge(config_defaults(), array(
-        'AUTH_MODE' => 'session',
-        'OTP_API_URL' => T_S_OTP_URL,
         'APP_SECRET' => 'test-app-secret',
         'ADMIN_EMAILS' => ' Boss@JMI.co.th , ',
         'DATA_DIR' => temp_dir(),
@@ -25,23 +23,11 @@ function s_store()
     return $s;
 }
 
-/** Backoffice answering every request with a ref and every check with $verifyOk. */
-function s_http(&$calls, $verifyOk = true)
-{
-    return fake_http(array(
-        array(T_S_OTP_URL, function ($m, $u, $h, $body) use ($verifyOk) {
-            parse_str($body, $f);
-            if (isset($f['otp'])) return array(200, $verifyOk ? array('status' => 200, 'message' => 'success') : array('status' => 400, 'message' => 'รหัสผิด'));
-            return array(200, array('status' => 200, 'data' => array('ref' => 'REF1')));
-        }),
-    ), $calls);
-}
-
 /** One /api call. $req: cookie and content type (JSON unless given). */
-function s_api($method, $path, $body, $store, $config, &$calls, $cookie = '', $nowMs = T_S_NOW, $contentType = 'application/json', $verifyOk = true)
+function s_api($method, $path, $body, $store, $config, &$calls, $cookie = '', $nowMs = T_S_NOW, $contentType = 'application/json')
 {
     return api_handle($method, $path, array('cookie' => $cookie, 'content_type' => $contentType),
-        $body === null ? '' : json_encode($body), $config, $store, s_http($calls, $verifyOk), $nowMs);
+        $body === null ? '' : json_encode($body), $config, $store, null, $nowMs);
 }
 
 function s_json($reply)
@@ -49,14 +35,11 @@ function s_json($reply)
     return json_decode($reply[2], true);
 }
 
-/** Signs in through request + verify; returns the verify reply. */
+/** Opens a session as a right OTP code does; returns a reply like verify-otp's. */
 function s_sign_in($email, $store, $config, $remember = false, $nowMs = T_S_NOW)
 {
-    $req = s_api('POST', '/api/otp/request', array('email' => $email), $store, $config, $c1, '', $nowMs);
-    eq($req[0], 200, 'request for ' . $email);
-    $proof = s_json($req)['proof'];
-    return s_api('POST', '/api/otp/verify', array('email' => $email, 'otp' => '123456', 'ref' => 'REF1', 'proof' => $proof, 'remember' => $remember),
-        $store, $config, $c2, '', $nowMs);
+    $cookie = session_open($store, $config, $email, $remember, $nowMs);
+    return array(200, array('Set-Cookie' => $cookie), json_encode(array('user' => session_user($store, $config, $email))));
 }
 
 /** "deskos_session=<token>" from a Set-Cookie header, for the next request's Cookie header. */
@@ -71,34 +54,16 @@ function s_token($reply)
     return substr(s_cookie($reply), strlen('deskos_session='));
 }
 
-// ---- AUTH_MODE
-
-test('session: with AUTH_MODE firebase (the default) /api sign-in is not there', function () {
-    $config = s_config(array('AUTH_MODE' => 'firebase'));
-    eq(s_api('GET', '/api/me', null, s_store(), $config, $calls)[0], 404);
-    eq(s_api('POST', '/api/otp/request', array('email' => 'somchai@jmi.co.th'), s_store(), $config, $calls)[0], 404);
-    eq(count($calls), 0, 'Backoffice not called');
-});
-
-test('session: AUTH_MODE session without APP_SECRET is a server error, not a sign-in', function () {
-    $reply = s_api('POST', '/api/otp/request', array('email' => 'somchai@jmi.co.th'), s_store(), s_config(array('APP_SECRET' => '')), $calls);
-    eq($reply[0], 500);
-    eq(count($calls), 0);
-});
-
 // ---- who may sign in
 
-test('session: an active employee gets a code; unknown and switched-off people do not', function () {
-    $ok = s_api('POST', '/api/otp/request', array('email' => ' Somchai@JMI.co.th '), s_store(), s_config(), $calls);
-    eq($ok[0], 200);
-    eq(s_json($ok)['ref'], 'REF1');
-    ok(s_json($ok)['proof'] !== '', 'proof');
-    foreach (array('nobody@jmi.co.th', 'dao@jmi.co.th') as $email) {
-        $reply = s_api('POST', '/api/otp/request', array('email' => $email), s_store(), s_config(), $calls);
-        eq($reply[0], 404, $email);
-        eq(s_json($reply)['error'], otp_message('noAccount'), $email);
-        eq(count($calls), 0, $email . ': Backoffice not called');
-    }
+test('session: APP_SECRET missing is a server error', function () {
+    eq(s_api('GET', '/api/me', null, s_store(), s_config(array('APP_SECRET' => '')), $calls)[0], 500);
+});
+
+test('session: active employees and listed admins may sign in; unknown and switched-off people may not', function () {
+    eq(session_user(s_store(), s_config(), ' Somchai@JMI.co.th ')['email'], 'somchai@jmi.co.th');
+    eq(session_user(s_store(), s_config(), 'nobody@jmi.co.th'), null);
+    eq(session_user(s_store(), s_config(), 'dao@jmi.co.th'), null);
 });
 
 test('session: an admin email may sign in before anyone is in the directory', function () {
@@ -139,21 +104,6 @@ test('session: "remember" keeps it REMEMBER_DAYS days (30 by default)', function
     eq($store->session_get(hash('sha256', s_token($reply)))['expires_at'], (int) (T_S_NOW + 30 * 24 * T_S_HOUR));
     $seven = s_sign_in('somchai@jmi.co.th', $store, s_config(array('REMEMBER_DAYS' => '7')), true);
     ok(strpos($seven[1]['Set-Cookie'], 'Max-Age=' . (7 * 86400)) !== false, 'REMEMBER_DAYS 7');
-});
-
-test('session: a wrong code or a forged proof opens no session', function () {
-    $store = s_store();
-    $config = s_config();
-    $req = s_api('POST', '/api/otp/request', array('email' => 'somchai@jmi.co.th'), $store, $config, $calls);
-    $proof = s_json($req)['proof'];
-    $wrong = s_api('POST', '/api/otp/verify', array('email' => 'somchai@jmi.co.th', 'otp' => '000000', 'ref' => 'REF1', 'proof' => $proof),
-        $store, $config, $calls, '', T_S_NOW, 'application/json', false);
-    eq($wrong[0], 401);
-    ok(!isset($wrong[1]['Set-Cookie']), 'no cookie');
-    $forged = s_api('POST', '/api/otp/verify', array('email' => 'somchai@jmi.co.th', 'otp' => '123456', 'ref' => 'REF1', 'proof' => '9999999999999.abc'),
-        $store, $config, $calls);
-    eq($forged[0], 401);
-    ok(!isset($forged[1]['Set-Cookie']), 'no cookie');
 });
 
 // ---- /api/me and current_user
@@ -213,9 +163,7 @@ test('session: logout deletes the session and clears the cookie', function () {
 });
 
 test('session: a POST that is not JSON is refused (a form from another site cannot send one)', function () {
-    eq(s_api('POST', '/api/otp/request', array('email' => 'somchai@jmi.co.th'), s_store(), s_config(), $calls, '', T_S_NOW, 'application/x-www-form-urlencoded')[0], 415);
     eq(s_api('POST', '/api/logout', array(), s_store(), s_config(), $calls, '', T_S_NOW, 'text/plain')[0], 415);
-    eq(count($calls), 0);
 });
 
 test('session: unknown /api paths and wrong methods are 404', function () {

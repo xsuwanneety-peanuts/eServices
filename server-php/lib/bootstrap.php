@@ -5,7 +5,7 @@ ini_set('display_errors', '0');
 date_default_timezone_set('Asia/Bangkok');
 
 $root = dirname(__DIR__);
-foreach (array('config', 'http', 'otp', 'proof', 'limit', 'google', 'otp_routes', 'knowledge', 'teams', 'claude', 'bot_texts', 'bot', 'db', 'assist', 'session', 'otp_config', 'otp_store', 'core_email', 'otp_core', 'data_rules', 'data_api', 'files_api', 'firestore_import', 'api') as $name) {
+foreach (array('config', 'http', 'otp', 'limit', 'knowledge', 'teams', 'claude', 'bot_texts', 'bot', 'db', 'assist', 'session', 'otp_config', 'otp_store', 'core_email', 'otp_core', 'data_rules', 'data_api', 'files_api', 'firestore_import', 'api') as $name) {
     require_once __DIR__ . '/' . $name . '.php';
 }
 
@@ -33,15 +33,3 @@ function request_header($name)
     return isset($_SERVER[$key]) ? $_SERVER[$key] : null;
 }
 
-/** Runs one OTP endpoint. */
-function serve_otp($path)
-{
-    try {
-        $config = load_config();
-    } catch (Exception $e) {
-        log_line('otp config: ' . $e->getMessage());
-        send_reply(reply(502, array('error' => otp_message('unavailable'))));
-        return;
-    }
-    send_reply(otp_handle($path, $_SERVER['REQUEST_METHOD'], request_header('Origin'), raw_body(), $config, curl_http(), now_ms()));
-}

@@ -1,30 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import {
-  browserLocalPersistence,
-  browserSessionPersistence,
-  onAuthStateChanged,
-  setPersistence,
-  signInWithCustomToken,
-  signOut,
-  User,
-} from 'firebase/auth';
-import { ADMIN_EMAILS, auth } from '../lib/firebase';
-import { ON_SERVER } from '../lib/backend';
+import { ADMIN_EMAILS } from '../lib/env';
 import { SIGNED_OUT_EVENT, serverJson } from '../utils/serverApi';
-import { resetServerData } from '../utils/serverCollection';
-import {
-  OTP_FLOW,
-  OtpError,
-  PendingOtp,
-  RESEND_AFTER_MS,
-  checkCode,
-  checkCodeSession,
-  loadPending,
-  requestOtp,
-  savePending,
-  sendCode as sendCoreCode,
-  verifyOtp,
-} from '../utils/otpLogin';
+import { resetServerData } from '../utils/dataCollection';
+import { OtpError, PendingOtp, RESEND_AFTER_MS, checkCode, loadPending, savePending, sendCode as sendCoreCode } from '../utils/otpLogin';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -48,8 +26,15 @@ import {
 import companyLogo from '../assets/company-logo.png';
 import { OtpBoxes } from './OtpBoxes';
 
+/** The signed-in person, from the session cookie (GET /api/me). */
+export interface SignedInUser {
+  email: string;
+  uid: string;
+  displayName: string;
+}
+
 interface AuthContextType {
-  user: User;
+  user: SignedInUser;
   /** Signed in with one of the admin accounts listed in ADMIN_EMAILS. */
   isAdminLogin: boolean;
   signOutUser: () => void;
@@ -57,7 +42,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-/** Server build: the sign-in screen fires this once the session cookie is set. */
+/** The sign-in screen fires this once the session cookie is set. */
 const SIGNED_IN_EVENT = 'deskos:signed-in';
 
 export const useAuth = () => {
@@ -69,14 +54,13 @@ export const useAuth = () => {
 /** Shows the sign-in screen until someone is signed in, then renders the app. */
 export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // undefined: still checking the saved sign-in, null: signed out
-  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [user, setUser] = useState<SignedInUser | null | undefined>(undefined);
 
   useEffect(() => {
-    if (!ON_SERVER) return onAuthStateChanged(auth, setUser);
-    // Server build: who is signed in comes from the session cookie (GET /api/me)
+    // Who is signed in comes from the session cookie (GET /api/me)
     const load = () =>
       serverJson<{ email: string; name: string }>('GET', '/api/me')
-        .then(me => setUser({ email: me.email, uid: `session:${me.email}`, displayName: me.name } as unknown as User))
+        .then(me => setUser({ email: me.email, uid: `session:${me.email}`, displayName: me.name }))
         .catch(() => setUser(null));
     // Signed out (here, or the server said the session is gone): forget the data before anyone else signs in
     const signedOut = () => {
@@ -99,14 +83,12 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
     <AuthContext.Provider
       value={{
         user,
-        isAdminLogin: ADMIN_EMAILS.includes(user.email?.toLowerCase() ?? ''),
-        signOutUser: ON_SERVER
-          ? () =>
-              void serverJson('POST', '/api/auth/logout', {}).finally(() => {
-                resetServerData();
-                setUser(null);
-              })
-          : () => void signOut(auth),
+        isAdminLogin: ADMIN_EMAILS.includes(user.email.toLowerCase()),
+        signOutUser: () =>
+          void serverJson('POST', '/api/auth/logout', {}).finally(() => {
+            resetServerData();
+            setUser(null);
+          }),
       }}
     >
       {children}
@@ -203,13 +185,8 @@ const SignInScreen: React.FC = () => {
     setNotice('');
     setBusy(true);
     try {
-      if (OTP_FLOW === 'core') {
-        await sendCoreCode(address);
-        keepPending({ email: address, sentAt: Date.now(), remember });
-      } else {
-        const { ref, proof } = await requestOtp(address, resend);
-        keepPending({ email: address, ref, proof, sentAt: Date.now(), remember });
-      }
+      await sendCoreCode(address);
+      keepPending({ email: address, sentAt: Date.now(), remember });
       setOtp('');
       setNotice(resend ? 'ส่งรหัส OTP ใหม่แล้ว' : '');
     } catch (err) {
@@ -243,29 +220,14 @@ const SignInScreen: React.FC = () => {
     }
     setBusy(true);
     try {
-      if (ON_SERVER) {
-        // The server sets the session cookie; AuthGate then reads who is signed in from /api/me
-        await checkCodeSession(pending.email, otp, pending.remember);
-        saveRememberedEmail(pending.remember ? pending.email : '');
-        savePending(null);
-        window.dispatchEvent(new Event(SIGNED_IN_EVENT));
-        return;
-      }
-      const token =
-        OTP_FLOW === 'core'
-          ? await checkCode(pending.email, otp)
-          : await verifyOtp(pending.email, otp, pending.ref ?? '', pending.proof ?? '');
-      // Remembered: stays signed in on this browser until signing out. Not remembered: only
-      // until the tab or browser is closed (for shared computers)
-      await setPersistence(auth, pending.remember ? browserLocalPersistence : browserSessionPersistence);
+      // The server sets the session cookie (remembered: 30 days; not: until the browser closes);
+      // AuthGate then reads who is signed in from /api/me
+      await checkCode(pending.email, otp, pending.remember);
       saveRememberedEmail(pending.remember ? pending.email : '');
-      await signInWithCustomToken(auth, token);
       savePending(null);
+      window.dispatchEvent(new Event(SIGNED_IN_EVENT));
     } catch (err) {
-      const message = (err as { code?: string; message?: string })?.code
-        ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่'
-        : (err as Error).message;
-      setError(message);
+      setError((err as Error).message || 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่');
       setBusy(false);
     }
   };
@@ -328,26 +290,13 @@ const SignInScreen: React.FC = () => {
                 <ShieldCheck className="w-5 h-5 text-red-700" />
                 ใส่รหัส OTP
               </p>
-              {OTP_FLOW !== 'core' && <p className="text-xs text-slate-500">ส่งรหัส 6 หลักไปที่อีเมลของคุณแล้ว</p>}
             </div>
 
-            {OTP_FLOW === 'core' ? (
-              // Company manual 7: the same words whether or not the email has an account
-              <div role="status" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
-                <MailCheck className="inline w-4 h-4 mr-1 -mt-0.5 text-red-700" />
-                ถ้าอีเมล <strong className="text-slate-900 break-all">{pending.email}</strong> อยู่ในระบบ จะได้รับรหัส 6 หลัก · รหัสหมดอายุใน 10 นาที · ไม่ได้รับให้ตรวจ junk แล้วกดส่งรหัสใหม่ หรือติดต่อผู้ดูแลระบบ
-              </div>
-            ) : (
-              <div role="status" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
-                <p className="flex items-center gap-1.5 font-semibold text-slate-800 break-all">
-                  <MailCheck className="w-4 h-4 shrink-0 text-red-700" />
-                  {pending.email}
-                </p>
-                <p>
-                  รหัสอ้างอิง (Ref): <strong className="font-mono text-slate-900">{pending.ref}</strong>
-                </p>
-              </div>
-            )}
+            {/* Company manual 7: the same words whether or not the email has an account */}
+            <div role="status" className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+              <MailCheck className="inline w-4 h-4 mr-1 -mt-0.5 text-red-700" />
+              ถ้าอีเมล <strong className="text-slate-900 break-all">{pending.email}</strong> อยู่ในระบบ จะได้รับรหัส 6 หลัก · รหัสหมดอายุใน 10 นาที · ไม่ได้รับให้ตรวจ junk แล้วกดส่งรหัสใหม่ หรือติดต่อผู้ดูแลระบบ
+            </div>
 
             <OtpBoxes id="signin-otp" value={otp} onChange={setOtp} disabled={busy} />
 
@@ -358,7 +307,7 @@ const SignInScreen: React.FC = () => {
             )}
             {errorLine}
 
-            <button type="submit" disabled={busy || (OTP_FLOW === 'core' && !/^\d{6}$/.test(otp))} className={primaryButton}>
+            <button type="submit" disabled={busy || !/^\d{6}$/.test(otp)} className={primaryButton}>
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
               ยืนยัน
             </button>
@@ -371,13 +320,7 @@ const SignInScreen: React.FC = () => {
                 className="inline-flex items-center gap-1.5 text-red-700 hover:text-red-800 disabled:text-slate-400 disabled:cursor-default cursor-pointer"
               >
                 <RotateCw className="w-3.5 h-3.5" />
-                {OTP_FLOW === 'core'
-                  ? resendWait > 0
-                    ? `ส่งรหัสใหม่ (${resendWait} วิ)`
-                    : 'ส่งรหัสใหม่'
-                  : resendWait > 0
-                    ? `ส่งรหัสอีกครั้ง (${resendWait} วิ)`
-                    : 'ส่งรหัสอีกครั้ง'}
+                {resendWait > 0 ? `ส่งรหัสใหม่ (${resendWait} วิ)` : 'ส่งรหัสใหม่'}
               </button>
               <button
                 type="button"
@@ -432,7 +375,7 @@ const SignInScreen: React.FC = () => {
 
             <button type="submit" disabled={busy} className={primaryButton}>
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
-              {OTP_FLOW === 'core' ? 'รับรหัส OTP' : 'ขอรหัส OTP'}
+              รับรหัส OTP
             </button>
 
             <p className="text-[11px] text-slate-400 text-center">ขอบัญชีเข้าใช้งานได้จากฝ่าย Information Technology</p>

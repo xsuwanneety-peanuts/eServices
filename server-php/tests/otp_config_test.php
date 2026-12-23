@@ -10,7 +10,6 @@ function core_production($drop)
 {
     $all = array(
         'APP_ENV' => 'production',
-        'OTP_FLOW' => 'core',
         'ALLOWED_EMAIL_DOMAIN' => 'jaymartinsurance.co.th',
         'OTP_HMAC_SECRET' => str_repeat('s', 32),
         'CORE_EMAIL_URL' => 'https://mail.example/send',
@@ -69,13 +68,9 @@ test('short hmac secret refused', function () {
     eq(otp_problems($c), array('OTP_HMAC_SECRET'));
 });
 
-test('core flow outside production still needs secret and domain', function () {
-    $c = core_config(array('OTP_FLOW' => 'core', 'APP_ENV' => 'uat'));
+test('outside production the OTP still needs secret and domain', function () {
+    $c = core_config(array('APP_ENV' => 'uat'));
     eq(otp_problems($c), array('ALLOWED_EMAIL_DOMAIN', 'OTP_HMAC_SECRET'));
-});
-
-test('backoffice flow has no problems', function () {
-    eq(otp_problems(core_config(array('APP_ENV' => 'production'))), array());
 });
 
 test('xff ignored unless the sender is a trusted proxy', function () {

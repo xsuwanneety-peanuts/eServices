@@ -42,7 +42,7 @@ export interface UserPersona {
   position: string;
   /**
    * 'system_admin' (ผู้ดูแลระบบ) has everything 'director' has, plus the system-management menus
-   * and admin rights in the Firestore rules. 'admin' is a retired name for 'director'.
+   * and admin rights on the server. 'admin' is a retired name for 'director'.
    */
   role: 'employee' | 'approver' | 'manager' | 'director' | 'system_admin' | 'admin';
   avatar: string;
@@ -348,7 +348,7 @@ export interface RequestDraft {
   savedAt: string;
   /** The same moment in milliseconds, to list the latest first. */
   savedAtMs: number;
-  /** Email of the person who saved it; only they can read it (Firestore rules). */
+  /** Email of the person who saved it; only they can read it (the server). */
   createdBy: string;
 }
 

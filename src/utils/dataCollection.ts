@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ServerError, serverJson } from './serverApi';
 
-// The server version of useFirestoreCollection (same shape, same behaviour): every collection is kept
+// The app's shared data, used like useState over an array of items: every collection is kept
 // in one cache per page, filled by a single poll of GET /api/data/changes every pollSeconds (from
 // /api/me, 12 s by default) and right after each own write. The server only sends what the signed-in
-// person may read, so the Firestore "scope" queries are not needed here.
+// person may read.
 
 type WithId = { id: string };
 type Updater<T> = T[] | ((prev: T[]) => T[]);
@@ -131,10 +131,10 @@ const stableStringify = (value: unknown): string => {
   return JSON.stringify(value) ?? 'null';
 };
 
-/** JSON without undefined fields (Firestore's ignoreUndefinedProperties, on the server too). */
+/** JSON without undefined fields. */
 const clean = <T,>(item: T): T => JSON.parse(JSON.stringify(item)) as T;
 
-export const useServerCollection = <T extends WithId>(name: string, onWriteError: (error: unknown) => void, _scope?: unknown) => {
+export const useDataCollection = <T extends WithId>(name: string, onWriteError: (error: unknown) => void) => {
   const cache = cacheFor(name);
   const read = () => [...cache.rows.values()].sort((a, b) => a.order - b.order).map(r => r.item as T);
   const [items, setItemsState] = useState<T[]>(read);
@@ -243,8 +243,12 @@ export const useServerCollection = <T extends WithId>(name: string, onWriteError
   return [items, setItems, loaded] as const;
 };
 
-/** seedCollectionsOnce on the server: POST /api/data/seed (admins only). */
-export const seedOnServer = async (seeds: Record<string, WithId[]>, markerId: string, startOrder: number) => {
+/**
+ * Fill empty data with starting items, once (POST /api/data/seed, admins only). A marker row records
+ * that seeding happened, so deleting items later never brings the samples back. Data added later
+ * (e.g. a new built-in form) uses its own markerId, and a startOrder that lists it after the rest.
+ */
+export const seedCollectionsOnce = async (seeds: Record<string, WithId[]>, markerId = 'seed', startOrder = 0) => {
   const { seeded } = await serverJson<{ seeded: boolean }>('POST', '/api/data/seed', { marker: markerId, startOrder, seeds });
   if (seeded) void pollNow();
   return seeded;

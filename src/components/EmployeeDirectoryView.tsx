@@ -3,7 +3,7 @@ import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { DepartmentId, UserPersona } from '../types';
 import { ROLE_LABELS, wouldCreateCycle } from '../utils/approvers';
-import { ADMIN_EMAILS } from '../lib/firebase';
+import { ADMIN_EMAILS } from '../lib/env';
 import { isOfferedForm } from '../utils/forms';
 import { askConfirm } from './ConfirmDialog';
 import {

@@ -14,7 +14,6 @@ while (!file_exists($go) && microtime(true) < $deadline) usleep(2000);
 $ctx = array(
     'config' => array(
         'APP_ENV' => 'uat',
-        'OTP_FLOW' => 'core',
         'ALLOWED_EMAIL_DOMAIN' => 'jaymartinsurance.co.th',
         'OTP_HMAC_SECRET' => str_repeat('r', 40),
         'MAIL_MODE' => 'outbox',
@@ -26,7 +25,7 @@ $ctx = array(
     'ua' => 'race',
     'now' => 1800000000,
     'account' => function ($email) { return 'uid-' . $email; },
-    'signed_in' => function ($email, $uid) { return array('token' => 't'); },
+    'signed_in' => function ($email, $uid) { return array('cookie' => 'deskos_session=t', 'user' => array('email' => $email)); },
 );
 $reply = $mode === 'send' ? otp_send(array('email' => $email), $ctx)['reply'] : otp_check(array('email' => $email, 'code' => $code), $ctx);
 echo $reply[0];

@@ -94,3 +94,15 @@ function log_line($text)
 class BudgetSpent extends Exception
 {
 }
+
+/** URL-safe base64 without padding (session tokens). */
+function b64url($bytes)
+{
+    return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+}
+
+/** Milliseconds since 1970, as a float. */
+function now_ms()
+{
+    return floor(microtime(true) * 1000);
+}

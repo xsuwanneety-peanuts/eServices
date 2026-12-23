@@ -1,8 +1,7 @@
 # DeskOS: the web pages (React, built here) + nginx + PHP 8.3-FPM in one container, run as user 10001.
 # Built on a PC by scripts/ship-image.sh, never on the shared server (server-php/README.md).
 
-# 1. The web pages. Same settings as the GitHub Pages build (.env.production), except that the
-#    OTP calls go to this same server ("/") instead of the Cloudflare Worker.
+# 1. The web pages (.env.production). Data, files, sign-in and the AI page all use this same server.
 FROM node:22-bookworm-slim AS web
 WORKDIR /web
 COPY package.json package-lock.json ./
@@ -10,15 +9,6 @@ RUN npm ci --no-audit --no-fund
 COPY index.html vite.config.ts tsconfig.json .env.production ./
 COPY public/ public/
 COPY src/ src/
-ARG VITE_OTP_API_URL=/
-ENV VITE_OTP_API_URL=$VITE_OTP_API_URL
-# core: the new OTP (/api/auth/*, needs OTP_FLOW=core in .env.prod). backoffice: Backoffice's OTP.
-# Build with --build-arg VITE_OTP_FLOW=core (scripts/ship-image.sh: OTP_FLOW=core) once the server is set up.
-ARG VITE_OTP_FLOW=backoffice
-ENV VITE_OTP_FLOW=$VITE_OTP_FLOW
-# server: data, files and sign-in from this server (needs AUTH_MODE=session). firebase: Firestore as before.
-ARG VITE_BACKEND=firebase
-ENV VITE_BACKEND=$VITE_BACKEND
 # production: no environment badge. uat / development show one. (Overrides VITE_APP_ENV in .env.production.)
 ARG VITE_APP_ENV=production
 ENV VITE_APP_ENV=$VITE_APP_ENV
@@ -58,8 +48,7 @@ RUN set -eux; \
     mkdir -p /var/lib/deskos; \
     chown 10001:10001 /var/lib/deskos
 
-ENV DATA_DIR=/var/lib/deskos \
-    SERVICE_ACCOUNT_FILE=/run/secrets/firebase-service-account.json
+ENV DATA_DIR=/var/lib/deskos
 
 USER 10001:10001
 EXPOSE 8080

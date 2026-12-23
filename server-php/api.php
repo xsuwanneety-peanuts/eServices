@@ -13,9 +13,8 @@ try {
 $path = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
 $method = $_SERVER['REQUEST_METHOD'];
 
-// The new OTP (company manual) at /api/auth/*: works in both sign-in modes
+// The OTP (company manual) at /api/auth/*
 if (is_string($path) && strpos($path, '/api/auth/') === 0) {
-    $session = isset($config['AUTH_MODE']) && $config['AUTH_MODE'] === 'session';
     try {
         $out = api_auth_handle($method, $path, array(
             'cookie' => (string) request_header('Cookie'),
@@ -23,7 +22,7 @@ if (is_string($path) && strpos($path, '/api/auth/') === 0) {
             'remote_addr' => isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '',
             'xff' => (string) request_header('X-Forwarded-For'),
             'ua' => (string) request_header('User-Agent'),
-        ), raw_body(), $config, array('http' => curl_http(), 'store' => $session ? data_store($config) : null, 'early_reply' => function_exists('fastcgi_finish_request')), now_ms());
+        ), raw_body(), $config, array('http' => curl_http(), 'store' => data_store($config), 'early_reply' => function_exists('fastcgi_finish_request')), now_ms());
     } catch (Throwable $e) {
         // The class only: messages can quote input
         log_line('auth failed: ' . get_class($e));
@@ -43,11 +42,6 @@ if (is_string($path) && strpos($path, '/api/auth/') === 0) {
     exit;
 }
 
-if (!isset($config['AUTH_MODE']) || $config['AUTH_MODE'] !== 'session') {
-    // Stage 1: nothing here yet, and no database to open
-    send_reply(reply(404, array('error' => 'Not found')));
-    exit;
-}
 try {
     $store = data_store($config);
 } catch (Exception $e) {

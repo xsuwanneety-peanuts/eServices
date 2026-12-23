@@ -4,36 +4,13 @@
 define('T_ASSIST_ORIGIN', 'http://localhost:3000');
 define('T_ASSIST_NOW', 1797300000);
 
-/** A key pair and certificate standing in for Google's token signing key (made once). */
-function t_signing_key()
+/** The signed-in person (as the session cookie gives); false = nobody. */
+function t_session($who = null)
 {
-    static $key = null;
-    if ($key === null) {
-        $private = openssl_pkey_new(array('private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA));
-        $csr = openssl_csr_new(array('commonName' => 'securetoken'), $private);
-        $cert = openssl_csr_sign($csr, null, $private, 1);
-        openssl_x509_export($cert, $pem);
-        $key = array('private' => $private, 'cert' => $pem);
-    }
-    return $key;
-}
-
-/** A Firebase ID token for project test-project, signed with the test key; $over changes claims. */
-function t_id_token($over = array(), $kid = 'k1', $alg = 'RS256')
-{
-    $claims = array_merge(array(
-        'iss' => 'https://securetoken.google.com/test-project',
-        'aud' => 'test-project',
-        'sub' => 'uid-123',
-        'iat' => T_ASSIST_NOW - 60,
-        'exp' => T_ASSIST_NOW + 3000,
-        'auth_time' => T_ASSIST_NOW - 120,
-        'email' => 'somchai@jaymart.co.th',
-    ), $over);
-    $input = b64url_json(array('alg' => $alg, 'kid' => $kid, 'typ' => 'JWT')) . '.' . b64url_json($claims);
-    $key = t_signing_key();
-    openssl_sign($input, $signature, $key['private'], OPENSSL_ALGO_SHA256);
-    return $input . '.' . b64url($signature);
+    return function () use ($who) {
+        if ($who === false) return null;
+        return array('email' => $who === null ? 'somchai@jaymart.co.th' : $who);
+    };
 }
 
 function assist_config($dir)
@@ -41,7 +18,6 @@ function assist_config($dir)
     return array(
         'ALLOWED_ORIGINS' => T_ASSIST_ORIGIN,
         'DATA_DIR' => $dir,
-        'SERVICE_ACCOUNT_JSON' => file_get_contents(__DIR__ . '/fixtures/test-service-account.json'),
         'ANTHROPIC_API_KEY' => 'CLAUDEKEY',
         'ASSIST_MODEL' => '',
     );
@@ -58,26 +34,25 @@ function t_text($text)
     return array('type' => 'text', 'text' => $text);
 }
 
-/** Google's certificates and Claude; $answers answer each Claude call in turn (the last repeats). */
+/** Claude; $answers answer each Claude call in turn (the last repeats). */
 function assist_world($answers, &$calls)
 {
     $state = array('answers' => $answers);
-    $key = t_signing_key();
     return fake_http(array(
-        array('securetoken@system.gserviceaccount.com', array(200, array('k1' => $key['cert']))),
         array('api.anthropic.com', function () use (&$state) {
             return count($state['answers']) > 1 ? array_shift($state['answers']) : $state['answers'][0];
         }),
     ), $calls);
 }
 
-function t_assist($body, $answers, &$calls, $auth = null, $dir = null, $origin = T_ASSIST_ORIGIN, $method = 'POST')
+/** $who: the signed-in email (null = the usual one, false = nobody). */
+function t_assist($body, $answers, &$calls, $who = null, $dir = null, $origin = T_ASSIST_ORIGIN, $method = 'POST')
 {
     $clock = function () {
         return 1000.0;
     };
-    return assist_handle($method, $origin, $auth === null ? 'Bearer ' . t_id_token() : $auth, json_encode($body),
-        assist_config($dir === null ? temp_dir() : $dir), assist_world($answers, $calls), T_ASSIST_NOW, $clock);
+    return assist_handle($method, $origin, null, json_encode($body),
+        assist_config($dir === null ? temp_dir() : $dir), assist_world($answers, $calls), T_ASSIST_NOW, $clock, t_session($who));
 }
 
 function t_sent($calls)
@@ -102,36 +77,10 @@ test('assist: preflight from an allowed page; other pages are refused', function
     eq(t_assist(array('question' => 'x'), array(t_message(array())), $calls, null, null, 'https://evil.example')[0], 403);
 });
 
-test('assist: no token, a forged one, an expired one or another project gets 401 and Claude is not asked', function () {
-    $key = t_signing_key();
-    $forged = explode('.', t_id_token());
-    $forged[1] = b64url_json(array('sub' => 'someone-else', 'aud' => 'test-project'));
-    $cases = array(
-        'none' => '',
-        'not bearer' => 'Basic abc',
-        'garbage' => 'Bearer abc.def.ghi',
-        'forged' => 'Bearer ' . implode('.', $forged),
-        'expired' => 'Bearer ' . t_id_token(array('exp' => T_ASSIST_NOW - 1)),
-        'issued later' => 'Bearer ' . t_id_token(array('iat' => T_ASSIST_NOW + 600)),
-        'other project' => 'Bearer ' . t_id_token(array('aud' => 'other', 'iss' => 'https://securetoken.google.com/other')),
-        'wrong issuer' => 'Bearer ' . t_id_token(array('iss' => 'https://evil.example')),
-        'no user' => 'Bearer ' . t_id_token(array('sub' => '')),
-        'unknown key' => 'Bearer ' . t_id_token(array(), 'k9'),
-        'alg none' => 'Bearer ' . t_id_token(array(), 'k1', 'none'),
-    );
-    foreach ($cases as $name => $auth) {
-        $reply = t_assist(array('question' => 'ลาป่วย'), array(t_message(array(t_text('x')))), $calls, $auth);
-        eq($reply[0], 401, $name);
-        eq(count(calls_matching($calls, 'api.anthropic.com')), 0, $name . ': Claude not asked');
-    }
-});
-
-test("assist: Google's certificates are fetched once and cached", function () {
-    $dir = temp_dir();
-    t_assist(array('question' => 'a'), array(t_message(array(t_text('x')))), $c1, null, $dir);
-    t_assist(array('question' => 'b'), array(t_message(array(t_text('x')))), $c2, null, $dir);
-    eq(count(calls_matching($c1, 'securetoken')), 1);
-    eq(count(calls_matching($c2, 'securetoken')), 0, 'second call uses the cache');
+test('assist: nobody signed in gets 401 and Claude is not asked', function () {
+    $reply = t_assist(array('question' => 'ลาป่วย'), array(t_message(array(t_text('x')))), $calls, false);
+    eq($reply[0], 401);
+    eq(count(calls_matching($calls, 'api.anthropic.com')), 0);
 });
 
 test('assist: more than 10 questions a minute from one person gets 429', function () {
@@ -146,10 +95,10 @@ test('assist: no Claude key on the server is a 503 with a Thai message', functio
     $dir = temp_dir();
     $config = assist_config($dir);
     $config['ANTHROPIC_API_KEY'] = '';
-    $reply = assist_handle('POST', T_ASSIST_ORIGIN, 'Bearer ' . t_id_token(), json_encode(array('question' => 'q')),
+    $reply = assist_handle('POST', T_ASSIST_ORIGIN, null, json_encode(array('question' => 'q')),
         $config, assist_world(array(t_message(array())), $calls), T_ASSIST_NOW, function () {
             return 1000.0;
-        });
+        }, t_session());
     eq($reply[0], 503);
     ok(t_json($reply)['error'] !== '', 'says why');
 });
@@ -177,10 +126,10 @@ test('assist: ASSIST_MODEL picks another model', function () {
     $dir = temp_dir();
     $config = assist_config($dir);
     $config['ASSIST_MODEL'] = 'claude-sonnet-5-5';
-    assist_handle('POST', T_ASSIST_ORIGIN, 'Bearer ' . t_id_token(), json_encode(array('question' => 'q')),
+    assist_handle('POST', T_ASSIST_ORIGIN, null, json_encode(array('question' => 'q')),
         $config, assist_world(array(t_message(array(t_text('x')))), $calls), T_ASSIST_NOW, function () {
             return 1000.0;
-        });
+        }, t_session());
     eq(t_sent($calls)[0]['model'], 'claude-sonnet-5-5');
 });
 
@@ -294,29 +243,4 @@ test('assist: suggest with nothing to read asks nothing; an unreadable answer gi
     eq(count(calls_matching($calls, 'api.anthropic.com')), 0);
     eq(t_json(t_assist(array('mode' => 'suggest', 'context' => 'c'), array(t_message(array(t_text('ไม่ใช่ JSON')))), $calls)),
         array('suggestions' => array()));
-});
-
-// ---- session mode (data on the company server, no Firebase)
-
-test('assist accepts a session in session mode', function () {
-    $config = assist_config(temp_dir());
-    $config['AUTH_MODE'] = 'session';
-    $who = function ($person) {
-        return function () use ($person) {
-            return $person === null ? null : array('email' => $person);
-        };
-    };
-    $clock = function () {
-        return 1000.0;
-    };
-    $answer = array(t_message(array(array('type' => 'text', 'text' => 'ok'))));
-    $calls = array();
-    $signed = assist_handle('POST', T_ASSIST_ORIGIN, '', json_encode(array('question' => 'q')), $config,
-        assist_world($answer, $calls), T_ASSIST_NOW, $clock, $who('a@x.co'));
-    eq($signed[0], 200, 'a session is enough, no Firebase token');
-    $calls = array();
-    $none = assist_handle('POST', T_ASSIST_ORIGIN, 'Bearer ' . t_id_token(), json_encode(array('question' => 'q')), $config,
-        assist_world($answer, $calls), T_ASSIST_NOW, $clock, $who(null));
-    eq($none[0], 401, 'no session: a Firebase token is not accepted in session mode');
-    eq(count(calls_matching($calls, 'api.anthropic.com')), 0);
 });

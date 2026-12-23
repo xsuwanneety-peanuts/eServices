@@ -1,17 +1,16 @@
 #!/bin/bash
-# The PHP server for local development, so `npm run dev` signs in without Cloudflare.
+# The PHP server for local development, so `npm run dev` has data, files and sign-in.
 #   npm run dev:api     (keep it running in its own terminal; Ctrl+C stops it)
 # It runs the DeskOS image on http://127.0.0.1:8091 with this checkout's server-php mounted
 # (PHP edits apply at once), the new OTP (OTP_FLOW=core) and no real mail: each code is written
 # to the container's outbox instead. `npm run dev:otp` prints the latest code.
-# Data, sign-in and files come from the container's own SQLite (AUTH_MODE=session); no Firebase.
+# Data, sign-in and files come from the container's own SQLite.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Local settings, made once (not in git: .env* is ignored). Only test values: no real mail goes out.
 if [ ! -f .env.dev-api ]; then
   cat > .env.dev-api <<EOF
-AUTH_MODE=session
 DB_DRIVER=sqlite
 APP_SECRET=$(openssl rand -hex 32)
 OTP_FLOW=core
