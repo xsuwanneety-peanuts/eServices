@@ -1,5 +1,5 @@
 <?php
-// Backs up the SQLite store and its files: DATA_DIR/backups/deskos-YYYYMMDD.sqlite (newest 14 kept)
+// Backs up the SQLite store and its files: DATA_DIR/backups/deskos-YYYYMMDD-HHMMSS.sqlite (newest 14 kept)
 // and DATA_DIR/backups/files/. Run every night by docker/start.sh; can also be run by hand:
 //   docker compose exec -T app php tools/backup.php
 

@@ -128,7 +128,7 @@ function firestore_import($export, $store, $filesDir, $dryRun)
 function backup_run($dbPath, $filesDir, $backupDir, $now)
 {
     if (!is_dir($backupDir . '/files')) mkdir($backupDir . '/files', 0700, true);
-    $target = $backupDir . '/deskos-' . date('Ymd', $now) . '.sqlite';
+    $target = $backupDir . '/deskos-' . date('Ymd-His', $now) . '.sqlite';   // time too: a second backup on one day keeps the first
     if (file_exists($target)) unlink($target);
     $pdo = new PDO('sqlite:' . $dbPath);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);

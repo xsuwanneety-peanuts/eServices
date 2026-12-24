@@ -127,9 +127,21 @@ test('backup keeps 14', function () {
     for ($day = 1; $day <= 16; $day++) backup_run($db, $dir . '/files', $backups, mktime(2, 0, 0, 12, $day, 2026));
     $snaps = glob($backups . '/deskos-*.sqlite');
     eq(count($snaps), 14);
-    eq(basename($snaps[0]), 'deskos-20261203.sqlite', 'oldest two removed');
+    eq(basename($snaps[0]), 'deskos-20261203-020000.sqlite', 'oldest two removed');
     eq(sqlite_store(end($snaps))->get('meta', 'x')['data'], array('id' => 'x'), 'snapshot opens');
     eq(file_get_contents($backups . '/files/f1'), 'bytes', 'files copied');
+});
+
+test('backup: two backups on one day both stay', function () {
+    $dir = temp_dir();
+    $db = $dir . '/deskos.sqlite';
+    sqlite_store($db)->put('meta', array('id' => 'x', 'data' => array('id' => 'x')));
+    $backups = $dir . '/backups';
+    $first = backup_run($db, $dir . '/files', $backups, mktime(2, 0, 0, 12, 23, 2026));
+    $second = backup_run($db, $dir . '/files', $backups, mktime(17, 2, 5, 12, 23, 2026));
+    eq(basename($first), 'deskos-20261223-020000.sqlite');
+    eq(basename($second), 'deskos-20261223-170205.sqlite');
+    ok(is_file($first) && is_file($second), 'the earlier backup is not overwritten');
 });
 
 test('import: imported files download through the files API', function () {

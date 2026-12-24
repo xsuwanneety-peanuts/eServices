@@ -27,6 +27,8 @@ bash scripts/check-subnet.sh "$subnet"
 
 prev=$(docker inspect -f '{{.Config.Image}}' deskos-app 2>/dev/null | sed 's/^deskos://' || true)
 rm -f .deploy-confirmed
+id="$(date +%s)-$$"                       # this deploy; an older guard still waiting leaves it alone
+echo "$id" > .deploy-id
 echo "starting deskos:$TAG (previous: ${prev:-none})"
 DESKOS_IMAGE_TAG=$TAG docker compose up -d --no-deps app
 
@@ -39,13 +41,13 @@ done
 echo "$(date '+%F %T') $TAG $status" >> deploy.log
 if [ "$status" != healthy ]; then
   echo "deskos-app is $status: rolling back now (docker logs deskos-app shows why)"
-  bash scripts/deploy-guard.sh "$prev" 0
+  bash scripts/deploy-guard.sh "$prev" 0 "$id"
   exit 1
 fi
 
 secs=${DESKOS_CONFIRM_SECONDS:-180}
 # setsid + nohup: the guard keeps running even if this SSH connection drops
-setsid nohup bash scripts/deploy-guard.sh "$prev" "$secs" >> deploy.log 2>&1 < /dev/null &
+setsid nohup bash scripts/deploy-guard.sh "$prev" "$secs" "$id" >> deploy.log 2>&1 < /dev/null &
 echo "deskos:$TAG is healthy. Within $secs seconds, from a PC on office Wi-Fi:"
 echo "  1. open LeaveOS and Daily Dashboard"
 echo "  2. ssh deskos bash /root/deskos/scripts/confirm-deploy.sh"
