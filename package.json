@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:php": "node scripts/test-php.mjs",
     "test:php:db": "node scripts/test-php.mjs db",
+    "test:deploy": "bash scripts/deploy-guard.test.sh",
     "dev:api": "node scripts/wsl.mjs scripts/dev-api.sh",
     "dev:otp": "node scripts/wsl.mjs scripts/dev-otp.sh"
   },
