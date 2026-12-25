@@ -22,6 +22,8 @@ import {
 import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Lock, Send, X } from 'lucide-react';
 import { DraftNotice, SaveDraftButton, useFormDraft } from './FormDraft';
 import { FilePicker, PickedFile } from './FilePicker';
+import { VendorDuplicateNotice, useVendorMatches } from './VendorDuplicateNotice';
+import { checkVendor, duplicateError } from '../utils/vendorRegister';
 
 /** What the requester types: everything of sections 01–04 except who they are and the date. */
 type Fields = VendorRequestFields;
@@ -107,6 +109,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const sentFileIds = (returned?.attachments ?? []).flatMap(a => (a.id ? [a.id] : []));
   const returnedStep = returned?.steps.find(s => s.status === 'rejected');
   const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
   const filesOf = (slot: string) => files.filter(f => f.label === slot);
   const setSlot = (slot: string, picked: PickedFile[]) =>
     setFiles(prev => [...prev.filter(f => f.label !== slot), ...picked.map(f => ({ ...f, label: slot }))]);
@@ -137,6 +140,12 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const pickType = (type: VendorKindType) =>
     setFields(prev => (prev.vendorType === type ? prev : { ...prev, vendorType: type, vendorSubtype: undefined }));
 
+  // Is this vendor already in the register? Asked while filling in, and once more when sending
+  // (a person has no branch or English name: what was typed for a company before is left out)
+  const asked = { taxId: fields.taxId, nameTh: fields.nameTh, ...(isPerson ? { branch: '', nameEn: '' } : { branch: fields.branch, nameEn: fields.nameEn }) };
+  const register = useVendorMatches(asked, fields.action === 'create');
+  const alreadyThere = register.matches.some(m => m.level === 'exact');
+
   const saveDraft = () => {
     draft.save(fields.nameTh || fields.nameEn ? vendorTitle(fields) : '', { fields, files });
     onClose();
@@ -152,8 +161,9 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
     return { step, who };
   });
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (sending) return;
     if (!workflow) return setError('แบบฟอร์มนี้ยังไม่มีขั้นตอนอนุมัติ กรุณาติดต่อผู้ดูแลระบบ');
     if (uploading) return setError('กำลังบันทึกไฟล์แนบ รอให้เสร็จก่อนแล้วกดส่งอีกครั้ง');
     const t = (key: keyof Fields) => (fields[key] as string).trim();
@@ -161,6 +171,17 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
     const problem = vendorRequestError(fields, attached);
     if (problem) return setError(problem);
     if (filesOf(OTHER_SLOT).length && !t('otherDocument')) return setError('กรุณาระบุชื่อเอกสารในช่อง "อื่น ๆ"');
+
+    // The register being down must not stop the work: Accounting still checks for duplicates
+    let matches = register.matches;
+    if (fields.action === 'create') {
+      setSending(true);
+      matches = await checkVendor(asked).catch(() => []);
+      setSending(false);
+    }
+    const reason = fields.duplicate?.reason ?? '';
+    const duplicate = duplicateError(fields.action, matches, reason);
+    if (duplicate) return setError(duplicate);
 
     const trimmed = Object.fromEntries(
       Object.entries(fields).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
@@ -186,6 +207,10 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
       // A document counts as supplied when its slot has a file
       documents: docSlots.map(d => d.name).filter(doc => files.some(f => f.label === doc)),
       otherDocument: otherName,
+      duplicate:
+        fields.action === 'create' && matches.some(m => m.level === 'exact')
+          ? { codes: matches.filter(m => m.level === 'exact').map(m => m.code), reason: reason.trim() }
+          : undefined,
     };
     if (returned) {
       resubmitRequest(returned.id, {
@@ -466,6 +491,29 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
             )}
           </Section>
 
+          {fields.action === 'create' && (
+            <VendorDuplicateNotice
+              check={register}
+              onUseCode={code => setFields(prev => ({ ...prev, action: 'change', oldVendorCode: code }))}
+            >
+              {alreadyThere && (
+                <div>
+                  <label htmlFor="vmr-duplicate" className={labelClass}>
+                    ถ้ายังต้องสร้างใหม่ ระบุเหตุผล <Required />
+                  </label>
+                  <textarea
+                    id="vmr-duplicate"
+                    rows={2}
+                    placeholder="เช่น เคยเป็น Customer ต้องเปิดรหัส Supplier เพิ่ม"
+                    value={fields.duplicate?.reason ?? ''}
+                    onChange={e => set('duplicate', { codes: [], reason: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+              )}
+            </VendorDuplicateNotice>
+          )}
+
           <Section no="03" en="BANK INFORMATION" th="ข้อมูลบัญชีธนาคาร">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -587,6 +635,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
           {!returned && <SaveDraftButton onClick={saveDraft} />}
           <button
             type="submit"
+            disabled={sending}
             className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-red-600 hover:bg-red-700 text-white shadow-xs cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />

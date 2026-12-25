@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { DocumentRequest, VendorCheckResult, VendorHeadResult, VendorReview, VendorSetup } from '../types';
+import { VendorDuplicateNotice, useVendorMatches } from './VendorDuplicateNotice';
+import { otherMatches } from '../utils/vendorRegister';
+import { DocumentRequest, VendorCheckResult, VendorHeadResult, VendorMasterData, VendorReview, VendorSetup } from '../types';
 import {
   VENDOR_CHECKS,
   VENDOR_CHECK_RESULTS,
@@ -567,8 +569,33 @@ const CheckerForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> 
   );
 };
 
+/** The register's answer for this request, above every reviewer's panel. */
+const RegisterCheck: React.FC<{ data: VendorMasterData }> = ({ data }) => {
+  const check = useVendorMatches(data);
+  const own = data.action === 'create' ? '' : data.oldVendorCode;
+  return (
+    <div className="mb-3">
+      <VendorDuplicateNotice check={{ ...check, matches: otherMatches(check.matches, own) }} showClear={data.action === 'create'}>
+        {data.duplicate?.reason && (
+          <p>
+            เหตุผลที่ผู้ขอยังขอสร้างใหม่: <strong>{data.duplicate.reason}</strong>
+          </p>
+        )}
+      </VendorDuplicateNotice>
+    </div>
+  );
+};
+
 /** What Accounting fills in at its steps of a Vendor Master Request, in place of the plain approve button. */
-export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
+export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) =>
+  request.vendorMaster ? (
+    <div>
+      <RegisterCheck data={request.vendorMaster} />
+      <StepForm request={request} onReturn={onReturn} />
+    </div>
+  ) : null;
+
+const StepForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
   const { currentUser } = useApp();
   const task = request.steps[request.currentStepIndex]?.task;
   if (!request.vendorMaster || !task) return null;

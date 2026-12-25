@@ -254,6 +254,11 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
                 field('Payment Term', v.paymentTerm, false),
               ]),
           field('เลขที่ใบแจ้งหนี้ / ใบเสนอราคา', v.quotationRef, false),
+          field(
+            'มีในทะเบียนผู้ค้าแล้ว',
+            v.duplicate ? `${v.duplicate.codes.join(', ')} · เหตุผลที่สร้างใหม่: ${v.duplicate.reason}` : '',
+            true
+          ),
         ],
       },
       {

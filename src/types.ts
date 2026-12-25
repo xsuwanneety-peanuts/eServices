@@ -520,6 +520,8 @@ export interface VendorMasterData {
   // 04 Supporting documents: the names of vendorDocumentsFor() that have a file, and the "อื่น ๆ" text
   documents: string[];
   otherDocument: string;
+  /** Sent although the register already has this vendor: which codes, and why (VendorDuplicateNotice). */
+  duplicate?: { codes: string[]; reason: string };
   /** The head's check of each item (slide 11): result per vendorHeadCheckItems() key, and the remark. */
   headCheck?: { results: Record<string, VendorHeadResult>; remark: string };
   /** Compliance: whether the vendor is related to the company, and how (required when related). */
