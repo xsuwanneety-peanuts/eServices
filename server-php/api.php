@@ -72,6 +72,19 @@ if (is_string($path) && ($path === '/api/files' || strpos($path, '/api/files/') 
     exit;
 }
 
+// The vendor register: is this vendor already there? POST /api/vendors/check
+if (is_string($path) && strpos($path, '/api/vendors/') === 0) {
+    try {
+        send_reply(vendors_handle($method, $path, raw_body(), array(
+            'store' => $store, 'config' => $config, 'cookie' => $req['cookie'], 'content_type' => $req['content_type'], 'nowMs' => now_ms(),
+        )));
+    } catch (Throwable $e) {
+        log_line('vendors failed: ' . get_class($e));
+        send_reply(reply(503, array('error' => 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง')));
+    }
+    exit;
+}
+
 // The data itself (Task 3): GET /api/data/changes, PUT/DELETE /api/data/{collection}/{id}, POST /api/data/seed
 if (is_string($path) && strpos($path, '/api/data/') === 0) {
     try {

@@ -146,6 +146,15 @@ function data_handle($method, $path, $query, $rawBody, $ctx)
             $now = $e->current === null ? null : data_row_out($e->current, $user, $table);
             return reply(409, array('error' => 'มีคนแก้ไขรายการนี้ไปก่อนแล้ว', 'current' => $now));
         }
+        // An approved Vendor Master Request joins the vendor register. The approval is already saved:
+        // a problem here must not make the web think it was not.
+        if ($table === 'requests' && !empty($after['vendorMaster']) && rule_field($after, 'status') === 'approved' && rule_field($before, 'status') !== 'approved') {
+            try {
+                vendors_on_approved($store, $after);
+            } catch (Throwable $e) {
+                log_line('vendor register not updated: ' . get_class($e));
+            }
+        }
         // Notifications sent before their request arrived still hold the guess
         if ($renamed !== null) {
             foreach ($store->rows('notifications', 0) as $n) {
