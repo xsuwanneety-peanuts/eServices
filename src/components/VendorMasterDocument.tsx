@@ -4,6 +4,7 @@ import { ApprovalAuditEntry, DocumentRequest } from '../types';
 import { stampParts } from '../utils/itRequest';
 import {
   VENDOR_ACTIONS,
+  VENDOR_PURCHASE_CATEGORIES,
   VENDOR_CHECKS,
   VENDOR_CHECK_RESULTS,
   VENDOR_FOOTNOTE,
@@ -151,6 +152,16 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
               </Box>
             ))}
           </p>
+          {v.action === 'create' && (
+            <p className={ROW}>
+              <span>ประเภท:</span>
+              {VENDOR_PURCHASE_CATEGORIES.map(c => (
+                <Box key={c.value} on={v.purchaseCategory === c.value}>
+                  {c.label}
+                </Box>
+              ))}
+            </p>
+          )}
           <div className={GRID}>
             <Cell label="ฝ่ายงาน / Department" value={v.department} />
             <Cell label="ผู้ร้องขอ / Requested by" value={v.requestedBy} />
@@ -182,6 +193,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
                 <span className="ml-2">VAT:</span>
                 <Box on={v.vatRegistered}>จดทะเบียน</Box>
                 <Box on={!v.vatRegistered}>ไม่จดทะเบียน</Box>
+                {kind.subtype !== 'foreign' && <Box on={!!v.limitedCompany}>บริษัทจำกัด</Box>}
               </>
             )}
           </p>

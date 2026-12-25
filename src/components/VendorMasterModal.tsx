@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
-import { MenuItemPermission, VendorAction } from '../types';
+import { MenuItemPermission, VendorAction, VendorPurchaseCategory } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
 import { thaiDate } from '../utils/memo';
 import {
   VENDOR_ACTIONS,
+  VENDOR_PURCHASE_CATEGORIES,
   VENDOR_SUBTYPES,
   VENDOR_TYPES,
   VendorKindType,
@@ -31,6 +32,8 @@ const EMPTY: Fields = {
   changeDetail: '',
   vendorType: 'juristic',
   vendorSubtype: undefined,
+  limitedCompany: false,
+  purchaseCategory: undefined,
   vatRegistered: true,
   nameTh: '',
   nameEn: '',
@@ -108,7 +111,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const isPerson = kind.type === 'individual';
   const isForeign = kind.subtype === 'foreign';
   // Section 04 for this type; a file in a slot of another type is not sent
-  const docSlots = vendorDocumentsFor(kind, fields.vatRegistered);
+  const isLimited = kind.type === 'juristic' && !isForeign && !!fields.limitedCompany;
+  const docSlots = vendorDocumentsFor(kind, fields.vatRegistered, isLimited);
   const shownSlots = [...docSlots.map(d => d.name), OTHER_SLOT];
   // A slot hidden by a change of type unmounts mid-upload and never reports done: only shown slots count
   const uploading = busySlots.some(slot => shownSlots.includes(slot));
@@ -159,6 +163,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
         taxId: trimmed.taxId.replace(/[-\s]/g, ''),
         vendorType: kind.type,
         vendorSubtype: kind.subtype,
+        limitedCompany: isLimited,
+        purchaseCategory: fields.action === 'create' ? fields.purchaseCategory : undefined,
         // A person has no VAT, branch, English name or payment term on this form
         ...(isPerson ? { vatRegistered: false, nameEn: '', branch: '', paymentTerm: '' } : {}),
         // Only a foreign vendor keeps SWIFT / IBAN
@@ -221,6 +227,18 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
             <fieldset className="flex flex-wrap gap-x-5 gap-y-2" aria-label="ประเภทคำขอ">
               {VENDOR_ACTIONS.map(a => radio<VendorAction>('vmr-action', a.value, fields.action, a.label, v => set('action', v)))}
             </fieldset>
+            {fields.action === 'create' && (
+              <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="ประเภทของคำขอ">
+                <span className="font-semibold text-slate-700">
+                  ประเภท (เลือก 1 ข้อ) <Required />
+                </span>
+                {VENDOR_PURCHASE_CATEGORIES.map(c =>
+                  radio<VendorPurchaseCategory>('vmr-category', c.value, fields.purchaseCategory ?? ('' as VendorPurchaseCategory), c.label, v =>
+                    set('purchaseCategory', v)
+                  )
+                )}
+              </fieldset>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <span className={labelClass}>ฝ่ายงาน / Department</span>
@@ -337,6 +355,17 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                   <span className="font-semibold text-slate-700">VAT:</span>
                   {radio('vmr-vat', 'yes', fields.vatRegistered ? 'yes' : 'no', 'จดทะเบียน', () => set('vatRegistered', true))}
                   {radio('vmr-vat', 'no', fields.vatRegistered ? 'yes' : 'no', 'ไม่จดทะเบียน', () => set('vatRegistered', false))}
+                  {!isForeign && (
+                    <label className="inline-flex items-center gap-1.5 text-sm text-slate-800 cursor-pointer ml-2">
+                      <input
+                        type="checkbox"
+                        checked={!!fields.limitedCompany}
+                        onChange={e => set('limitedCompany', e.target.checked)}
+                        className="w-4 h-4 accent-red-600"
+                      />
+                      เป็นบริษัทจำกัด (ต้องแนบ บอจ.5)
+                    </label>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -452,6 +481,9 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                       )}
                       {doc === OTHER_SLOT ? 'อื่น ๆ' : doc}
                       {fields.action === 'create' && docSlots.some(d => d.name === doc && d.required) && <Required />}
+                      {docSlots.find(d => d.name === doc)?.hint && (
+                        <span className="text-slate-500">({docSlots.find(d => d.name === doc)?.hint})</span>
+                      )}
                     </span>
                     <div className="space-y-1.5">
                       {doc === OTHER_SLOT && (

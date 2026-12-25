@@ -14,6 +14,7 @@ import {
 
 const base: VendorRequestFields = {
   action: 'create',
+  purchaseCategory: 'commission',
   oldVendorCode: '',
   neededBy: '',
   purpose: 'ใช้ทดสอบ',
@@ -66,7 +67,7 @@ describe('vendorDocumentsFor', () => {
 
   it('a company needs ภ.พ.20 only when VAT registered', () => {
     const kind = { type: 'juristic' as const, subtype: 'partner' as const };
-    expect(names(vendorDocumentsFor(kind, false))).toEqual([
+    expect(names(vendorDocumentsFor(kind, false, true))).toEqual([
       'หนังสือรับรองบริษัท*',
       'ภ.พ.20 (ถ้าจด VAT)',
       'บอจ.5*',

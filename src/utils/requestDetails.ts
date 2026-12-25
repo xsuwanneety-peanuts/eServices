@@ -15,6 +15,7 @@ import {
   checkResultLabel,
   thaiIsoDate,
   complianceLabel,
+  purchaseCategoryLabel,
   vendorCodeOf,
   vendorCodeVisible,
   vendorKind,
@@ -219,6 +220,7 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
         title: '01 ข้อมูลคำขอ',
         fields: [
           field('ประเภทคำขอ', actionLabel(v.action), false),
+          field('ประเภท', purchaseCategoryLabel(v.purchaseCategory), false),
           field('ฝ่ายงาน', v.department, false),
           field('ผู้ร้องขอ', v.requestedBy, false),
           field('Vendor Code เดิม', v.oldVendorCode, false),

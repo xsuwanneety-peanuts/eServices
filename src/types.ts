@@ -439,6 +439,8 @@ export type VendorAction = 'create' | 'change' | 'suspend' | 'reactivate';
 /** 'foreign' only on requests made before 2026-12-25: it now is a juristic subtype. */
 export type VendorType = 'juristic' | 'individual' | 'foreign';
 /** บุคคลธรรมดา: person, agent, employee. นิติบุคคล: broker, partner, foreign. */
+/** สร้างใหม่ only: what the vendor is paid for (slide 9). */
+export type VendorPurchaseCategory = 'goods' | 'promotion' | 'commission';
 export type VendorSubtype = 'person' | 'agent' | 'employee' | 'broker' | 'partner' | 'foreign';
 export type VendorCheckResult = 'pass' | 'fail' | 'na';
 
@@ -488,6 +490,10 @@ export interface VendorMasterData {
   vendorType: VendorType;
   /** Unset on requests made before 2026-12-25. */
   vendorSubtype?: VendorSubtype;
+  /** นิติบุคคล (not foreign): a บริษัทจำกัด must attach บอจ.5. */
+  limitedCompany?: boolean;
+  /** Set on "สร้างใหม่" from 2026-12-25. */
+  purchaseCategory?: VendorPurchaseCategory;
   vatRegistered: boolean;
   nameTh: string;
   nameEn: string;

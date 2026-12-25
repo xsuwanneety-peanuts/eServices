@@ -7,6 +7,7 @@ import {
   VendorAction,
   VendorCheckResult,
   VendorMasterData,
+  VendorPurchaseCategory,
   VendorSetup,
   VendorSubtype,
   VendorType,
@@ -52,6 +53,13 @@ export const VENDOR_SUBTYPES: { value: VendorSubtype; label: string; type: Vendo
   { value: 'foreign', label: 'ต่างประเทศ', type: 'juristic' },
 ];
 export type VendorKind = { type: VendorKindType; subtype?: VendorSubtype };
+export const VENDOR_PURCHASE_CATEGORIES: { value: VendorPurchaseCategory; label: string }[] = [
+  { value: 'goods', label: 'สินค้า / บริการ' },
+  { value: 'promotion', label: 'ส่งเสริมการขาย' },
+  { value: 'commission', label: 'ค่านายหน้า' },
+];
+export const purchaseCategoryLabel = (c?: VendorPurchaseCategory) =>
+  VENDOR_PURCHASE_CATEGORIES.find(x => x.value === c)?.label ?? '';
 
 /** The type and subtype of a request; one made before 2026-12-25 as 'foreign' is นิติบุคคล · ต่างประเทศ. */
 export const vendorKind = (data: Pick<VendorMasterData, 'vendorType' | 'vendorSubtype'>): VendorKind =>
@@ -75,26 +83,30 @@ const DOC_PP20 = 'ภ.พ.20 (ถ้าจด VAT)';
 const DOC_BOJ5 = 'บอจ.5';
 
 /** Section 04 for a type: the documents to attach, and which are required for a new vendor. */
-export const vendorDocumentsFor = (kind: VendorKind, vatRegistered: boolean): { name: string; required: boolean }[] =>
+export const vendorDocumentsFor = (
+  kind: VendorKind,
+  vatRegistered: boolean,
+  limitedCompany = false
+): { name: string; required: boolean; hint?: string }[] =>
   kind.type === 'individual'
     ? [DOC_ID_CARD, DOC_INVOICE, DOC_BANK].map(name => ({ name, required: true }))
     : kind.subtype === 'foreign'
       ? [
-          { name: DOC_COMPANY, required: false },
+          { name: DOC_COMPANY, required: false, hint: 'อายุไม่เกิน 6 เดือน' },
           { name: DOC_INVOICE, required: true },
           { name: DOC_BANK, required: true },
         ]
       : [
-          { name: DOC_COMPANY, required: true },
+          { name: DOC_COMPANY, required: true, hint: 'อายุไม่เกิน 6 เดือน' },
           { name: DOC_PP20, required: vatRegistered },
-          { name: DOC_BOJ5, required: true },
+          { name: DOC_BOJ5, required: limitedCompany, hint: 'แบบบริษัทจำกัด' },
           { name: DOC_INVOICE, required: true },
           { name: DOC_BANK, required: true },
         ];
 
 /** The tick boxes of section 04 on the printed form: the type's list, then names an older request has. */
 export const vendorDocumentBoxes = (data: VendorMasterData): string[] => {
-  const list = vendorDocumentsFor(vendorKind(data), data.vatRegistered).map(d => d.name);
+  const list = vendorDocumentsFor(vendorKind(data), data.vatRegistered, data.limitedCompany).map(d => d.name);
   return [...list, ...data.documents.filter(d => !list.includes(d))];
 };
 
@@ -137,6 +149,7 @@ export const vendorRequestError = (fields: VendorRequestFields, attached: string
   const isChange = fields.action === 'change';
   if (fields.action !== 'create' && !t(fields.oldVendorCode)) return 'กรุณากรอก "Vendor Code เดิม"';
   if (isChange && !t(fields.changeDetail)) return 'กรุณาระบุข้อมูลเดิมและข้อมูลใหม่ที่ต้องการเปลี่ยน';
+  if (fields.action === 'create' && !fields.purchaseCategory) return 'กรุณาเลือกประเภทของคำขอ';
   if (!t(fields.purpose)) return 'กรุณากรอก "วัตถุประสงค์ / เหตุผลที่ขอ"';
   if (!kind.subtype || !VENDOR_SUBTYPES.some(s => s.value === kind.subtype && s.type === kind.type))
     return 'กรุณาเลือกประเภทผู้ขาย';
@@ -157,7 +170,9 @@ export const vendorRequestError = (fields: VendorRequestFields, attached: string
       return 'SWIFT / BIC Code ต้องเป็นตัวอักษรและตัวเลข 8 หรือ 11 ตัว';
   }
   if (fields.action === 'create') {
-    const missing = vendorDocumentsFor(kind, fields.vatRegistered).find(d => d.required && !attached.includes(d.name));
+    const missing = vendorDocumentsFor(kind, fields.vatRegistered, fields.limitedCompany).find(
+      d => d.required && !attached.includes(d.name)
+    );
     if (missing) return `กรุณาแนบ "${missing.name}"`;
   }
   return '';
@@ -320,6 +335,7 @@ export const vendorTitle = (data: Pick<VendorMasterData, 'action' | 'nameTh' | '
 export const vendorAnswers = (data: VendorMasterData, withCode = true): { label: string; value: string }[] =>
   [
     { label: 'ประเภทคำขอ', value: actionLabel(data.action) },
+    { label: 'ประเภท', value: purchaseCategoryLabel(data.purchaseCategory) },
     { label: 'ฝ่ายงาน', value: data.department },
     { label: 'Vendor Code เดิม', value: data.oldVendorCode },
     { label: 'วันที่ต้องการใช้งาน', value: data.neededBy },
