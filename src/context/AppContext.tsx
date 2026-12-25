@@ -66,6 +66,7 @@ import {
   vendorAnswers,
   vendorDetails,
   vendorCodeOf,
+  vendorSelfApproval,
   vendorTitle,
 } from '../utils/vendorMaster';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
@@ -1588,6 +1589,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (request.status !== 'in_review' && request.status !== 'pending') return false;
     const step = request.steps[request.currentStepIndex];
     if (!step || step.status !== 'pending') return false;
+    // Slide 16: nobody decides a step of their own Vendor request
+    if (vendorSelfApproval(request, currentUser.email)) return false;
     if (mayActFor(step.approverEmail)) return true;
     // A step open to a whole department belongs to any of its members
     return isLinkedAccount && !!step.approverDepartmentId && step.approverDepartmentId === currentUser.departmentId;

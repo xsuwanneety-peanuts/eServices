@@ -371,6 +371,15 @@ export const vendorDutyConflict = (task: StepTask | undefined, steps: ApprovalAu
 /** The Vendor Code to show: the Maker's, else the one Accounting set in section 06. */
 export const vendorCodeOf = (data: VendorMasterData) => data.maker?.vendorCode || data.review?.setup.vendorCode || '';
 
+/** Slide 16: on a Vendor request the requester may not decide any later step (an admin sign-in included). */
+export const vendorSelfApproval = (
+  request: Pick<DocumentRequest, 'vendorMaster' | 'requestorEmail' | 'currentStepIndex'>,
+  email: string
+): boolean =>
+  !!request.vendorMaster &&
+  request.currentStepIndex > 0 &&
+  email.trim().toLowerCase() === request.requestorEmail.trim().toLowerCase();
+
 /** The requester sees the Vendor Code only once the head of accounting has approved; others always. */
 export const vendorCodeVisible = (
   request: Pick<DocumentRequest, 'status' | 'requestorEmail'>,

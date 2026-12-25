@@ -10,6 +10,7 @@ import {
   vendorHeadCheckError,
   vendorHeadCheckItems,
   vendorRequestError,
+  vendorSelfApproval,
 } from './vendorMaster';
 
 const company: VendorRequestFields = {
@@ -148,5 +149,18 @@ describe('Compliance detail (item 4)', () => {
     expect(
       complianceLabel({ related: true, natures: ['ผู้ถือหุ้น', 'อื่น ๆ'], otherNature: 'ญาติ', persons: 'นาย ก', detail: '' })
     ).toBe('เกี่ยวข้องกับบริษัท: ผู้ถือหุ้น, อื่น ๆ: ญาติ · บุคคลที่เกี่ยวข้อง: นาย ก');
+  });
+});
+
+describe('no self-approval (item 9)', () => {
+  const req = { vendorMaster: {}, requestorEmail: 'req@x', currentStepIndex: 3 } as unknown as Parameters<typeof vendorSelfApproval>[0];
+
+  it('the requester may not decide a later step of their own Vendor request', () => {
+    expect(vendorSelfApproval(req, 'REQ@x')).toBe(true);
+    expect(vendorSelfApproval(req, 'staff@x')).toBe(false);
+  });
+
+  it('applies only to Vendor requests', () => {
+    expect(vendorSelfApproval({ ...req, vendorMaster: undefined }, 'req@x')).toBe(false);
   });
 });
