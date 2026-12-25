@@ -10,6 +10,7 @@ import {
   thaiIsoDate,
   vendorCodeOf,
   vendorDutyConflict,
+  vendorSummaryLines,
 } from '../utils/vendorMaster';
 import {
   AlertTriangle,
@@ -63,17 +64,16 @@ const Panel: React.FC<{ icon: React.ReactNode; title: string; children: React.Re
   );
 };
 
-/** The vendor in one line, for the step that comes before Accounting's checks. */
+/** Who the vendor is (type, name, ID), for the step that comes before Accounting's checks. */
 const VendorSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   const v = request.vendorMaster!;
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1 text-slate-700">
-      <p>
-        ผู้ขาย: <strong>{[v.nameTh, v.nameEn].filter(Boolean).join(' / ') || '—'}</strong>
-      </p>
-      <p>
-        เลขผู้เสียภาษี / สาขา: <strong>{[v.taxId, v.branch].filter(Boolean).join(' / ') || '—'}</strong>
-      </p>
+      {vendorSummaryLines(v).map(line => (
+        <p key={line.label}>
+          {line.label}: <strong>{line.value}</strong>
+        </p>
+      ))}
     </div>
   );
 };

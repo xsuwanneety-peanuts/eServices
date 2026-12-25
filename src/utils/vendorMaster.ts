@@ -98,6 +98,20 @@ export const vendorDocumentBoxes = (data: VendorMasterData): string[] => {
   return [...list, ...data.documents.filter(d => !list.includes(d))];
 };
 
+/** Who the vendor is, in three lines, for the panels of Compliance and Accounting. */
+export const vendorSummaryLines = (data: VendorMasterData): { label: string; value: string }[] =>
+  vendorKind(data).type === 'individual'
+    ? [
+        { label: 'ประเภทผู้ขาย', value: vendorKindLabel(data) },
+        { label: 'ชื่อ-นามสกุล', value: data.nameTh || '—' },
+        { label: 'เลขบัตรประชาชน', value: data.taxId || '—' },
+      ]
+    : [
+        { label: 'ประเภทผู้ขาย', value: vendorKindLabel(data) },
+        { label: 'ผู้ขาย', value: [data.nameTh, data.nameEn].filter(Boolean).join(' / ') || '—' },
+        { label: 'เลขผู้เสียภาษี / สาขา', value: [data.taxId, data.branch].filter(Boolean).join(' / ') || '—' },
+      ];
+
 /** A Thai ID card number: 13 digits (dashes and spaces allowed) whose last digit checks the others. */
 export const validThaiId = (id: string): boolean => {
   const d = id.replace(/[-\s]/g, '');

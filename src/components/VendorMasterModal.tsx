@@ -93,7 +93,6 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const [busySlots, setBusySlots] = useState<string[]>([]);
   const busyFor = (slot: string) => (busy: boolean) =>
     setBusySlots(prev => (busy ? [...new Set([...prev, slot])] : prev.filter(s => s !== slot)));
-  const uploading = busySlots.length > 0;
   const [error, setError] = useState('');
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields(prev => ({ ...prev, [key]: value }));
@@ -111,6 +110,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   // Section 04 for this type; a file in a slot of another type is not sent
   const docSlots = vendorDocumentsFor(kind, fields.vatRegistered);
   const shownSlots = [...docSlots.map(d => d.name), OTHER_SLOT];
+  // A slot hidden by a change of type unmounts mid-upload and never reports done: only shown slots count
+  const uploading = busySlots.some(slot => shownSlots.includes(slot));
   const pickType = (type: VendorKindType) =>
     setFields(prev => (prev.vendorType === type ? prev : { ...prev, vendorType: type, vendorSubtype: undefined }));
 

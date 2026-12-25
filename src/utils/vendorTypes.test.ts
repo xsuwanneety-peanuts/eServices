@@ -9,6 +9,7 @@ import {
   vendorKind,
   vendorKindLabel,
   vendorRequestError,
+  vendorSummaryLines,
 } from './vendorMaster';
 
 const base: VendorRequestFields = {
@@ -134,5 +135,24 @@ describe('vendorAnswers by type', () => {
     const answers = vendorAnswers(base as unknown as VendorMasterData);
     expect(answers.find(a => a.label === 'ประเภทผู้ขาย')?.value).toBe('บุคคลธรรมดา · ตัวแทน (Agent)');
     expect(answers.some(a => a.label === 'VAT')).toBe(false);
+  });
+});
+
+describe('vendorSummaryLines', () => {
+  it('a person shows the type, the name and the ID card number', () => {
+    const lines = vendorSummaryLines({ ...base, vendorSubtype: 'employee' } as unknown as VendorMasterData);
+    expect(lines).toEqual([
+      { label: 'ประเภทผู้ขาย', value: 'บุคคลธรรมดา · พนักงานบริษัท' },
+      { label: 'ชื่อ-นามสกุล', value: 'สมชาย ใจดี' },
+      { label: 'เลขบัตรประชาชน', value: '1-1017-00230-70-8' },
+    ]);
+  });
+
+  it('a company shows tax id and branch', () => {
+    const company = { ...base, vendorType: 'juristic', vendorSubtype: 'partner', nameEn: 'A Co', taxId: '0105555555555', branch: 'สำนักงานใหญ่' };
+    expect(vendorSummaryLines(company as unknown as VendorMasterData)[2]).toEqual({
+      label: 'เลขผู้เสียภาษี / สาขา',
+      value: '0105555555555 / สำนักงานใหญ่',
+    });
   });
 });
