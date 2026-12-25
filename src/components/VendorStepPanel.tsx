@@ -143,7 +143,7 @@ const HeadCheckForm: React.FC<{ request: DocumentRequest; onReturn: () => void }
       </div>
       <ErrorLine message={error} />
       <div className="flex flex-col sm:flex-row items-center gap-3">
-        <button type="button" onClick={handleApprove} disabled={problem.startsWith('มีข้อที่ไม่ครบ')} className={primaryButton}>
+        <button type="button" onClick={handleApprove} disabled={items.some(i => !i.fixed && results[i.key] === 'incomplete')} className={primaryButton}>
           <CheckCircle2 className="w-4 h-4" />
           อนุมัติ (ส่งต่อ Compliance)
         </button>

@@ -253,10 +253,6 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
             <Cell label="วันที่" value={stampParts(signers.requester?.timestamp).date} />
             <Cell label="วันที่" value={signers.head?.status === 'approved' ? stampParts(signers.head.timestamp).date : ''} />
           </div>
-        </Page>
-
-        {/* Page 2: Accounting */}
-        <Page forExport={forExport} part="สำหรับฝ่ายบัญชี" docNo={v.docNo} date={v.date}>
           {v.headCheck && (
             <>
               <Bar no="H" en="HEAD CHECK" th="ผู้อนุมัติตรวจ (หัวหน้าแผนก)" />
@@ -271,7 +267,10 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
               {v.headCheck.remark && <p className="mt-1">หมายเหตุ: <strong>{v.headCheck.remark}</strong></p>}
             </>
           )}
+        </Page>
 
+        {/* Page 2: Accounting */}
+        <Page forExport={forExport} part="สำหรับฝ่ายบัญชี" docNo={v.docNo} date={v.date}>
           <Bar no="C" en="COMPLIANCE" th="ความเกี่ยวข้องกับบริษัท" />
           <div className={GRID}>
             <Cell
