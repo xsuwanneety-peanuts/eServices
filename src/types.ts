@@ -73,14 +73,16 @@ export type StepApproverType =
  * A step where the person acting records something instead of only approving:
  * - it_work: IT records the diagnosis, the work done and what is handed over
  * - acceptance: the requester accepts the finished work and rates the service
- * - vendor_review: Accounting checks a Vendor Master Request and fills in the SunSystems data
- * - vendor_approve: Accounting's approver decides it
+ * - vendor_compliance: Compliance records whether the vendor is related to the company
+ * - vendor_review: accounting staff check a Vendor Master Request, key it into SunSystems and issue the Vendor Code
+ * - vendor_approve: the head of accounting decides it
  * - vendor_maker: whoever keys it into SunSystems confirms the Vendor Code
  * - vendor_checker: someone else checks what was keyed and tells the requester
  */
 export type StepTask =
   | 'it_work'
   | 'acceptance'
+  | 'vendor_compliance'
   | 'vendor_review'
   | 'vendor_approve'
   | 'vendor_maker'
@@ -503,6 +505,8 @@ export interface VendorMasterData {
   // 04 Supporting documents: VENDOR_DOCUMENTS ticked, and the "อื่น ๆ" text
   documents: string[];
   otherDocument: string;
+  /** Compliance: whether the vendor is related to the company, and how (required when related). */
+  compliance?: { related: boolean; detail: string };
   // 05–07, filled in by Accounting as the request moves on
   review?: VendorReview;
   /** Maker: what was keyed in SunSystems (may correct the Vendor Code). */

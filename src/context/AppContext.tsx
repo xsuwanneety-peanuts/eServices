@@ -59,6 +59,7 @@ import {
 import {
   VENDOR_FORM,
   VENDOR_SEED_MARKER,
+  VENDOR_FLOW_V2_MARKER,
   VENDOR_WORKFLOW,
   vendorAnswers,
   vendorDetails,
@@ -595,6 +596,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(() =>
         seedCollectionsOnce({ menuPermissions: [VENDOR_FORM], workflows: [VENDOR_WORKFLOW] }, VENDOR_SEED_MARKER, 1500)
       )
+      // The Vendor flow agreed on 2026-12-25 (Compliance, two accounting steps) replaces the stored one, once
+      .then(() => seedCollectionsOnce({ workflows: [VENDOR_WORKFLOW] }, VENDOR_FLOW_V2_MARKER, 1500))
       .catch(handleWriteError);
   }, [isAdminLogin]);
 

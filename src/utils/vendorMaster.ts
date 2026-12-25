@@ -1,6 +1,7 @@
 import {
   ApprovalAuditEntry,
   DepartmentId,
+  DocumentRequest,
   MenuItemPermission,
   StepTask,
   VendorAction,
@@ -13,12 +14,18 @@ import {
 import { CORPORATE_DEPARTMENTS } from '../data/mockData';
 
 // Vendor Master Request Form: Accounting's paper form for creating or changing a vendor,
-// done in the system. Sections 01–04 are filled in by the requesting department, 05–07 by
-// Accounting at its steps (checked, approved, keyed in by a maker, checked by a checker).
+// done in the system. Sections 01–04 are filled in by the requesting department; Compliance
+// records whether the vendor is related to the company; 05–07 by Accounting (staff key it into
+// SunSystems and issue the Vendor Code, the head of accounting approves).
 // Like the other built-in forms it is added to each project's data once.
 export const VENDOR_FORM_ID = 'form-vendor-master';
 export const VENDOR_WORKFLOW_ID = 'wf-vendor-master';
 export const VENDOR_SEED_MARKER = 'seed-vendor-master-form';
+/** Replaces the stored flow once with the one below (Compliance, two accounting steps; 2026-12-25). */
+export const VENDOR_FLOW_V2_MARKER = 'seed-vendor-flow-compliance';
+export const VENDOR_COMPLIANCE_DEPARTMENT: DepartmentId = 'compliance_legal';
+/** มนวรรธน์ จันทร์ชั่ง (ผู้ช่วยผู้อำนวยการ, บัญชีและภาษี), named by the user as head of accounting. */
+export const VENDOR_ACCOUNTING_HEAD_ID = 'emp-1797905214162';
 export const VENDOR_FORM_NAME = 'Vendor Master Request Form (ขอสร้าง / เปลี่ยนแปลงข้อมูลผู้ขาย)';
 export const VENDOR_DOC_PREFIX = 'VMR';
 export const VENDOR_DEPARTMENT: DepartmentId = 'accounting_tax';
@@ -93,37 +100,55 @@ export const VENDOR_FORM: MenuItemPermission = {
 };
 
 /**
- * The paper form's sign-offs. The four Accounting steps are open to the whole department;
- * an admin may point any of them at one person in Flow อนุมัติ.
+ * The agreed flow (2026-12-25): requester → head (Report to) → Compliance (checks each vendor once)
+ * → accounting staff (SunSystems, Vendor Code) → head of accounting. After any send-back the fixed
+ * request starts again at the head and skips a Compliance that already passed (stepFlow.ts).
  */
 export const VENDOR_WORKFLOW: WorkflowDefinition = (() => {
   const base = { sendEmailNotification: true, slaHours: 24 };
   const id = VENDOR_WORKFLOW_ID;
-  const accounting = (suffix: string, stepIndex: number, title: string, roleName: string, task: StepTask) => ({
-    ...base,
-    id: `${id}-${suffix}`,
-    stepIndex,
-    title,
-    roleName,
-    approverType: 'department' as const,
-    approverDepartmentId: VENDOR_DEPARTMENT,
-    task,
-  });
   return {
     id,
     formId: VENDOR_FORM_ID,
     formTitle: VENDOR_FORM_NAME,
     departmentId: VENDOR_DEPARTMENT,
-    description:
-      'ผู้ร้องขอ → หัวหน้าฝ่ายต้นเรื่อง → ผู้ตรวจสอบบัญชี → ผู้อนุมัติ → ผู้บันทึก (Maker) → ผู้ตรวจสอบหลังบันทึก (Checker)',
+    description: 'ผู้ขอ → หัวหน้าแผนก → Compliance → เจ้าหน้าที่บัญชี → หัวหน้าบัญชี',
     itilCategory: 'service_request',
+    resubmitFromFirstApprover: true,
     steps: [
-      { ...base, id: `${id}-requester`, stepIndex: 0, title: 'ผู้ร้องขอ', roleName: 'ผู้ร้องขอ', approverType: 'requester', slaHours: 0 },
-      { ...base, id: `${id}-head`, stepIndex: 1, title: 'หัวหน้าฝ่ายต้นเรื่อง', roleName: 'ผู้อนุมัติ', approverType: 'reports_to' },
-      accounting('review', 2, 'ผู้ตรวจสอบบัญชี / Checked by', 'ผู้ตรวจสอบ', 'vendor_review'),
-      accounting('approve', 3, 'ผู้อนุมัติ / Approved by', 'ผู้อนุมัติ', 'vendor_approve'),
-      accounting('maker', 4, 'ผู้บันทึก / Maker', 'ผู้บันทึก', 'vendor_maker'),
-      accounting('checker', 5, 'ผู้ตรวจสอบหลังบันทึก / Checker', 'ผู้ตรวจสอบ', 'vendor_checker'),
+      { ...base, id: `${id}-requester`, stepIndex: 0, title: 'ผู้ขอ', roleName: 'ผู้ขอ', approverType: 'requester', slaHours: 0 },
+      { ...base, id: `${id}-head`, stepIndex: 1, title: 'หัวหน้าแผนก', roleName: 'หัวหน้าแผนก', approverType: 'reports_to' },
+      {
+        ...base,
+        id: `${id}-compliance`,
+        stepIndex: 2,
+        title: 'Compliance / ตรวจความเกี่ยวข้อง',
+        roleName: 'Compliance',
+        approverType: 'department',
+        approverDepartmentId: VENDOR_COMPLIANCE_DEPARTMENT,
+        task: 'vendor_compliance',
+        checkOnce: true,
+      },
+      {
+        ...base,
+        id: `${id}-review`,
+        stepIndex: 3,
+        title: 'เจ้าหน้าที่บัญชี / Checked by & Maker',
+        roleName: 'เจ้าหน้าที่บัญชี',
+        approverType: 'department',
+        approverDepartmentId: VENDOR_DEPARTMENT,
+        task: 'vendor_review',
+      },
+      {
+        ...base,
+        id: `${id}-approve`,
+        stepIndex: 4,
+        title: 'หัวหน้าบัญชี / Approved by',
+        roleName: 'หัวหน้าบัญชี',
+        approverType: 'employee',
+        approverEmployeeId: VENDOR_ACCOUNTING_HEAD_ID,
+        task: 'vendor_approve',
+      },
     ],
   };
 })();
@@ -132,6 +157,7 @@ export const VENDOR_WORKFLOW: WorkflowDefinition = (() => {
 export const vendorSigners = (steps: ApprovalAuditEntry[]) => ({
   requester: steps[0],
   head: steps.find((step, idx) => idx > 0 && !step.task),
+  compliance: steps.find(step => step.task === 'vendor_compliance'),
   checkedBy: steps.find(step => step.task === 'vendor_review'),
   approvedBy: steps.find(step => step.task === 'vendor_approve'),
   maker: steps.find(step => step.task === 'vendor_maker'),
@@ -158,12 +184,25 @@ export const vendorDutyConflict = (task: StepTask | undefined, steps: ApprovalAu
 /** The Vendor Code to show: the Maker's, else the one Accounting set in section 06. */
 export const vendorCodeOf = (data: VendorMasterData) => data.maker?.vendorCode || data.review?.setup.vendorCode || '';
 
+/** The requester sees the Vendor Code only once the head of accounting has approved; others always. */
+export const vendorCodeVisible = (
+  request: Pick<DocumentRequest, 'status' | 'requestorEmail'>,
+  viewerEmail: string
+): boolean => request.status === 'approved' || viewerEmail.trim().toLowerCase() !== request.requestorEmail.trim().toLowerCase();
+
+/** Compliance's answer as one line. */
+export const complianceLabel = (c?: VendorMasterData['compliance']): string =>
+  !c ? '' : c.related ? `เกี่ยวข้องกับบริษัท: ${c.detail}` : 'ไม่เกี่ยวข้องกับบริษัท';
+
 /** Short title for lists: what is asked, and the vendor's name. */
 export const vendorTitle = (data: Pick<VendorMasterData, 'action' | 'nameTh' | 'nameEn'>): string =>
   `${actionLabel(data.action)}ผู้ขาย: ${data.nameTh || data.nameEn}`;
 
-/** Everything recorded so far as the label/value list kept with the request (search, email). */
-export const vendorAnswers = (data: VendorMasterData): { label: string; value: string }[] =>
+/**
+ * Everything recorded so far as the label/value list kept with the request (search, email).
+ * `withCode` false leaves out the Vendor Code (the requester must not see it before approval).
+ */
+export const vendorAnswers = (data: VendorMasterData, withCode = true): { label: string; value: string }[] =>
   [
     { label: 'ประเภทคำขอ', value: actionLabel(data.action) },
     { label: 'ฝ่ายงาน', value: data.department },
@@ -179,7 +218,8 @@ export const vendorAnswers = (data: VendorMasterData): { label: string; value: s
     { label: 'เลขประจำตัวผู้เสียภาษี', value: data.taxId },
     { label: 'สำนักงานใหญ่ / สาขา', value: data.branch },
     { label: 'Payment Term', value: data.paymentTerm },
-    { label: 'Vendor Code', value: vendorCodeOf(data) },
+    { label: 'Compliance', value: complianceLabel(data.compliance) },
+    { label: 'Vendor Code', value: withCode ? vendorCodeOf(data) : '' },
   ].filter(a => a.value);
 
 /** The same content as plain text, for lists, search and email previews. */
