@@ -274,7 +274,10 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
 
           <Bar no="C" en="COMPLIANCE" th="ความเกี่ยวข้องกับบริษัท" />
           <div className={GRID}>
-            <Cell label="ผลการตรวจ" value={complianceLabel(v.compliance)} />
+            <Cell
+              label="ผลการตรวจ"
+              value={[complianceLabel(v.compliance), v.compliance?.natures?.length ? v.compliance.detail : ''].filter(Boolean).join('\n')}
+            />
             <Cell
               label="Compliance / วันที่"
               value={[signedName({ label: '', step: signers.compliance }), signedAt({ label: '', step: signers.compliance })]

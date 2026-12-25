@@ -377,9 +377,41 @@ export const vendorCodeVisible = (
   viewerEmail: string
 ): boolean => request.status === 'approved' || viewerEmail.trim().toLowerCase() !== request.requestorEmail.trim().toLowerCase();
 
+/** Slide 12: how a vendor may be related to the company (any number; the last needs text). */
+export const VENDOR_COMPLIANCE_NATURES = [
+  'มีผู้ถือหุ้นร่วมกัน',
+  'ผู้ถือหุ้น',
+  'บริษัทใหญ่ลำดับสูงสุด',
+  'บริษัทใหญ่',
+  'มีบริษัทใหญ่ร่วมกัน',
+  'การร่วมค้าของบริษัทในกลุ่มเดียวกัน',
+  'การร่วมค้าของบริษัทใหญ่',
+  'มีบริษัทใหญ่ลำดับสูงสุดร่วมกัน',
+  'บริษัทร่วมของบริษัทใหญ่ลำดับสูงสุด',
+  'การร่วมค้าของบริษัทใหญ่ลำดับสูงสุด',
+  'บริษัทในเครือของบริษัทใหญ่ลำดับสูงสุด',
+  'อื่น ๆ',
+];
+const OTHER_NATURE = 'อื่น ๆ';
+
+/** Why Compliance may not pass the request yet ('' when it may). */
+export const vendorComplianceError = (c?: VendorMasterData['compliance']): string => {
+  if (!c) return 'กรุณาเลือกว่าเกี่ยวข้องกับบริษัทหรือไม่';
+  if (!c.related) return '';
+  if (!c.natures?.length) return 'กรุณาเลือกลักษณะความเกี่ยวข้องอย่างน้อย 1 ข้อ';
+  if (c.natures.includes(OTHER_NATURE) && !(c.otherNature ?? '').trim()) return 'กรุณาระบุลักษณะ "อื่น ๆ"';
+  if (!(c.persons ?? '').trim()) return 'กรุณาระบุชื่อ-นามสกุลบุคคลที่เกี่ยวข้อง';
+  return '';
+};
+
 /** Compliance's answer as one line. */
-export const complianceLabel = (c?: VendorMasterData['compliance']): string =>
-  !c ? '' : c.related ? `เกี่ยวข้องกับบริษัท: ${c.detail}` : 'ไม่เกี่ยวข้องกับบริษัท';
+export const complianceLabel = (c?: VendorMasterData['compliance']): string => {
+  if (!c) return '';
+  if (!c.related) return 'ไม่เกี่ยวข้องกับบริษัท';
+  const natures = (c.natures ?? []).map(n => (n === OTHER_NATURE && c.otherNature ? `${n}: ${c.otherNature}` : n));
+  const how = natures.length ? natures.join(', ') : c.detail;
+  return `เกี่ยวข้องกับบริษัท: ${how}${c.persons ? ` · บุคคลที่เกี่ยวข้อง: ${c.persons}` : ''}`;
+};
 
 /** Short title for lists: what is asked, and the vendor's name. */
 export const vendorTitle = (data: Pick<VendorMasterData, 'action' | 'nameTh' | 'nameEn'>): string =>

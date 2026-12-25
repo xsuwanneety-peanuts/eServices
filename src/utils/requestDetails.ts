@@ -285,7 +285,12 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
           ]
         : []),
       ...(v.compliance
-        ? [{ title: 'Compliance: ความเกี่ยวข้องกับบริษัท', fields: [field('ผลการตรวจ', complianceLabel(v.compliance), true)] }]
+        ? [{ title: 'Compliance: ความเกี่ยวข้องกับบริษัท', fields: [
+                field('ผลการตรวจ', complianceLabel(v.compliance), true),
+                field('อธิบายเพิ่มเติม', v.compliance.natures?.length ? v.compliance.detail : '', true),
+              ],
+            },
+          ]
         : []),
       ...(review
         ? [

@@ -6,7 +6,9 @@ import {
   VENDOR_CHECK_RESULTS,
   VENDOR_SETUP_FIELDS,
   checkResultLabel,
+  VENDOR_COMPLIANCE_NATURES,
   complianceLabel,
+  vendorComplianceError,
   thaiIsoDate,
   vendorCodeOf,
   vendorDutyConflict,
@@ -160,11 +162,26 @@ const ComplianceForm: React.FC<{ request: DocumentRequest; onReturn: () => void 
   const saved = request.vendorMaster!.compliance;
   const [related, setRelated] = useState<boolean | undefined>(saved?.related);
   const [detail, setDetail] = useState(saved?.detail ?? '');
+  const [natures, setNatures] = useState<string[]>(saved?.natures ?? []);
+  const [otherNature, setOtherNature] = useState(saved?.otherNature ?? '');
+  const [persons, setPersons] = useState(saved?.persons ?? '');
   const [error, setError] = useState('');
+  const toggleNature = (n: string) => setNatures(prev => (prev.includes(n) ? prev.filter(x => x !== n) : [...prev, n]));
   const handlePass = () => {
-    if (related === undefined) return setError('กรุณาเลือกว่าเกี่ยวข้องกับบริษัทหรือไม่');
-    if (related && !detail.trim()) return setError('กรุณาระบุว่าเกี่ยวข้องอย่างไร');
-    const compliance = { related, detail: related ? detail.trim() : '' };
+    const compliance =
+      related === undefined
+        ? undefined
+        : related
+          ? {
+              related,
+              natures,
+              otherNature: natures.includes('อื่น ๆ') ? otherNature.trim() : '',
+              persons: persons.trim(),
+              detail: detail.trim(),
+            }
+          : { related, detail: '' };
+    const problem = vendorComplianceError(compliance);
+    if (problem || !compliance) return setError(problem);
     approveRequest(request.id, complianceLabel(compliance), undefined, { compliance });
   };
   const choice = (value: boolean, label: string) => (
@@ -188,11 +205,41 @@ const ComplianceForm: React.FC<{ request: DocumentRequest; onReturn: () => void 
         {choice(true, 'เกี่ยวข้อง')}
       </div>
       {related && (
-        <div>
-          <label htmlFor="vc-detail" className={labelClass}>
-            เกี่ยวข้องอย่างไร <span className="text-rose-600">*</span>
-          </label>
-          <textarea id="vc-detail" rows={2} value={detail} onChange={e => setDetail(e.target.value)} className={inputClass} />
+        <div className="space-y-3">
+          <fieldset>
+            <legend className={labelClass}>
+              ลักษณะความเกี่ยวข้อง (เลือกได้มากกว่า 1 ข้อ) <span className="text-rose-600">*</span>
+            </legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+              {VENDOR_COMPLIANCE_NATURES.map(n => (
+                <label key={n} className="inline-flex items-center gap-1.5 text-slate-800 cursor-pointer">
+                  <input type="checkbox" checked={natures.includes(n)} onChange={() => toggleNature(n)} className="w-4 h-4 accent-red-600" />
+                  {n}
+                </label>
+              ))}
+            </div>
+            {natures.includes('อื่น ๆ') && (
+              <input
+                aria-label="ระบุลักษณะอื่น ๆ"
+                placeholder="ระบุ"
+                value={otherNature}
+                onChange={e => setOtherNature(e.target.value)}
+                className={`${inputClass} mt-2`}
+              />
+            )}
+          </fieldset>
+          <div>
+            <label htmlFor="vc-persons" className={labelClass}>
+              บุคคลใดที่มีความเกี่ยวข้อง (ระบุชื่อ-นามสกุล) <span className="text-rose-600">*</span>
+            </label>
+            <textarea id="vc-persons" rows={2} value={persons} onChange={e => setPersons(e.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="vc-detail" className={labelClass}>
+              อธิบายเพิ่มเติม (เช่น กรรมการร่วม)
+            </label>
+            <textarea id="vc-detail" rows={2} value={detail} onChange={e => setDetail(e.target.value)} className={inputClass} />
+          </div>
         </div>
       )}
       <ErrorLine message={error} />

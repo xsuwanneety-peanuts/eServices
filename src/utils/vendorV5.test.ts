@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { VendorMasterData } from '../types';
 import {
+  VENDOR_COMPLIANCE_NATURES,
   VENDOR_WORKFLOW,
+  complianceLabel,
+  vendorComplianceError,
   type VendorRequestFields,
   vendorDocumentsFor,
   vendorHeadCheckError,
@@ -114,5 +117,36 @@ describe('head of department check (item 3)', () => {
   it('the head step has its own panel', () => {
     expect(VENDOR_WORKFLOW.steps[1].task).toBe('vendor_head_check');
     expect(VENDOR_WORKFLOW.steps[1].approverType).toBe('reports_to');
+  });
+});
+
+describe('Compliance detail (item 4)', () => {
+  it('asks for related or not', () => {
+    expect(vendorComplianceError(undefined)).toBe('กรุณาเลือกว่าเกี่ยวข้องกับบริษัทหรือไม่');
+    expect(vendorComplianceError({ related: false, detail: '' })).toBe('');
+  });
+
+  it('related needs a nature, the other text and the person', () => {
+    expect(vendorComplianceError({ related: true, natures: [], persons: 'ก', detail: '' })).toBe(
+      'กรุณาเลือกลักษณะความเกี่ยวข้องอย่างน้อย 1 ข้อ'
+    );
+    expect(vendorComplianceError({ related: true, natures: ['อื่น ๆ'], otherNature: ' ', persons: 'ก', detail: '' })).toBe(
+      'กรุณาระบุลักษณะ "อื่น ๆ"'
+    );
+    expect(vendorComplianceError({ related: true, natures: ['ผู้ถือหุ้น'], persons: '', detail: '' })).toBe(
+      'กรุณาระบุชื่อ-นามสกุลบุคคลที่เกี่ยวข้อง'
+    );
+    expect(vendorComplianceError({ related: true, natures: ['ผู้ถือหุ้น'], persons: 'นาย ก', detail: '' })).toBe('');
+  });
+
+  it('lists the 12 natures of the slide', () => {
+    expect(VENDOR_COMPLIANCE_NATURES).toHaveLength(12);
+    expect(VENDOR_COMPLIANCE_NATURES.at(-1)).toBe('อื่น ๆ');
+  });
+
+  it('says how it is related and who', () => {
+    expect(
+      complianceLabel({ related: true, natures: ['ผู้ถือหุ้น', 'อื่น ๆ'], otherNature: 'ญาติ', persons: 'นาย ก', detail: '' })
+    ).toBe('เกี่ยวข้องกับบริษัท: ผู้ถือหุ้น, อื่น ๆ: ญาติ · บุคคลที่เกี่ยวข้อง: นาย ก');
   });
 });

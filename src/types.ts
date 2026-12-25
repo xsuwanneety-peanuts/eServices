@@ -522,7 +522,15 @@ export interface VendorMasterData {
   /** The head's check of each item (slide 11): result per vendorHeadCheckItems() key, and the remark. */
   headCheck?: { results: Record<string, VendorHeadResult>; remark: string };
   /** Compliance: whether the vendor is related to the company, and how (required when related). */
-  compliance?: { related: boolean; detail: string };
+  compliance?: {
+    related: boolean;
+    /** Slide 12: VENDOR_COMPLIANCE_NATURES ticked ("อื่น ๆ" with otherNature), and who is related. */
+    natures?: string[];
+    otherNature?: string;
+    persons?: string;
+    /** Free explanation (e.g. common directors); before 2026-12-25 the only text. */
+    detail: string;
+  };
   // 05–07, filled in by Accounting as the request moves on
   review?: VendorReview;
   /** Maker: what was keyed in SunSystems (may correct the Vendor Code). */
