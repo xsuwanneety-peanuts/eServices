@@ -151,6 +151,8 @@ export interface ApprovalStepConfig {
   approverDepartmentId?: DepartmentId;
   task?: StepTask;
   sendEmailNotification: boolean;
+  /** ตรวจครั้งเดียว: once this step has an approved signature, later rounds skip it (src/utils/stepFlow.ts). */
+  checkOnce?: boolean;
 
   slaHours?: number;
   conditionDescription?: string;
@@ -165,6 +167,8 @@ export interface WorkflowDefinition {
   itilCategory?: ItilCategory;
   steps: ApprovalStepConfig[];
   createdBy?: string;
+  /** After a send-back, the fixed request starts again at step 1 instead of the step that sent it back. */
+  resubmitFromFirstApprover?: boolean;
 }
 
 /** A step handed from the person it waited on to someone else (Ticket Request: Assign / ส่งต่อ). */

@@ -1,0 +1,64 @@
+import type { ApprovalAuditEntry, ApprovalStepConfig, WorkflowDefinition } from '../types';
+
+// How a request moves through its steps. Pure functions, so the rules can be tested apart from
+// the screens. Two optional workflow settings change the plain "one step after another":
+// - a step with checkOnce is skipped once it already has an approved signature (Compliance)
+// - a workflow with resubmitFromFirstApprover starts a fixed request again at step 1
+
+/** The step after `from` that still needs someone; `steps.length` when none is left (done). */
+export const nextStepIndex = (
+  steps: ApprovalAuditEntry[],
+  config: ApprovalStepConfig[] | undefined,
+  from: number
+): number => {
+  let next = from + 1;
+  while (next < steps.length && config?.[next]?.checkOnce && steps[next].status === 'approved') next++;
+  return next;
+};
+
+/** Where a request sent back at `returnedAt` starts again once the requester has fixed it. */
+export const resubmitStartIndex = (
+  workflow: Pick<WorkflowDefinition, 'resubmitFromFirstApprover'> | undefined,
+  returnedAt: number
+): number => (workflow?.resubmitFromFirstApprover ? Math.min(1, returnedAt) : returnedAt);
+
+const previousReason = (step: ApprovalAuditEntry) =>
+  `ตีกลับครั้งก่อน: ${(step.comment ?? '').replace(/^ตีกลับ: /, '')}`;
+
+/** A step to be decided again: no signature, the approver as `fresh` gives it. */
+const reopened = (
+  step: ApprovalAuditEntry,
+  status: ApprovalAuditEntry['status'],
+  fields: Partial<ApprovalAuditEntry>
+): ApprovalAuditEntry => ({
+  ...step,
+  ...fields,
+  status,
+  timestamp: undefined,
+  digitalSignatureHash: undefined,
+  comment: undefined,
+});
+
+/**
+ * The steps of a request sent back at `returnedAt`, starting again at `start`. Step 0 and the steps
+ * after `returnedAt` stay as they are. `fresh(idx)` gives the approver fields of step `idx` as at
+ * submission (a department step goes back to the whole team, not to whoever signed it last).
+ */
+export const stepsForResubmit = (
+  steps: ApprovalAuditEntry[],
+  config: ApprovalStepConfig[] | undefined,
+  start: number,
+  returnedAt: number,
+  fresh: (idx: number) => Partial<ApprovalAuditEntry>
+): ApprovalAuditEntry[] =>
+  steps.map((step, idx) => {
+    if (idx < start || idx > returnedAt) return step;
+    if (start === returnedAt) {
+      // Back to the same approver, keeping the earlier reason visible
+      return { ...step, status: 'pending', timestamp: undefined, digitalSignatureHash: undefined, comment: previousReason(step) };
+    }
+    if (idx === start) return reopened(step, 'pending', fresh(idx));
+    if (idx === returnedAt) return { ...reopened(step, 'waiting', fresh(idx)), comment: previousReason(step) };
+    if (config?.[idx]?.checkOnce && step.status === 'approved') return step;
+    return reopened(step, 'waiting', fresh(idx));
+  });
