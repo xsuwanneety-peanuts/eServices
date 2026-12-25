@@ -76,6 +76,7 @@ import {
   initialsAvatar,
 } from '../data/mockData';
 import { resolveStepApprover } from '../utils/approvers';
+import { nextStepIndex, resubmitStartIndex, stepsForResubmit } from '../utils/stepFlow';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
@@ -1160,6 +1161,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const currentStep = req.currentStepIndex;
         const totalSteps = req.steps.length;
+        // The next step that still needs someone: a "check once" step already signed is skipped
+        const wfSteps = workflows.find(w => w.id === req.workflowId)?.steps;
+        const next = nextStepIndex(req.steps, wfSteps, currentStep);
 
         const updatedSteps = req.steps.map((st, idx) => {
           if (idx === currentStep) {
@@ -1174,7 +1178,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               digitalSignatureHash: `DIGI-STAMP-${Date.now()}-APPROVED-${currentUser.id}`,
             };
           }
-          if (idx === currentStep + 1) {
+          if (idx === next) {
             return {
               ...st,
               status: 'pending' as const,
@@ -1183,15 +1187,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return st;
         });
 
-        const isFinalStep = currentStep >= totalSteps - 1;
+        const isFinalStep = next >= totalSteps;
         const newStatus = isFinalStep ? ('approved' as const) : ('in_review' as const);
 
         // Alert the next approver, unless that step has email notification switched off
-        const nextStepConfig = workflows.find(w => w.id === req.workflowId)?.steps[currentStep + 1];
+        const nextStepConfig = wfSteps?.[next];
         const notifyNext = nextStepConfig?.sendEmailNotification ?? true;
-        if (!isFinalStep && notifyNext && updatedSteps[currentStep + 1]?.approverEmail) {
-          const nextStepIdx = currentStep + 1;
-          const nextAudit = updatedSteps[nextStepIdx];
+        if (!isFinalStep && notifyNext && updatedSteps[next]?.approverEmail) {
+          const nextAudit = updatedSteps[next];
           const newNotif: ActionEmailNotification = {
             id: `email-${Date.now()}`,
             requestId: req.id,
@@ -1241,7 +1244,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? { vendorMaster, details: vendorDetails(vendorMaster), answers: vendorAnswers(vendorMaster) }
             : {}),
           status: newStatus,
-          currentStepIndex: isFinalStep ? currentStep : currentStep + 1,
+          currentStepIndex: isFinalStep ? currentStep : next,
           updatedAt: dateStr,
           steps: updatedSteps,
         };
@@ -1391,9 +1394,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const now = new Date();
     const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const returnedStep = req.steps[returnedAt];
     const resubmitNote = `ส่งใหม่ ${dateStr}${input.note ? `: ${input.note}` : ''}`;
     const detailsChanged = input.details !== req.details;
+    // Back to the step that sent it, or to step 1 when the flow asks for it (stepFlow.ts)
+    const wf = workflows.find(w => w.id === req.workflowId);
+    const start = resubmitStartIndex(wf, returnedAt);
+    const resubmittedSteps = stepsForResubmit(req.steps, wf?.steps, start, returnedAt, idx =>
+      // A person the requester picked on the form is not looked up again
+      wf?.steps[idx]?.approverType === 'requester_picks' ? {} : approverFields(wf?.steps[idx], req.requestorId, employees)
+    ).map((s, idx) => (idx === 0 ? { ...s, comment: s.comment ? `${s.comment}\n${resubmitNote}` : resubmitNote } : s));
+    const startStep = resubmittedSteps[start];
 
     setRequests(prev =>
       prev.map(r => {
@@ -1448,37 +1458,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   ? undefined
                   : r.answers,
           status: 'in_review' as const,
-          currentStepIndex: returnedAt,
+          currentStepIndex: start,
           updatedAt: dateStr,
-          steps: r.steps.map((s, idx) => {
-            if (idx === 0) return { ...s, comment: s.comment ? `${s.comment}\n${resubmitNote}` : resubmitNote };
-            if (idx === returnedAt) {
-              // Back to the same approver, keeping the earlier reason visible
-              return {
-                ...s,
-                status: 'pending' as const,
-                timestamp: undefined,
-                digitalSignatureHash: undefined,
-                comment: `ตีกลับครั้งก่อน: ${(s.comment ?? '').replace(/^ตีกลับ: /, '')}`,
-              };
-            }
-            return s;
-          }),
+          steps: resubmittedSteps,
         };
       })
     );
 
-    if (returnedStep.approverEmail) {
+    if (startStep.approverEmail) {
       setEmailNotifications(prev => [
         {
           id: `email-${Date.now()}`,
           requestId: req.id,
           requestCode: req.code,
           requestTitle: input.title,
-          recipientEmail: returnedStep.approverEmail,
-          recipientName: returnedStep.approverName,
+          recipientEmail: startStep.approverEmail,
+          recipientName: startStep.approverName,
           senderName: `${currentUser.name} (ส่งใหม่หลังแก้ไข)`,
-          stepTitle: returnedStep.stepTitle,
+          stepTitle: startStep.stepTitle,
           createdAt: dateStr,
           read: false,
           amount: req.amount,
@@ -1486,7 +1483,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
       ]);
     }
-    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${returnedStep.stepTitle}" แล้ว`, 'success');
+    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${startStep.stepTitle}" แล้ว`, 'success');
   };
 
   // Approve or return straight from the approval email preview
