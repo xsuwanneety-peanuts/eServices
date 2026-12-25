@@ -71,6 +71,12 @@ function store_column_map()
             'visible_department_id' => array('visibleDepartmentId', 'text'),
             'shared_with' => array('sharedWith', 'emails'),
         ),
+        // The vendor register (lib/vendors.php): looked up on the server, never synced to the web
+        'vendors' => array(
+            'tax_id' => array('taxId', 'text'),
+            'name_key' => array('nameKey', 'text'),
+            'name_key_en' => array('nameKeyEn', 'text'),
+        ),
         // Markers such as "starting data loaded" (Firestore's meta/{id} before)
         'meta' => array(),
     );

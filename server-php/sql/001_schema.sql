@@ -112,6 +112,19 @@ CREATE TABLE dbo.kb_articles (
     shared_with NVARCHAR(MAX) NULL -- JSON list of lower-case emails
 );
 GO
+-- The vendor register (lib/vendors.php): looked up on the server, never synced to the web
+IF OBJECT_ID('dbo.vendors') IS NULL
+CREATE TABLE dbo.vendors (
+    id NVARCHAR(100) NOT NULL PRIMARY KEY,
+    data NVARCHAR(MAX) NOT NULL CHECK (ISJSON(data) = 1),
+    sort_order FLOAT NULL,
+    updated_at BIGINT NOT NULL,
+    deleted BIT NOT NULL DEFAULT 0,
+    tax_id NVARCHAR(20) NULL,
+    name_key NVARCHAR(400) NULL,
+    name_key_en NVARCHAR(400) NULL
+);
+GO
 -- Markers such as "starting data loaded" (Firestore's meta/{id} before)
 IF OBJECT_ID('dbo.meta') IS NULL
 CREATE TABLE dbo.meta (
@@ -157,7 +170,7 @@ GO
 INSERT INTO dbo.write_clock (table_name, last_ms)
 SELECT t.name, 0
 FROM (VALUES ('requests'), ('request_drafts'), ('files'), ('notifications'), ('team_tasks'),
-             ('menu_permissions'), ('workflows'), ('employees'), ('kb_articles'), ('meta')) AS t(name)
+             ('menu_permissions'), ('workflows'), ('employees'), ('kb_articles'), ('vendors'), ('meta')) AS t(name)
 WHERE NOT EXISTS (SELECT 1 FROM dbo.write_clock c WHERE c.table_name = t.name);
 GO
 
@@ -177,5 +190,6 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_workflows_updated') CR
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_employees_updated') CREATE INDEX ix_employees_updated ON dbo.employees (updated_at);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_employees_email') CREATE INDEX ix_employees_email ON dbo.employees (email);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_kb_articles_updated') CREATE INDEX ix_kb_articles_updated ON dbo.kb_articles (updated_at);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_vendors_tax_id') CREATE INDEX ix_vendors_tax_id ON dbo.vendors (tax_id);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_sessions_expires') CREATE INDEX ix_sessions_expires ON dbo.sessions (expires_at);
 GO

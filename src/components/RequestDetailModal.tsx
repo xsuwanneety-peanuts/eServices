@@ -3,7 +3,9 @@ import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { ProgressThread } from './ProgressThread';
 import { ItStepPanel } from './ItStepPanel';
+import { VendorMasterModal } from './VendorMasterModal';
 import { VendorStepPanel } from './VendorStepPanel';
+import { VENDOR_FORM } from '../utils/vendorMaster';
 import { RequestDetails } from './RequestDetails';
 import { isIncidentRequest } from '../utils/incident';
 import { ForwardPanel } from './ForwardPanel';
@@ -29,12 +31,14 @@ export const RequestDetailModal: React.FC = () => {
     canActOnRequest,
     canForwardRequest,
     resubmitRequest,
+    menuPermissions,
     showToast,
     canUpdateProgress,
   } = useApp();
 
   // Fixing a returned request
   const [isEditing, setIsEditing] = useState(false);
+  const [isFixingVendor, setIsFixingVendor] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editDetails, setEditDetails] = useState('');
   const [editNote, setEditNote] = useState('');
@@ -52,6 +56,7 @@ export const RequestDetailModal: React.FC = () => {
     setDecisionComment('');
     setIsRejecting(false);
     setIsForwarding(false);
+    setIsFixingVendor(false);
   }, [activeRequest?.id]);
 
   if (!activeRequest) return null;
@@ -67,8 +72,16 @@ export const RequestDetailModal: React.FC = () => {
   // The requester can fix a returned request and send it again
   const canResubmit = isReturned && activeRequest.requestorId === currentUser.id;
   const returnedStep = activeRequest.steps.find(s => s.status === 'rejected');
+  const vendorForm = activeRequest.vendorMaster
+    ? (menuPermissions.find(f => f.id === activeRequest.formId) ?? VENDOR_FORM)
+    : undefined;
 
   const startEditing = () => {
+    // A Vendor request reopens in its own form, so the data and the files can be fixed too
+    if (vendorForm) {
+      setIsFixingVendor(true);
+      return;
+    }
     setEditTitle(activeRequest.title);
     // On an IT & Request Form the box edits the symptom, the part the requester wrote freely
     // and on a P&O JRF the description of the request
@@ -79,9 +92,7 @@ export const RequestDetailModal: React.FC = () => {
           ? activeRequest.poRequest.description
           : activeRequest.quotation
             ? activeRequest.quotation.coverage
-            : activeRequest.vendorMaster
-              ? activeRequest.vendorMaster.purpose
-              : activeRequest.details
+            : activeRequest.details
     );
     if (activeRequest.memo) {
       const { to, background, summary } = activeRequest.memo;
@@ -128,6 +139,9 @@ export const RequestDetailModal: React.FC = () => {
   };
   // The IT work and acceptance steps, and Accounting's Vendor Master steps, approve through their own form above
   const isItTaskStep = (!!activeRequest.itRequest || !!activeRequest.vendorMaster) && !!currentStep?.task;
+
+  if (isFixingVendor && canResubmit && vendorForm)
+    return <VendorMasterModal form={vendorForm} returned={activeRequest} onClose={() => setIsFixingVendor(false)} />;
 
   return (
     <div {...closeOnBackdrop(() => setActiveRequestId(null))}

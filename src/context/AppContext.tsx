@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useMemo } from 'react';
 import {
   DepartmentId,
+  StepTask,
   DepartmentInfo,
   UserPersona,
   MenuItemPermission,
@@ -59,9 +60,15 @@ import {
 import {
   VENDOR_FORM,
   VENDOR_SEED_MARKER,
+  VENDOR_FLOW_V2_MARKER,
+  VENDOR_FLOW_V3_MARKER,
   VENDOR_WORKFLOW,
   vendorAnswers,
   vendorDetails,
+  vendorCodeOf,
+  vendorResubmitted,
+  vendorSelfApproval,
+  type VendorRequestFields,
   vendorTitle,
 } from '../utils/vendorMaster';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
@@ -76,6 +83,14 @@ import {
   initialsAvatar,
 } from '../data/mockData';
 import { resolveStepApprover } from '../utils/approvers';
+import {
+  nextStepIndex,
+  oneClickAllowed,
+  resubmitStartIndex,
+  stepsForResubmit,
+  stepsForReturnToStep,
+  stepsMatchFlow,
+} from '../utils/stepFlow';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
@@ -92,6 +107,16 @@ export const DEPARTMENT_TAB = 'department_view';
 export const DOCS_TAB = 'internal_docs';
 /** แดชบอร์ด: where open work waits, by department. Directors and admins only. */
 export const DASHBOARD_TAB = 'dashboard';
+
+/** What the requester changed on a returned request. */
+interface ResubmitInput {
+  title: string;
+  details: string;
+  note: string;
+  memo?: Pick<MemoData, 'to' | 'background' | 'summary'>;
+  /** A Vendor Master Request is fixed in its own form: sections 01–04 and the files. */
+  vendor?: { fields: VendorRequestFields; attachments: NonNullable<DocumentRequest['attachments']> };
+}
 
 const UNASSIGNED_APPROVER = 'ยังไม่ได้กำหนดผู้อนุมัติ';
 
@@ -315,15 +340,18 @@ interface AppContextType {
     /** What an Accounting step of a Vendor Master Request recorded (review, maker, checker). */
     vendorRecord?: Partial<VendorMasterData>
   ) => void;
-  rejectRequest: (requestId: string, reason: string) => void;
+  /** `vendorRecord`: what the head's check recorded, kept with a Vendor request sent back. */
+  rejectRequest: (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => void;
   /** Turn the request down for good (ไม่อนุมัติ): it closes and cannot be sent again. */
   declineRequest: (requestId: string, reason: string) => void;
+  /** Send the current step back to the earlier step with task `toTask` (head of accounting → maker). */
+  returnToStep: (requestId: string, toTask: StepTask, reason: string) => void;
   /** Hand the current step to another employee instead of deciding it (Ticket Request). */
   forwardRequest: (requestId: string, toEmployeeId: string, reason: string) => void;
   /** Requester fixes a returned request and sends it back to the step that returned it. */
   resubmitRequest: (
     requestId: string,
-    input: { title: string; details: string; note: string; memo?: Pick<MemoData, 'to' | 'background' | 'summary'> }
+    input: ResubmitInput
   ) => void;
   activeRequest: DocumentRequest | null;
   setActiveRequestId: (id: string | null) => void;
@@ -594,6 +622,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then(() =>
         seedCollectionsOnce({ menuPermissions: [VENDOR_FORM], workflows: [VENDOR_WORKFLOW] }, VENDOR_SEED_MARKER, 1500)
       )
+      // The Vendor flow agreed on 2026-12-25 (Compliance, two accounting steps) replaces the stored one, once
+      .then(() => seedCollectionsOnce({ workflows: [VENDOR_WORKFLOW] }, VENDOR_FLOW_V2_MARKER, 1500))
+      // The head step got its own check (slide 11)
+      .then(() => seedCollectionsOnce({ workflows: [VENDOR_WORKFLOW] }, VENDOR_FLOW_V3_MARKER, 1500))
       .catch(handleWriteError);
   }, [isAdminLogin]);
 
@@ -1160,6 +1192,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const currentStep = req.currentStepIndex;
         const totalSteps = req.steps.length;
+        // The next step that still needs someone: a "check once" step already signed is skipped
+        // (only when the request has the flow's steps: one made on an older flow keeps the plain rules)
+        const flowSteps = workflows.find(w => w.id === req.workflowId)?.steps;
+        const wfSteps = stepsMatchFlow(req.steps, flowSteps) ? flowSteps : undefined;
+        const next = nextStepIndex(req.steps, wfSteps, currentStep);
 
         const updatedSteps = req.steps.map((st, idx) => {
           if (idx === currentStep) {
@@ -1174,7 +1211,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               digitalSignatureHash: `DIGI-STAMP-${Date.now()}-APPROVED-${currentUser.id}`,
             };
           }
-          if (idx === currentStep + 1) {
+          if (idx === next) {
             return {
               ...st,
               status: 'pending' as const,
@@ -1183,15 +1220,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return st;
         });
 
-        const isFinalStep = currentStep >= totalSteps - 1;
+        const isFinalStep = next >= totalSteps;
         const newStatus = isFinalStep ? ('approved' as const) : ('in_review' as const);
 
         // Alert the next approver, unless that step has email notification switched off
-        const nextStepConfig = workflows.find(w => w.id === req.workflowId)?.steps[currentStep + 1];
+        const nextStepConfig = flowSteps?.[next];
         const notifyNext = nextStepConfig?.sendEmailNotification ?? true;
-        if (!isFinalStep && notifyNext && updatedSteps[currentStep + 1]?.approverEmail) {
-          const nextStepIdx = currentStep + 1;
-          const nextAudit = updatedSteps[nextStepIdx];
+        if (!isFinalStep && notifyNext && updatedSteps[next]?.approverEmail) {
+          const nextAudit = updatedSteps[next];
           const newNotif: ActionEmailNotification = {
             id: `email-${Date.now()}`,
             requestId: req.id,
@@ -1208,6 +1244,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setEmailNotifications(n => [newNotif, ...n]);
         }
 
+        // What the person acting recorded (IT work, acceptance) is kept with the form's data
+        const itRequest = req.itRequest && record ? { ...req.itRequest, ...record } : req.itRequest;
+        const vendorMaster =
+          req.vendorMaster && vendorRecord ? { ...req.vendorMaster, ...vendorRecord } : req.vendorMaster;
+        // A Vendor Code reaches the requester only with the final approval
+        const vendorCode = isFinalStep && vendorMaster ? vendorCodeOf(vendorMaster) : '';
+
         // Fully approved: tell the requester (unless they approved the last step themselves)
         if (isFinalStep && req.requestorEmail && req.requestorEmail !== currentUser.email) {
           const doneNotif: ActionEmailNotification = {
@@ -1219,7 +1262,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             recipientEmail: req.requestorEmail,
             recipientName: req.requestorName,
             senderName: `ระบบเอกสารภายในองค์กร DeskOS (อนุมัติขั้นสุดท้ายโดย ${currentUser.name})`,
-            stepTitle: 'อนุมัติเรียบร้อย',
+            stepTitle: vendorCode ? `อนุมัติเรียบร้อย · Vendor Code: ${vendorCode}` : 'อนุมัติเรียบร้อย',
             createdAt: dateStr,
             read: false,
             amount: req.amount,
@@ -1227,21 +1270,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setEmailNotifications(n => [doneNotif, ...n]);
         }
 
-        // What the person acting recorded (IT work, acceptance) is kept with the form's data
-        const itRequest = req.itRequest && record ? { ...req.itRequest, ...record } : req.itRequest;
-        const vendorMaster =
-          req.vendorMaster && vendorRecord ? { ...req.vendorMaster, ...vendorRecord } : req.vendorMaster;
-
         return {
           ...req,
           ...(itRequest && record
             ? { itRequest, details: itRequestDetails(itRequest), answers: itRequestAnswers(itRequest) }
             : {}),
           ...(vendorMaster && vendorRecord
-            ? { vendorMaster, details: vendorDetails(vendorMaster), answers: vendorAnswers(vendorMaster) }
+            ? {
+                vendorMaster,
+                details: vendorDetails(vendorMaster, isFinalStep),
+                answers: vendorAnswers(vendorMaster, isFinalStep),
+              }
             : {}),
           status: newStatus,
-          currentStepIndex: isFinalStep ? currentStep : currentStep + 1,
+          currentStepIndex: isFinalStep ? currentStep : next,
           updatedAt: dateStr,
           steps: updatedSteps,
         };
@@ -1307,7 +1349,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Reject / Return request
-  const rejectRequest = (requestId: string, reason: string) => {
+  const rejectRequest = (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => {
     const now = new Date();
     const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
@@ -1336,6 +1378,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         return {
           ...req,
+          ...(req.vendorMaster && vendorRecord ? { vendorMaster: { ...req.vendorMaster, ...vendorRecord } } : {}),
           status: 'returned' as const,
           updatedAt: dateStr,
           steps: updatedSteps,
@@ -1344,6 +1387,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     showToast(`ส่งคืน/ตีกลับเอกสารถึงผู้ยื่นคำร้องพร้อมระบุเหตุผลแล้ว`, 'warning');
+  };
+
+  // Back to an earlier approver (head of accounting → maker) instead of to the requester
+  const returnToStep = (requestId: string, toTask: StepTask, reason: string) => {
+    const req = requests.find(r => r.id === requestId);
+    if (!req) return;
+    const to = req.steps.findIndex(s => s.task === toTask);
+    if (to < 0 || to >= req.currentStepIndex) return;
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const dateStr = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    closeOpenNotifications(requestId, 'rejected');
+    const steps = stepsForReturnToStep(req.steps, req.currentStepIndex, to, reason);
+    setRequests(prev =>
+      prev.map(r => (r.id === requestId ? { ...r, status: 'in_review' as const, currentStepIndex: to, updatedAt: dateStr, steps } : r))
+    );
+    if (steps[to].approverEmail) {
+      setEmailNotifications(prev => [
+        {
+          id: `email-${Date.now()}`,
+          requestId: req.id,
+          requestCode: req.code,
+          requestTitle: req.title,
+          recipientEmail: steps[to].approverEmail,
+          recipientName: steps[to].approverName,
+          senderName: `${currentUser.name} (ส่งกลับให้แก้ไข)`,
+          stepTitle: steps[to].stepTitle,
+          createdAt: dateStr,
+          read: false,
+          amount: req.amount,
+        },
+        ...prev,
+      ]);
+    }
+    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${steps[to].stepTitle}" แล้ว`, 'success');
   };
 
   // Turn a request down for good: unlike rejectRequest it does not go back to the requester
@@ -1382,7 +1460,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resubmitRequest = (
     requestId: string,
-    input: { title: string; details: string; note: string; memo?: Pick<MemoData, 'to' | 'background' | 'summary'> }
+    input: ResubmitInput
   ) => {
     const req = requests.find(r => r.id === requestId);
     if (!req || req.status !== 'returned') return;
@@ -1391,9 +1469,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const now = new Date();
     const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const returnedStep = req.steps[returnedAt];
     const resubmitNote = `ส่งใหม่ ${dateStr}${input.note ? `: ${input.note}` : ''}`;
     const detailsChanged = input.details !== req.details;
+    // Back to the step that sent it, or to step 1 when the flow asks for it (stepFlow.ts)
+    const found = workflows.find(w => w.id === req.workflowId);
+    // A request made on an older version of the flow goes back to the step that sent it, as before
+    const wf = found && stepsMatchFlow(req.steps, found.steps) ? found : undefined;
+    const start = resubmitStartIndex(wf, returnedAt);
+    const resubmittedSteps = stepsForResubmit(req.steps, wf?.steps, start, returnedAt, idx =>
+      // A person the requester picked on the form is not looked up again
+      wf?.steps[idx]?.approverType === 'requester_picks' ? {} : approverFields(wf?.steps[idx], req.requestorId, employees)
+    ).map((s, idx) => (idx === 0 ? { ...s, comment: s.comment ? `${s.comment}\n${resubmitNote}` : resubmitNote } : s));
+    const startStep = resubmittedSteps[start];
 
     setRequests(prev =>
       prev.map(r => {
@@ -1406,10 +1493,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const poRequest = r.poRequest && { ...r.poRequest, description: input.details };
         // On a quotation it edits the cover (ความคุ้มครอง)
         const quotation = r.quotation && { ...r.quotation, coverage: input.details };
-        // On a Vendor Master Request it edits the purpose / reason (วัตถุประสงค์ / เหตุผลที่ขอ)
-        const vendorMaster = r.vendorMaster && { ...r.vendorMaster, purpose: input.details };
+        // A Vendor Master Request comes back from its own form, files included
+        const vendorMaster =
+          r.vendorMaster && (input.vendor ? vendorResubmitted(r.vendorMaster, input.vendor.fields) : r.vendorMaster);
         return {
           ...r,
+          ...(input.vendor ? { attachments: input.vendor.attachments } : {}),
           title: itRequest
             ? itRequestTitle(itRequest)
             : quotation
@@ -1431,7 +1520,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 : quotation
                   ? quotationDetails(quotation)
                   : vendorMaster
-                    ? vendorDetails(vendorMaster)
+                    ? vendorDetails(vendorMaster, false)
                     : input.details,
           // Answers of a built form are shown from `details`; drop the old copy once it is edited
           answers: memo
@@ -1443,42 +1532,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 : quotation
                   ? quotationAnswers(quotation)
                   : vendorMaster
-                    ? vendorAnswers(vendorMaster)
+                    ? vendorAnswers(vendorMaster, false)
                   : detailsChanged
                   ? undefined
                   : r.answers,
           status: 'in_review' as const,
-          currentStepIndex: returnedAt,
+          currentStepIndex: start,
           updatedAt: dateStr,
-          steps: r.steps.map((s, idx) => {
-            if (idx === 0) return { ...s, comment: s.comment ? `${s.comment}\n${resubmitNote}` : resubmitNote };
-            if (idx === returnedAt) {
-              // Back to the same approver, keeping the earlier reason visible
-              return {
-                ...s,
-                status: 'pending' as const,
-                timestamp: undefined,
-                digitalSignatureHash: undefined,
-                comment: `ตีกลับครั้งก่อน: ${(s.comment ?? '').replace(/^ตีกลับ: /, '')}`,
-              };
-            }
-            return s;
-          }),
+          steps: resubmittedSteps,
         };
       })
     );
 
-    if (returnedStep.approverEmail) {
+    if (startStep.approverEmail) {
       setEmailNotifications(prev => [
         {
           id: `email-${Date.now()}`,
           requestId: req.id,
           requestCode: req.code,
           requestTitle: input.title,
-          recipientEmail: returnedStep.approverEmail,
-          recipientName: returnedStep.approverName,
+          recipientEmail: startStep.approverEmail,
+          recipientName: startStep.approverName,
           senderName: `${currentUser.name} (ส่งใหม่หลังแก้ไข)`,
-          stepTitle: returnedStep.stepTitle,
+          stepTitle: startStep.stepTitle,
           createdAt: dateStr,
           read: false,
           amount: req.amount,
@@ -1486,7 +1562,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
       ]);
     }
-    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${returnedStep.stepTitle}" แล้ว`, 'success');
+    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${startStep.stepTitle}" แล้ว`, 'success');
   };
 
   // Approve or return straight from the approval email preview
@@ -1495,6 +1571,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!notif) return;
 
     if (action === 'approved') {
+      // A step with its own panel (Compliance, SunSystems, IT work) is decided in the request window
+      const req = requests.find(r => r.id === notif.requestId);
+      if (!oneClickAllowed(req?.steps[req.currentStepIndex])) {
+        showToast('ขั้นนี้ต้องกรอกข้อมูลในหน้าคำร้อง กรุณาเปิดคำร้องเพื่อดำเนินการ', 'warning');
+        return;
+      }
       approveRequest(notif.requestId, comment || 'อนุมัติผ่าน One-Click Email Action');
     } else {
       rejectRequest(notif.requestId, comment || 'ตีกลับเอกสารผ่าน One-Click Email Action');
@@ -1524,6 +1606,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (request.status !== 'in_review' && request.status !== 'pending') return false;
     const step = request.steps[request.currentStepIndex];
     if (!step || step.status !== 'pending') return false;
+    // Slide 16: nobody decides a step of their own Vendor request
+    if (vendorSelfApproval(request, currentUser.email)) return false;
     if (mayActFor(step.approverEmail)) return true;
     // A step open to a whole department belongs to any of its members
     return isLinkedAccount && !!step.approverDepartmentId && step.approverDepartmentId === currentUser.departmentId;
@@ -1830,6 +1914,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         forwardRequest,
         resubmitRequest,
         declineRequest,
+        returnToStep,
         activeRequest,
         setActiveRequestId,
         emailNotifications,

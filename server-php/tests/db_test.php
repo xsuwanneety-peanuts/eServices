@@ -200,7 +200,7 @@ if (extension_loaded('sqlsrv') && getenv('TEST_DB_SERVER')) {
 test('db: store_tables lists the 10 data tables', function () {
     eq(store_tables(), array(
         'requests', 'request_drafts', 'files', 'notifications', 'team_tasks',
-        'menu_permissions', 'workflows', 'employees', 'kb_articles', 'meta',
+        'menu_permissions', 'workflows', 'employees', 'kb_articles', 'vendors', 'meta',
     ));
 });
 

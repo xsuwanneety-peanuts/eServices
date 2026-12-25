@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useApp } from '../context/AppContext';
 import { DocumentRequest } from '../types';
 import { requestDetailSections } from '../utils/requestDetails';
 import { Download, FileText, Loader2, Paperclip } from 'lucide-react';
@@ -7,7 +8,8 @@ import { isIncidentRequest } from '../utils/incident';
 
 /** What the request says, as labelled fields in titled groups (the same look for every form). */
 export const RequestDetails: React.FC<{ request: DocumentRequest }> = ({ request }) => {
-  const sections = requestDetailSections(request);
+  const { currentUser } = useApp();
+  const sections = requestDetailSections(request, currentUser.email);
   const attachments = request.attachments ?? [];
   const [fetching, setFetching] = useState<string | null>(null);
   const [fileError, setFileError] = useState('');

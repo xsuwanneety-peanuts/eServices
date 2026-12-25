@@ -14,8 +14,14 @@ import {
   actionLabel,
   checkResultLabel,
   thaiIsoDate,
+  complianceLabel,
+  headResultLabel,
+  vendorHeadCheckItems,
+  purchaseCategoryLabel,
   vendorCodeOf,
-  vendorTypeLabel,
+  vendorCodeVisible,
+  vendorKind,
+  vendorKindLabel,
 } from './vendorMaster';
 
 /** One labelled value of a request. Long or multi-line text takes the full width. */
@@ -58,8 +64,9 @@ const clean = (sections: DetailSection[]): DetailSection[] =>
 /**
  * What a request says, grouped for reading: every kind of form (memo, IT & Request Form,
  * department-built forms, the original IT forms) comes out as the same sections of fields.
+ * `viewerEmail`: who is reading (a Vendor Code is hidden from the requester until approval).
  */
-export const requestDetailSections = (request: DocumentRequest): DetailSection[] => {
+export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''): DetailSection[] => {
   const { memo, itRequest } = request;
 
   if (memo) {
@@ -208,11 +215,14 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
   if (request.vendorMaster) {
     const v = request.vendorMaster;
     const review = v.review;
+    const code = vendorCodeVisible(request, viewerEmail) ? vendorCodeOf(v) : '';
+    const isPerson = vendorKind(v).type === 'individual';
     return clean([
       {
         title: '01 ข้อมูลคำขอ',
         fields: [
           field('ประเภทคำขอ', actionLabel(v.action), false),
+          field('ประเภท', purchaseCategoryLabel(v.purchaseCategory), false),
           field('ฝ่ายงาน', v.department, false),
           field('ผู้ร้องขอ', v.requestedBy, false),
           field('Vendor Code เดิม', v.oldVendorCode, false),
@@ -225,15 +235,30 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
       {
         title: '02 ข้อมูลผู้ขาย',
         fields: [
-          field('ประเภทผู้ขาย', `${vendorTypeLabel(v.vendorType)} · VAT ${v.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน'}`, false),
-          field('ชื่อภาษาไทย', v.nameTh),
-          field('ชื่อภาษาอังกฤษ', v.nameEn),
-          field('เลขประจำตัวผู้เสียภาษี', v.taxId, false),
-          field('สำนักงานใหญ่ / สาขา', v.branch, false),
-          field('ที่อยู่ตามเอกสารภาษี', v.address, true),
-          field('ผู้ติดต่อ / โทรศัพท์ / Email', v.contact),
-          field('Payment Term', v.paymentTerm, false),
-          field('เลขที่ใบเสนอราคา / สัญญา', v.quotationRef, false),
+          ...(isPerson
+            ? [
+                field('ประเภทผู้ขาย', vendorKindLabel(v), false),
+                field('ชื่อ-นามสกุล', v.nameTh),
+                field('เลขบัตรประชาชน', v.taxId, false),
+                field('ที่อยู่ตามบัตรประชาชน', v.address, true),
+                field('ผู้ติดต่อ / โทรศัพท์', v.contact),
+              ]
+            : [
+                field('ประเภทผู้ขาย', `${vendorKindLabel(v)} · VAT ${v.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน'}`, false),
+                field('ชื่อภาษาไทย', v.nameTh),
+                field('ชื่อภาษาอังกฤษ', v.nameEn),
+                field('เลขประจำตัวผู้เสียภาษี', v.taxId, false),
+                field('สำนักงานใหญ่ / สาขา', v.branch, false),
+                field('ที่อยู่ตามเอกสารภาษี', v.address, true),
+                field('ผู้ติดต่อ / โทรศัพท์ / Email', v.contact),
+                field('Payment Term', v.paymentTerm, false),
+              ]),
+          field('เลขที่ใบแจ้งหนี้ / ใบเสนอราคา', v.quotationRef, false),
+          field(
+            'มีในทะเบียนผู้ค้าแล้ว',
+            v.duplicate ? `${v.duplicate.codes.join(', ')} · เหตุผลที่สร้างใหม่: ${v.duplicate.reason}` : '',
+            true
+          ),
         ],
       },
       {
@@ -251,6 +276,27 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
         title: '04 เอกสารประกอบ',
         fields: [field('', [...v.documents, v.otherDocument && `อื่น ๆ: ${v.otherDocument}`].filter(Boolean).join('\n'), true)],
       },
+      ...(v.headCheck
+        ? [
+            {
+              title: 'ผู้อนุมัติตรวจ (หัวหน้าแผนก)',
+              fields: [
+                ...vendorHeadCheckItems(v).map(item =>
+                  field(item.label, headResultLabel(v.headCheck?.results[item.key] ?? (item.fixed ? 'na' : undefined)), false)
+                ),
+                field('หมายเหตุ', v.headCheck.remark, true),
+              ],
+            },
+          ]
+        : []),
+      ...(v.compliance
+        ? [{ title: 'Compliance: ความเกี่ยวข้องกับบริษัท', fields: [
+                field('ผลการตรวจ', complianceLabel(v.compliance), true),
+                field('อธิบายเพิ่มเติม', v.compliance.natures?.length ? v.compliance.detail : '', true),
+              ],
+            },
+          ]
+        : []),
       ...(review
         ? [
             {
@@ -266,7 +312,7 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
               fields: VENDOR_SETUP_FIELDS.map(f =>
                 field(
                   f.label,
-                  f.key === 'vendorCode' ? vendorCodeOf(v) : f.type === 'date' ? thaiIsoDate(review.setup[f.key]) : review.setup[f.key],
+                  f.key === 'vendorCode' ? code : f.type === 'date' ? thaiIsoDate(review.setup[f.key]) : review.setup[f.key],
                   false
                 )
               ),

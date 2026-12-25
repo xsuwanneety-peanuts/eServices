@@ -73,14 +73,18 @@ export type StepApproverType =
  * A step where the person acting records something instead of only approving:
  * - it_work: IT records the diagnosis, the work done and what is handed over
  * - acceptance: the requester accepts the finished work and rates the service
- * - vendor_review: Accounting checks a Vendor Master Request and fills in the SunSystems data
- * - vendor_approve: Accounting's approver decides it
+ * - vendor_head_check: the requester's head ticks each item ครบ / ไม่ครบ (slide 11)
+ * - vendor_compliance: Compliance records whether the vendor is related to the company
+ * - vendor_review: accounting staff check a Vendor Master Request, key it into SunSystems and issue the Vendor Code
+ * - vendor_approve: the head of accounting decides it
  * - vendor_maker: whoever keys it into SunSystems confirms the Vendor Code
  * - vendor_checker: someone else checks what was keyed and tells the requester
  */
 export type StepTask =
   | 'it_work'
   | 'acceptance'
+  | 'vendor_head_check'
+  | 'vendor_compliance'
   | 'vendor_review'
   | 'vendor_approve'
   | 'vendor_maker'
@@ -151,6 +155,8 @@ export interface ApprovalStepConfig {
   approverDepartmentId?: DepartmentId;
   task?: StepTask;
   sendEmailNotification: boolean;
+  /** ตรวจครั้งเดียว: once this step has an approved signature, later rounds skip it (src/utils/stepFlow.ts). */
+  checkOnce?: boolean;
 
   slaHours?: number;
   conditionDescription?: string;
@@ -165,6 +171,8 @@ export interface WorkflowDefinition {
   itilCategory?: ItilCategory;
   steps: ApprovalStepConfig[];
   createdBy?: string;
+  /** After a send-back, the fixed request starts again at step 1 instead of the step that sent it back. */
+  resubmitFromFirstApprover?: boolean;
 }
 
 /** A step handed from the person it waited on to someone else (Ticket Request: Assign / ส่งต่อ). */
@@ -430,7 +438,14 @@ export interface ItRequestData {
 }
 
 export type VendorAction = 'create' | 'change' | 'suspend' | 'reactivate';
+/** 'foreign' only on requests made before 2026-12-25: it now is a juristic subtype. */
 export type VendorType = 'juristic' | 'individual' | 'foreign';
+/** The head's answer for one item (slide 11); 'na' = the request does not need it. */
+export type VendorHeadResult = 'complete' | 'incomplete' | 'na';
+/** สร้างใหม่ only: what the vendor is paid for (slide 9). */
+export type VendorPurchaseCategory = 'goods' | 'promotion' | 'commission';
+/** บุคคลธรรมดา: person, agent, employee. นิติบุคคล: broker, partner, foreign. */
+export type VendorSubtype = 'person' | 'agent' | 'employee' | 'broker' | 'partner' | 'foreign';
 export type VendorCheckResult = 'pass' | 'fail' | 'na';
 
 /** Section 06: what Accounting keys into SunSystems. */
@@ -477,6 +492,12 @@ export interface VendorMasterData {
   changeDetail: string;
   // 02 Vendor information
   vendorType: VendorType;
+  /** Unset on requests made before 2026-12-25. */
+  vendorSubtype?: VendorSubtype;
+  /** นิติบุคคล (not foreign): a บริษัทจำกัด must attach บอจ.5. */
+  limitedCompany?: boolean;
+  /** Set on "สร้างใหม่" from 2026-12-25. */
+  purchaseCategory?: VendorPurchaseCategory;
   vatRegistered: boolean;
   nameTh: string;
   nameEn: string;
@@ -496,9 +517,23 @@ export interface VendorMasterData {
   /** Foreign vendors: SWIFT / BIC of the bank, and IBAN where the country uses one. */
   swiftCode?: string;
   iban?: string;
-  // 04 Supporting documents: VENDOR_DOCUMENTS ticked, and the "อื่น ๆ" text
+  // 04 Supporting documents: the names of vendorDocumentsFor() that have a file, and the "อื่น ๆ" text
   documents: string[];
   otherDocument: string;
+  /** Sent although the register already has this vendor: which codes, and why (VendorDuplicateNotice). */
+  duplicate?: { codes: string[]; reason: string };
+  /** The head's check of each item (slide 11): result per vendorHeadCheckItems() key, and the remark. */
+  headCheck?: { results: Record<string, VendorHeadResult>; remark: string };
+  /** Compliance: whether the vendor is related to the company, and how (required when related). */
+  compliance?: {
+    related: boolean;
+    /** Slide 12: VENDOR_COMPLIANCE_NATURES ticked ("อื่น ๆ" with otherNature), and who is related. */
+    natures?: string[];
+    otherNature?: string;
+    persons?: string;
+    /** Free explanation (e.g. common directors); before 2026-12-25 the only text. */
+    detail: string;
+  };
   // 05–07, filled in by Accounting as the request moves on
   review?: VendorReview;
   /** Maker: what was keyed in SunSystems (may correct the Vendor Code). */
