@@ -72,3 +72,24 @@ export const stepsMatchFlow = (steps: ApprovalAuditEntry[], config: ApprovalStep
 
 /** A step where the approver records something (a panel of its own) cannot be approved from an email. */
 export const oneClickAllowed = (step: ApprovalAuditEntry | undefined): boolean => !!step && !step.task;
+
+/**
+ * Sent back from step `from` to an earlier step `to` (the head of accounting to the maker, slide 14):
+ * `to` waits again on the same person, its signature cleared and the reason on it; the steps after it
+ * up to `from` wait again.
+ */
+export const stepsForReturnToStep = (
+  steps: ApprovalAuditEntry[],
+  from: number,
+  to: number,
+  reason: string
+): ApprovalAuditEntry[] =>
+  steps.map((step, idx) => {
+    if (idx === to) {
+      // Back to the person who signed it, not to the whole team the step was open to
+      const { approverDepartmentId: _team, ...same } = step;
+      return { ...same, status: 'pending', timestamp: undefined, digitalSignatureHash: undefined, comment: `ส่งกลับผู้บันทึก: ${reason}` };
+    }
+    if (idx > to && idx <= from) return { ...step, status: 'waiting', timestamp: undefined, digitalSignatureHash: undefined };
+    return step;
+  });

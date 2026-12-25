@@ -407,37 +407,45 @@ const ReviewSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   );
 };
 
-/** Section 07: Accounting's approver decides: อนุมัติ, ไม่อนุมัติ (closes it) or ส่งกลับแก้ไข. */
-const ApproveForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest, declineRequest } = useApp();
-  const [declining, setDeclining] = useState(false);
+/**
+ * Section 07: the head of accounting decides: อนุมัติ, ไม่อนุมัติ (closes it) or ส่งกลับผู้บันทึกแก้ไข,
+ * which sends it back to the accounting staff who keyed it in (slide 14), not to the requester.
+ */
+const ApproveForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const { approveRequest, declineRequest, returnToStep } = useApp();
+  const [mode, setMode] = useState<'decide' | 'decline' | 'return'>('decide');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
-  const handleDecline = () => {
-    if (!reason.trim()) return setError('กรุณาระบุเหตุผลที่ไม่อนุมัติ');
-    declineRequest(request.id, reason.trim());
+  const confirm = () => {
+    if (!reason.trim()) return setError(mode === 'decline' ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติ' : 'กรุณาระบุรายการที่ต้องแก้ไข');
+    if (mode === 'decline') declineRequest(request.id, reason.trim());
+    else returnToStep(request.id, 'vendor_review', reason.trim());
   };
   return (
     <Panel icon={<BadgeCheck className="w-4 h-4 text-red-600" />} title="07 ผลการพิจารณา (หัวหน้าบัญชี / Approved by)">
       <ReviewSummary request={request} />
-      {declining ? (
+      {mode !== 'decide' ? (
         <div className="space-y-2">
           <label htmlFor="va-reason" className={labelClass}>
-            เหตุผลที่ไม่อนุมัติ <span className="text-rose-600">*</span>{' '}
-            <span className="font-normal text-slate-500">(คำร้องจะปิด ผู้ร้องขอส่งใหม่ในคำร้องนี้ไม่ได้)</span>
+            {mode === 'decline' ? 'เหตุผลที่ไม่อนุมัติ' : 'หมายเหตุ / รายการที่ต้องแก้ไข'} <span className="text-rose-600">*</span>{' '}
+            <span className="font-normal text-slate-500">
+              {mode === 'decline'
+                ? '(คำร้องจะปิด ผู้ร้องขอส่งใหม่ในคำร้องนี้ไม่ได้)'
+                : '(ส่งกลับไปที่เจ้าหน้าที่บัญชีผู้บันทึก แก้แล้วกลับมาที่หัวหน้าบัญชี)'}
+            </span>
           </label>
           <textarea id="va-reason" rows={2} value={reason} onChange={e => setReason(e.target.value)} className={inputClass} />
           <ErrorLine message={error} />
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <button
               type="button"
-              onClick={handleDecline}
+              onClick={confirm}
               className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
             >
-              <XCircle className="w-4 h-4" />
-              ยืนยันไม่อนุมัติ
+              {mode === 'decline' ? <XCircle className="w-4 h-4" /> : <Undo2 className="w-4 h-4" />}
+              {mode === 'decline' ? 'ยืนยันไม่อนุมัติ' : 'ยืนยันส่งกลับผู้บันทึก'}
             </button>
-            <button type="button" onClick={() => setDeclining(false)} className={returnButton}>
+            <button type="button" onClick={() => setMode('decide')} className={returnButton}>
               ยกเลิก
             </button>
           </div>
@@ -448,13 +456,13 @@ const ApproveForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> 
             <CheckCircle2 className="w-4 h-4" />
             อนุมัติ
           </button>
-          <button type="button" onClick={() => setDeclining(true)} className={returnButton}>
+          <button type="button" onClick={() => setMode('decline')} className={returnButton}>
             <XCircle className="w-3.5 h-3.5" />
             ไม่อนุมัติ
           </button>
-          <button type="button" onClick={onReturn} className={returnButton}>
+          <button type="button" onClick={() => setMode('return')} className={returnButton}>
             <Undo2 className="w-3.5 h-3.5" />
-            ส่งกลับแก้ไข
+            ส่งกลับผู้บันทึกแก้ไข
           </button>
         </div>
       )}
@@ -573,7 +581,7 @@ export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () 
   if (task === 'vendor_head_check') return <HeadCheckForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_compliance') return <ComplianceForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_review') return <ReviewForm request={request} onReturn={onReturn} />;
-  if (task === 'vendor_approve') return <ApproveForm request={request} onReturn={onReturn} />;
+  if (task === 'vendor_approve') return <ApproveForm request={request} />;
   if (task === 'vendor_maker') return <MakerForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_checker') return <CheckerForm request={request} onReturn={onReturn} />;
   return null;

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useMemo } from 'react';
 import {
   DepartmentId,
+  StepTask,
   DepartmentInfo,
   UserPersona,
   MenuItemPermission,
@@ -79,7 +80,14 @@ import {
   initialsAvatar,
 } from '../data/mockData';
 import { resolveStepApprover } from '../utils/approvers';
-import { nextStepIndex, oneClickAllowed, resubmitStartIndex, stepsForResubmit, stepsMatchFlow } from '../utils/stepFlow';
+import {
+  nextStepIndex,
+  oneClickAllowed,
+  resubmitStartIndex,
+  stepsForResubmit,
+  stepsForReturnToStep,
+  stepsMatchFlow,
+} from '../utils/stepFlow';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
@@ -322,6 +330,8 @@ interface AppContextType {
   rejectRequest: (requestId: string, reason: string) => void;
   /** Turn the request down for good (ไม่อนุมัติ): it closes and cannot be sent again. */
   declineRequest: (requestId: string, reason: string) => void;
+  /** Send the current step back to the earlier step with task `toTask` (head of accounting → maker). */
+  returnToStep: (requestId: string, toTask: StepTask, reason: string) => void;
   /** Hand the current step to another employee instead of deciding it (Ticket Request). */
   forwardRequest: (requestId: string, toEmployeeId: string, reason: string) => void;
   /** Requester fixes a returned request and sends it back to the step that returned it. */
@@ -1365,6 +1375,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Turn a request down for good: unlike rejectRequest it does not go back to the requester
+  const returnToStep = (requestId: string, toTask: StepTask, reason: string) => {
+    const req = requests.find(r => r.id === requestId);
+    if (!req) return;
+    const to = req.steps.findIndex(s => s.task === toTask);
+    if (to < 0 || to >= req.currentStepIndex) return;
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const dateStr = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
+    closeOpenNotifications(requestId, 'rejected');
+    const steps = stepsForReturnToStep(req.steps, req.currentStepIndex, to, reason);
+    setRequests(prev =>
+      prev.map(r => (r.id === requestId ? { ...r, status: 'in_review' as const, currentStepIndex: to, updatedAt: dateStr, steps } : r))
+    );
+    if (steps[to].approverEmail) {
+      setEmailNotifications(prev => [
+        {
+          id: `email-${Date.now()}`,
+          requestId: req.id,
+          requestCode: req.code,
+          requestTitle: req.title,
+          recipientEmail: steps[to].approverEmail,
+          recipientName: steps[to].approverName,
+          senderName: `${currentUser.name} (ส่งกลับให้แก้ไข)`,
+          stepTitle: steps[to].stepTitle,
+          createdAt: dateStr,
+          read: false,
+          amount: req.amount,
+        },
+        ...prev,
+      ]);
+    }
+    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${steps[to].stepTitle}" แล้ว`, 'success');
+  };
+
   const declineRequest = (requestId: string, reason: string) => {
     const now = new Date();
     const p = (n: number) => String(n).padStart(2, '0');
@@ -1850,6 +1894,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         forwardRequest,
         resubmitRequest,
         declineRequest,
+        returnToStep,
         activeRequest,
         setActiveRequestId,
         emailNotifications,

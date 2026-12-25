@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApprovalAuditEntry, ApprovalStepConfig } from '../types';
-import { nextStepIndex, oneClickAllowed, resubmitStartIndex, stepsForResubmit, stepsMatchFlow } from './stepFlow';
+import {
+  nextStepIndex,
+  oneClickAllowed,
+  resubmitStartIndex,
+  stepsForResubmit,
+  stepsForReturnToStep,
+  stepsMatchFlow,
+} from './stepFlow';
 
 // A Vendor-like flow: 0 requester, 1 head, 2 Compliance (check once), 3 accounting staff, 4 head of accounting
 const config: ApprovalStepConfig[] = [
@@ -171,5 +178,22 @@ describe('oneClickAllowed', () => {
     expect(oneClickAllowed({ ...waiting(4), task: 'vendor_approve' })).toBe(false);
     expect(oneClickAllowed(waiting(1))).toBe(true);
     expect(oneClickAllowed(undefined)).toBe(false);
+  });
+});
+
+describe('stepsForReturnToStep', () => {
+  it('the head of accounting sends it back to the maker who signed step 3', () => {
+    const steps = [signed(0, 'req'), signed(1, 'head'), signed(2, 'comp'), { ...signed(3, 'staff@x'), approverDepartmentId: 'accounting_tax' as const }, { ...waiting(4), status: 'pending' as const, approverEmail: 'boss@x' }];
+    const out = stepsForReturnToStep(steps, 4, 3, 'Vendor Code ผิด');
+    expect(out.slice(0, 3)).toEqual(steps.slice(0, 3));
+    expect(out[3].status).toBe('pending');
+    expect(out[3].approverEmail).toBe('staff@x');
+    expect(out[3].timestamp).toBeUndefined();
+    expect(out[3].digitalSignatureHash).toBeUndefined();
+    expect(out[3].comment).toBe('ส่งกลับผู้บันทึก: Vendor Code ผิด');
+    // only that person now, not the whole team
+    expect(out[3].approverDepartmentId).toBeUndefined();
+    expect(out[4].status).toBe('waiting');
+    expect(out[4].approverEmail).toBe('boss@x');
   });
 });
