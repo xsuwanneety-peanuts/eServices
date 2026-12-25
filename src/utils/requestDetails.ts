@@ -17,7 +17,8 @@ import {
   complianceLabel,
   vendorCodeOf,
   vendorCodeVisible,
-  vendorTypeLabel,
+  vendorKind,
+  vendorKindLabel,
 } from './vendorMaster';
 
 /** One labelled value of a request. Long or multi-line text takes the full width. */
@@ -212,6 +213,7 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
     const v = request.vendorMaster;
     const review = v.review;
     const code = vendorCodeVisible(request, viewerEmail) ? vendorCodeOf(v) : '';
+    const isPerson = vendorKind(v).type === 'individual';
     return clean([
       {
         title: '01 ข้อมูลคำขอ',
@@ -229,15 +231,25 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
       {
         title: '02 ข้อมูลผู้ขาย',
         fields: [
-          field('ประเภทผู้ขาย', `${vendorTypeLabel(v.vendorType)} · VAT ${v.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน'}`, false),
-          field('ชื่อภาษาไทย', v.nameTh),
-          field('ชื่อภาษาอังกฤษ', v.nameEn),
-          field('เลขประจำตัวผู้เสียภาษี', v.taxId, false),
-          field('สำนักงานใหญ่ / สาขา', v.branch, false),
-          field('ที่อยู่ตามเอกสารภาษี', v.address, true),
-          field('ผู้ติดต่อ / โทรศัพท์ / Email', v.contact),
-          field('Payment Term', v.paymentTerm, false),
-          field('เลขที่ใบเสนอราคา / สัญญา', v.quotationRef, false),
+          ...(isPerson
+            ? [
+                field('ประเภทผู้ขาย', vendorKindLabel(v), false),
+                field('ชื่อ-นามสกุล', v.nameTh),
+                field('เลขบัตรประชาชน', v.taxId, false),
+                field('ที่อยู่ตามบัตรประชาชน', v.address, true),
+                field('ผู้ติดต่อ / โทรศัพท์', v.contact),
+              ]
+            : [
+                field('ประเภทผู้ขาย', `${vendorKindLabel(v)} · VAT ${v.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน'}`, false),
+                field('ชื่อภาษาไทย', v.nameTh),
+                field('ชื่อภาษาอังกฤษ', v.nameEn),
+                field('เลขประจำตัวผู้เสียภาษี', v.taxId, false),
+                field('สำนักงานใหญ่ / สาขา', v.branch, false),
+                field('ที่อยู่ตามเอกสารภาษี', v.address, true),
+                field('ผู้ติดต่อ / โทรศัพท์ / Email', v.contact),
+                field('Payment Term', v.paymentTerm, false),
+              ]),
+          field('เลขที่ใบแจ้งหนี้ / ใบเสนอราคา', v.quotationRef, false),
         ],
       },
       {

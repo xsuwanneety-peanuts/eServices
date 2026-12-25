@@ -6,15 +6,17 @@ import {
   VENDOR_ACTIONS,
   VENDOR_CHECKS,
   VENDOR_CHECK_RESULTS,
-  VENDOR_DOCUMENTS,
   VENDOR_FOOTNOTE,
   VENDOR_SETUP_FIELDS,
+  VENDOR_SUBTYPES,
   VENDOR_TYPES,
   complianceLabel,
   maskAccount,
   thaiIsoDate,
   vendorCodeOf,
   vendorCodeVisible,
+  vendorDocumentBoxes,
+  vendorKind,
   vendorSigners,
 } from '../utils/vendorMaster';
 import companyLogo from '../assets/company-logo.png';
@@ -130,6 +132,8 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
     const returned = request.status === 'returned';
     const declined = request.status === 'rejected';
     const docs = new Set(v.documents);
+    const kind = vendorKind(v);
+    const isPerson = kind.type === 'individual';
 
     return (
       <div
@@ -163,24 +167,44 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
           <Bar no="02" en="VENDOR INFORMATION" th="ข้อมูลผู้ขาย" />
           <p className={ROW}>
             {VENDOR_TYPES.map(t => (
-              <Box key={t.value} on={v.vendorType === t.value}>
+              <Box key={t.value} on={kind.type === t.value}>
                 {t.label}
               </Box>
             ))}
-            <span className="ml-2">VAT:</span>
-            <Box on={v.vatRegistered}>จดทะเบียน</Box>
-            <Box on={!v.vatRegistered}>ไม่จดทะเบียน</Box>
+            <span className="ml-2">ประเภทย่อย:</span>
+            {VENDOR_SUBTYPES.filter(s => s.type === kind.type).map(s => (
+              <Box key={s.value} on={kind.subtype === s.value}>
+                {s.label}
+              </Box>
+            ))}
+            {!isPerson && (
+              <>
+                <span className="ml-2">VAT:</span>
+                <Box on={v.vatRegistered}>จดทะเบียน</Box>
+                <Box on={!v.vatRegistered}>ไม่จดทะเบียน</Box>
+              </>
+            )}
           </p>
-          <div className={GRID}>
-            <Cell label="ชื่อภาษาไทย" value={v.nameTh} />
-            <Cell label="ชื่อภาษาอังกฤษ" value={v.nameEn} />
-            <Cell label="เลขประจำตัวผู้เสียภาษี" value={v.taxId} />
-            <Cell label="สำนักงานใหญ่ / สาขา (ระบุรหัส)" value={v.branch} />
-            <Cell label="ที่อยู่ตามเอกสารภาษี" value={v.address} />
-            <Cell label="ชื่อผู้ติดต่อ / โทรศัพท์ / Email" value={v.contact} />
-            <Cell label="Payment Term / เงื่อนไขชำระเงิน" value={v.paymentTerm} />
-            <Cell label="เลขที่ใบเสนอราคา / สัญญา (ถ้ามี)" value={v.quotationRef} />
-          </div>
+          {isPerson ? (
+            <div className={GRID}>
+              <Cell label="ชื่อ-นามสกุล" value={v.nameTh} />
+              <Cell label="เลขบัตรประชาชน" value={v.taxId} />
+              <Cell label="ที่อยู่ตามบัตรประชาชน" value={v.address} />
+              <Cell label="ผู้ติดต่อ / โทรศัพท์" value={v.contact} />
+              <Cell label="เลขที่ใบแจ้งหนี้ / ใบเสนอราคา" value={v.quotationRef} full />
+            </div>
+          ) : (
+            <div className={GRID}>
+              <Cell label="ชื่อภาษาไทย" value={v.nameTh} />
+              <Cell label="ชื่อภาษาอังกฤษ" value={v.nameEn} />
+              <Cell label="เลขประจำตัวผู้เสียภาษี" value={v.taxId} />
+              <Cell label="สำนักงานใหญ่ / สาขา (ระบุรหัส)" value={v.branch} />
+              <Cell label="ที่อยู่ตามเอกสารภาษี" value={v.address} />
+              <Cell label="ชื่อผู้ติดต่อ / โทรศัพท์ / Email" value={v.contact} />
+              <Cell label="Payment Term / เงื่อนไขชำระเงิน" value={v.paymentTerm} />
+              <Cell label="เลขที่ใบแจ้งหนี้ / ใบเสนอราคา" value={v.quotationRef} />
+            </div>
+          )}
 
           <Bar no="03" en="BANK INFORMATION" th="ข้อมูลบัญชีธนาคาร" />
           <div className={GRID}>
@@ -198,7 +222,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
 
           <Bar no="04" en="SUPPORTING DOCUMENTS" th="เอกสารประกอบ" />
           <p className={ROW}>
-            {VENDOR_DOCUMENTS.map(doc => (
+            {vendorDocumentBoxes(v).map(doc => (
               <Box key={doc} on={docs.has(doc)}>
                 {doc}
               </Box>

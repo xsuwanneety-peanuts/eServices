@@ -148,14 +148,6 @@ export const vendorRequestError = (fields: VendorRequestFields, attached: string
   }
   return '';
 };
-/** Section 04, in the order printed on the form ("อื่น ๆ" is a separate text box). */
-export const VENDOR_DOCUMENTS = [
-  'หนังสือรับรองนิติบุคคล',
-  'ภ.พ.20 (ถ้าจด VAT)',
-  'บัตรประชาชน (เมื่อจำเป็น)',
-  'หลักฐานบัญชีธนาคาร',
-  'ใบเสนอราคา / สัญญา',
-];
 /** Section 05: Accounting's checks, in the order printed on the form. */
 export const VENDOR_CHECKS: { key: string; label: string }[] = [
   { key: 'duplicate', label: 'ตรวจสอบ Vendor ซ้ำ (ชื่อ / Tax ID / สาขา / บัญชีธนาคาร)' },
@@ -185,7 +177,6 @@ export const VENDOR_FOOTNOTE =
   'หมายเหตุ: ผู้บันทึกไม่ควรเป็นผู้อนุมัติหรือตรวจสอบรายการของตนเอง และให้จัดเก็บคำขอพร้อมหลักฐานในพื้นที่ที่จำกัดสิทธิการเข้าถึง';
 
 export const actionLabel = (action: VendorAction) => VENDOR_ACTIONS.find(a => a.value === action)?.label ?? action;
-export const vendorTypeLabel = (type: VendorType) => vendorKindLabel({ vendorType: type });
 export const checkResultLabel = (result?: VendorCheckResult) =>
   VENDOR_CHECK_RESULTS.find(r => r.value === result)?.label ?? '';
 

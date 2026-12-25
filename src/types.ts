@@ -507,7 +507,7 @@ export interface VendorMasterData {
   /** Foreign vendors: SWIFT / BIC of the bank, and IBAN where the country uses one. */
   swiftCode?: string;
   iban?: string;
-  // 04 Supporting documents: VENDOR_DOCUMENTS ticked, and the "อื่น ๆ" text
+  // 04 Supporting documents: the names of vendorDocumentsFor() that have a file, and the "อื่น ๆ" text
   documents: string[];
   otherDocument: string;
   /** Compliance: whether the vendor is related to the company, and how (required when related). */
