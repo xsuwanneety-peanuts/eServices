@@ -78,7 +78,7 @@ import {
   initialsAvatar,
 } from '../data/mockData';
 import { resolveStepApprover } from '../utils/approvers';
-import { nextStepIndex, resubmitStartIndex, stepsForResubmit } from '../utils/stepFlow';
+import { nextStepIndex, oneClickAllowed, resubmitStartIndex, stepsForResubmit, stepsMatchFlow } from '../utils/stepFlow';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
@@ -1166,7 +1166,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const currentStep = req.currentStepIndex;
         const totalSteps = req.steps.length;
         // The next step that still needs someone: a "check once" step already signed is skipped
-        const wfSteps = workflows.find(w => w.id === req.workflowId)?.steps;
+        // (only when the request has the flow's steps: one made on an older flow keeps the plain rules)
+        const flowSteps = workflows.find(w => w.id === req.workflowId)?.steps;
+        const wfSteps = stepsMatchFlow(req.steps, flowSteps) ? flowSteps : undefined;
         const next = nextStepIndex(req.steps, wfSteps, currentStep);
 
         const updatedSteps = req.steps.map((st, idx) => {
@@ -1195,7 +1197,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const newStatus = isFinalStep ? ('approved' as const) : ('in_review' as const);
 
         // Alert the next approver, unless that step has email notification switched off
-        const nextStepConfig = wfSteps?.[next];
+        const nextStepConfig = flowSteps?.[next];
         const notifyNext = nextStepConfig?.sendEmailNotification ?? true;
         if (!isFinalStep && notifyNext && updatedSteps[next]?.approverEmail) {
           const nextAudit = updatedSteps[next];
@@ -1407,7 +1409,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const resubmitNote = `ส่งใหม่ ${dateStr}${input.note ? `: ${input.note}` : ''}`;
     const detailsChanged = input.details !== req.details;
     // Back to the step that sent it, or to step 1 when the flow asks for it (stepFlow.ts)
-    const wf = workflows.find(w => w.id === req.workflowId);
+    const found = workflows.find(w => w.id === req.workflowId);
+    // A request made on an older version of the flow goes back to the step that sent it, as before
+    const wf = found && stepsMatchFlow(req.steps, found.steps) ? found : undefined;
     const start = resubmitStartIndex(wf, returnedAt);
     const resubmittedSteps = stepsForResubmit(req.steps, wf?.steps, start, returnedAt, idx =>
       // A person the requester picked on the form is not looked up again
@@ -1502,6 +1506,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!notif) return;
 
     if (action === 'approved') {
+      // A step with its own panel (Compliance, SunSystems, IT work) is decided in the request window
+      const req = requests.find(r => r.id === notif.requestId);
+      if (!oneClickAllowed(req?.steps[req.currentStepIndex])) {
+        showToast('ขั้นนี้ต้องกรอกข้อมูลในหน้าคำร้อง กรุณาเปิดคำร้องเพื่อดำเนินการ', 'warning');
+        return;
+      }
       approveRequest(notif.requestId, comment || 'อนุมัติผ่าน One-Click Email Action');
     } else {
       rejectRequest(notif.requestId, comment || 'ตีกลับเอกสารผ่าน One-Click Email Action');

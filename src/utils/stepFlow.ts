@@ -62,3 +62,13 @@ export const stepsForResubmit = (
     if (config?.[idx]?.checkOnce && step.status === 'approved') return step;
     return reopened(step, 'waiting', fresh(idx));
   });
+
+/**
+ * True when a request has the same steps as its flow now (count and tasks). A request made on an
+ * older version of the flow keeps the plain rules, so the two never get mixed up by index.
+ */
+export const stepsMatchFlow = (steps: ApprovalAuditEntry[], config: ApprovalStepConfig[] | undefined): boolean =>
+  !!config && config.length === steps.length && steps.every((s, i) => i === 0 || s.task === config[i].task);
+
+/** A step where the approver records something (a panel of its own) cannot be approved from an email. */
+export const oneClickAllowed = (step: ApprovalAuditEntry | undefined): boolean => !!step && !step.task;

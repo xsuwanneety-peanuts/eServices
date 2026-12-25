@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApprovalAuditEntry, ApprovalStepConfig } from '../types';
-import { nextStepIndex, resubmitStartIndex, stepsForResubmit } from './stepFlow';
+import { nextStepIndex, oneClickAllowed, resubmitStartIndex, stepsForResubmit, stepsMatchFlow } from './stepFlow';
 
 // A Vendor-like flow: 0 requester, 1 head, 2 Compliance (check once), 3 accounting staff, 4 head of accounting
 const config: ApprovalStepConfig[] = [
@@ -146,5 +146,30 @@ describe('stepsForResubmit', () => {
     expect(out[3].digitalSignatureHash).toBeUndefined();
     expect(out[3].comment).toBe('ตีกลับครั้งก่อน: แก้ชื่อ');
     expect(out.slice(0, 3)).toEqual(steps.slice(0, 3));
+  });
+});
+
+describe('stepsMatchFlow', () => {
+  const steps = [signed(0, 'req'), signed(1, 'head'), { ...waiting(2), task: undefined }, waiting(3), waiting(4)];
+
+  it('is true when the request has the same steps as the flow', () => {
+    const tasked = config.map(c => ({ ...c, task: undefined }));
+    expect(stepsMatchFlow(steps, tasked)).toBe(true);
+  });
+
+  it('is false for a request made on an older version of the flow', () => {
+    const older = [...steps, waiting(4)];
+    expect(stepsMatchFlow(older, config)).toBe(false);
+    const otherTask = steps.map((s, i) => (i === 3 ? { ...s, task: 'vendor_maker' as const } : s));
+    expect(stepsMatchFlow(otherTask, config)).toBe(false);
+    expect(stepsMatchFlow(steps, undefined)).toBe(false);
+  });
+});
+
+describe('oneClickAllowed', () => {
+  it('a step where the approver records something cannot be approved from the email', () => {
+    expect(oneClickAllowed({ ...waiting(4), task: 'vendor_approve' })).toBe(false);
+    expect(oneClickAllowed(waiting(1))).toBe(true);
+    expect(oneClickAllowed(undefined)).toBe(false);
   });
 });

@@ -172,6 +172,9 @@ export const vendorDutyConflict = (task: StepTask | undefined, steps: ApprovalAu
   const signers = vendorSigners(steps);
   const me = email.trim().toLowerCase();
   const signedBy = (step?: ApprovalAuditEntry) => step?.status === 'approved' && step.approverEmail.toLowerCase() === me;
+  // The head of accounting is named on step 4, so they may not also key in what they will approve
+  if (task === 'vendor_review' && signers.approvedBy?.status !== 'approved' && signers.approvedBy?.approverEmail.toLowerCase() === me)
+    return 'หัวหน้าบัญชี (Approved by)';
   if (task === 'vendor_approve' && signedBy(signers.checkedBy)) return 'ผู้ตรวจสอบบัญชี (Checked by)';
   if (task === 'vendor_maker') {
     if (signedBy(signers.checkedBy)) return 'ผู้ตรวจสอบบัญชี (Checked by)';

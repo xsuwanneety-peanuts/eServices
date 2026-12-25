@@ -93,3 +93,21 @@ describe('vendorAnswers and complianceLabel', () => {
     expect(complianceLabel(undefined)).toBe('');
   });
 });
+
+describe('vendorDutyConflict for the accounting staff step', () => {
+  const steps = [
+    step(undefined, 'req@x'),
+    step(undefined, 'head@x'),
+    step('vendor_compliance', 'comp@x'),
+    step('vendor_review', '', 'pending'),
+    step('vendor_approve', 'boss@x', 'waiting'),
+  ];
+
+  it('the head of accounting may not do the staff step of a request they must approve', () => {
+    expect(vendorDutyConflict('vendor_review', steps, 'Boss@x')).not.toBe('');
+  });
+
+  it('other accounting staff may', () => {
+    expect(vendorDutyConflict('vendor_review', steps, 'staff@x')).toBe('');
+  });
+});
