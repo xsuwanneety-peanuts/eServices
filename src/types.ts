@@ -436,7 +436,10 @@ export interface ItRequestData {
 }
 
 export type VendorAction = 'create' | 'change' | 'suspend' | 'reactivate';
+/** 'foreign' only on requests made before 2026-12-25: it now is a juristic subtype. */
 export type VendorType = 'juristic' | 'individual' | 'foreign';
+/** บุคคลธรรมดา: person, agent, employee. นิติบุคคล: broker, partner, foreign. */
+export type VendorSubtype = 'person' | 'agent' | 'employee' | 'broker' | 'partner' | 'foreign';
 export type VendorCheckResult = 'pass' | 'fail' | 'na';
 
 /** Section 06: what Accounting keys into SunSystems. */
@@ -483,6 +486,8 @@ export interface VendorMasterData {
   changeDetail: string;
   // 02 Vendor information
   vendorType: VendorType;
+  /** Unset on requests made before 2026-12-25. */
+  vendorSubtype?: VendorSubtype;
   vatRegistered: boolean;
   nameTh: string;
   nameEn: string;

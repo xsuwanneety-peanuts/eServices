@@ -8,6 +8,7 @@ import {
   VendorCheckResult,
   VendorMasterData,
   VendorSetup,
+  VendorSubtype,
   VendorType,
   WorkflowDefinition,
 } from '../types';
@@ -36,11 +37,117 @@ export const VENDOR_ACTIONS: { value: VendorAction; label: string }[] = [
   { value: 'suspend', label: 'ระงับ' },
   { value: 'reactivate', label: 'เปิดใช้งานอีกครั้ง' },
 ];
-export const VENDOR_TYPES: { value: VendorType; label: string }[] = [
-  { value: 'juristic', label: 'นิติบุคคล' },
+/** The two types a requester picks from (2026-12-25); 'foreign' became a juristic subtype. */
+export type VendorKindType = Exclude<VendorType, 'foreign'>;
+export const VENDOR_TYPES: { value: VendorKindType; label: string }[] = [
   { value: 'individual', label: 'บุคคลธรรมดา' },
-  { value: 'foreign', label: 'ต่างประเทศ' },
+  { value: 'juristic', label: 'นิติบุคคล' },
 ];
+export const VENDOR_SUBTYPES: { value: VendorSubtype; label: string; type: VendorKindType }[] = [
+  { value: 'person', label: 'บุคคลทั่วไป', type: 'individual' },
+  { value: 'agent', label: 'ตัวแทน (Agent)', type: 'individual' },
+  { value: 'employee', label: 'พนักงานบริษัท', type: 'individual' },
+  { value: 'broker', label: 'โบรกเกอร์', type: 'juristic' },
+  { value: 'partner', label: 'คู่ค้าทั่วไป', type: 'juristic' },
+  { value: 'foreign', label: 'ต่างประเทศ', type: 'juristic' },
+];
+export type VendorKind = { type: VendorKindType; subtype?: VendorSubtype };
+
+/** The type and subtype of a request; one made before 2026-12-25 as 'foreign' is นิติบุคคล · ต่างประเทศ. */
+export const vendorKind = (data: Pick<VendorMasterData, 'vendorType' | 'vendorSubtype'>): VendorKind =>
+  data.vendorType === 'foreign'
+    ? { type: 'juristic', subtype: 'foreign' }
+    : { type: data.vendorType, subtype: data.vendorSubtype };
+
+/** "บุคคลธรรมดา · ตัวแทน (Agent)", or the type alone when there is no subtype. */
+export const vendorKindLabel = (data: Pick<VendorMasterData, 'vendorType' | 'vendorSubtype'>): string => {
+  const kind = vendorKind(data);
+  const type = VENDOR_TYPES.find(t => t.value === kind.type)?.label ?? kind.type;
+  const sub = VENDOR_SUBTYPES.find(s => s.value === kind.subtype)?.label;
+  return sub ? `${type} · ${sub}` : type;
+};
+
+const DOC_ID_CARD = 'บัตรประชาชน';
+const DOC_INVOICE = 'ใบแจ้งหนี้ / ใบเสนอราคา';
+const DOC_BANK = 'หน้าบัญชีธนาคาร';
+const DOC_COMPANY = 'หนังสือรับรองบริษัท';
+const DOC_PP20 = 'ภ.พ.20 (ถ้าจด VAT)';
+const DOC_BOJ5 = 'บอจ.5';
+
+/** Section 04 for a type: the documents to attach, and which are required for a new vendor. */
+export const vendorDocumentsFor = (kind: VendorKind, vatRegistered: boolean): { name: string; required: boolean }[] =>
+  kind.type === 'individual'
+    ? [DOC_ID_CARD, DOC_INVOICE, DOC_BANK].map(name => ({ name, required: true }))
+    : kind.subtype === 'foreign'
+      ? [
+          { name: DOC_COMPANY, required: false },
+          { name: DOC_INVOICE, required: true },
+          { name: DOC_BANK, required: true },
+        ]
+      : [
+          { name: DOC_COMPANY, required: true },
+          { name: DOC_PP20, required: vatRegistered },
+          { name: DOC_BOJ5, required: true },
+          { name: DOC_INVOICE, required: true },
+          { name: DOC_BANK, required: true },
+        ];
+
+/** The tick boxes of section 04 on the printed form: the type's list, then names an older request has. */
+export const vendorDocumentBoxes = (data: VendorMasterData): string[] => {
+  const list = vendorDocumentsFor(vendorKind(data), data.vatRegistered).map(d => d.name);
+  return [...list, ...data.documents.filter(d => !list.includes(d))];
+};
+
+/** A Thai ID card number: 13 digits (dashes and spaces allowed) whose last digit checks the others. */
+export const validThaiId = (id: string): boolean => {
+  const d = id.replace(/[-\s]/g, '');
+  if (!/^\d{13}$/.test(d)) return false;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(d[i]) * (13 - i);
+  return (11 - (sum % 11)) % 10 === Number(d[12]);
+};
+
+/** What the requester types: everything of sections 01–04 except who they are, the date and later sections. */
+export type VendorRequestFields = Omit<
+  VendorMasterData,
+  'docNo' | 'date' | 'department' | 'requestedBy' | 'review' | 'maker' | 'checker' | 'compliance'
+>;
+
+/**
+ * Why the request cannot be sent yet ('' when it can). `attached`: the section 04 slots that have a
+ * file. Documents are required only for a new vendor.
+ */
+export const vendorRequestError = (fields: VendorRequestFields, attached: string[]): string => {
+  const t = (value?: string) => (value ?? '').trim();
+  const kind = vendorKind(fields);
+  const isChange = fields.action === 'change';
+  if (fields.action !== 'create' && !t(fields.oldVendorCode)) return 'กรุณากรอก "Vendor Code เดิม"';
+  if (isChange && !t(fields.changeDetail)) return 'กรุณาระบุข้อมูลเดิมและข้อมูลใหม่ที่ต้องการเปลี่ยน';
+  if (!t(fields.purpose)) return 'กรุณากรอก "วัตถุประสงค์ / เหตุผลที่ขอ"';
+  if (!kind.subtype || !VENDOR_SUBTYPES.some(s => s.value === kind.subtype && s.type === kind.type))
+    return 'กรุณาเลือกประเภทผู้ขาย';
+  if (kind.type === 'individual') {
+    if (!t(fields.nameTh)) return 'กรุณากรอกชื่อ-นามสกุล';
+    if (!validThaiId(fields.taxId)) return 'เลขบัตรประชาชนไม่ถูกต้อง';
+  } else {
+    if (!t(fields.nameTh) && !t(fields.nameEn)) return 'กรุณากรอกชื่อผู้ขาย (ภาษาไทยหรือภาษาอังกฤษ)';
+    if (kind.subtype !== 'foreign' && !/^\d{13}$/.test(fields.taxId.replace(/[-\s]/g, '')))
+      return 'เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก';
+  }
+  if (fields.action === 'create' && (!t(fields.bankName) || !t(fields.bankAccountName) || !t(fields.bankAccountNo)))
+    return 'ผู้ขายรายใหม่ต้องกรอกข้อมูลบัญชีธนาคารให้ครบ';
+  if (kind.subtype === 'foreign') {
+    const swift = t(fields.swiftCode).replace(/\s/g, '').toUpperCase();
+    if (fields.action === 'create' && !swift) return 'ผู้ขายต่างประเทศต้องกรอก SWIFT / BIC Code';
+    if (swift && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(swift))
+      return 'SWIFT / BIC Code ต้องเป็นตัวอักษรและตัวเลข 8 หรือ 11 ตัว';
+  }
+  if (fields.action === 'create') {
+    const missing = vendorDocumentsFor(kind, fields.vatRegistered).find(d => d.required && !attached.includes(d.name));
+    if (missing) return `กรุณาแนบ "${missing.name}"`;
+  }
+  return '';
+};
 /** Section 04, in the order printed on the form ("อื่น ๆ" is a separate text box). */
 export const VENDOR_DOCUMENTS = [
   'หนังสือรับรองนิติบุคคล',
@@ -78,7 +185,7 @@ export const VENDOR_FOOTNOTE =
   'หมายเหตุ: ผู้บันทึกไม่ควรเป็นผู้อนุมัติหรือตรวจสอบรายการของตนเอง และให้จัดเก็บคำขอพร้อมหลักฐานในพื้นที่ที่จำกัดสิทธิการเข้าถึง';
 
 export const actionLabel = (action: VendorAction) => VENDOR_ACTIONS.find(a => a.value === action)?.label ?? action;
-export const vendorTypeLabel = (type: VendorType) => VENDOR_TYPES.find(t => t.value === type)?.label ?? type;
+export const vendorTypeLabel = (type: VendorType) => vendorKindLabel({ vendorType: type });
 export const checkResultLabel = (result?: VendorCheckResult) =>
   VENDOR_CHECK_RESULTS.find(r => r.value === result)?.label ?? '';
 
@@ -214,8 +321,8 @@ export const vendorAnswers = (data: VendorMasterData, withCode = true): { label:
     { label: 'วัตถุประสงค์ / เหตุผล', value: data.purpose },
     { label: 'ประเภทสินค้า / บริการ', value: data.goodsServices },
     { label: 'ข้อมูลเดิมและข้อมูลใหม่', value: data.changeDetail },
-    { label: 'ประเภทผู้ขาย', value: vendorTypeLabel(data.vendorType) },
-    { label: 'VAT', value: data.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน' },
+    { label: 'ประเภทผู้ขาย', value: vendorKindLabel(data) },
+    { label: 'VAT', value: vendorKind(data).type === 'individual' ? '' : data.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน' },
     { label: 'ชื่อภาษาไทย', value: data.nameTh },
     { label: 'ชื่อภาษาอังกฤษ', value: data.nameEn },
     { label: 'เลขประจำตัวผู้เสียภาษี', value: data.taxId },
