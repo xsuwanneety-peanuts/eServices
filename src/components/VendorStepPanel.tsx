@@ -14,6 +14,7 @@ import {
   vendorDutyConflict,
   vendorHeadCheckError,
   vendorHeadCheckItems,
+  vendorHeadReturnReason,
   vendorSummaryLines,
 } from '../utils/vendorMaster';
 import {
@@ -83,8 +84,8 @@ const VendorSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
 };
 
 /** Slide 11: the requester's head ticks each item ครบ / ไม่ครบ; any ไม่ครบ means send it back. */
-const HeadCheckForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest } = useApp();
+const HeadCheckForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const { approveRequest, rejectRequest } = useApp();
   const items = vendorHeadCheckItems(request.vendorMaster!);
   const saved = request.vendorMaster!.headCheck;
   const [results, setResults] = useState<Record<string, VendorHeadResult>>(() => ({
@@ -100,12 +101,21 @@ const HeadCheckForm: React.FC<{ request: DocumentRequest; onReturn: () => void }
       headCheck: { results, remark: remark.trim() },
     });
   };
+  // The head sends it back from here, so the ticks and the remark go with it (not the generic box)
+  const handleReturn = () => {
+    const reason = vendorHeadReturnReason(items, results, remark);
+    if (!reason) return setError('กรุณาเลือกข้อที่ไม่ครบ หรือระบุหมายเหตุ / รายการที่ต้องแก้ไข');
+    rejectRequest(request.id, reason, { headCheck: { results, remark: remark.trim() } });
+  };
   const choice = (key: string, value: VendorHeadResult, label: string) => (
     <button
       type="button"
       role="radio"
       aria-checked={results[key] === value}
-      onClick={() => setResults(prev => ({ ...prev, [key]: value }))}
+      onClick={() => {
+        setResults(prev => ({ ...prev, [key]: value }));
+        setError('');
+      }}
       className={`px-2.5 h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
         results[key] === value
           ? value === 'incomplete'
@@ -147,7 +157,7 @@ const HeadCheckForm: React.FC<{ request: DocumentRequest; onReturn: () => void }
           <CheckCircle2 className="w-4 h-4" />
           อนุมัติ (ส่งต่อ Compliance)
         </button>
-        <button type="button" onClick={onReturn} className={returnButton}>
+        <button type="button" onClick={handleReturn} className={returnButton}>
           <Undo2 className="w-3.5 h-3.5" />
           ส่งกลับแก้ไข (แจ้งผู้ขอ)
         </button>
@@ -578,7 +588,7 @@ export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () 
       </div>
     );
   }
-  if (task === 'vendor_head_check') return <HeadCheckForm request={request} onReturn={onReturn} />;
+  if (task === 'vendor_head_check') return <HeadCheckForm request={request} />;
   if (task === 'vendor_compliance') return <ComplianceForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_review') return <ReviewForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_approve') return <ApproveForm request={request} />;

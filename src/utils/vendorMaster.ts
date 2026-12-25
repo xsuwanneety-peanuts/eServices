@@ -151,11 +151,35 @@ export const vendorHeadCheckItems = (data: VendorMasterData): { key: string; lab
     label: `เอกสาร: ${d.name}`,
     ...((!d.required || data.action !== 'create') && !data.documents.includes(d.name) ? { fixed: 'na' as const } : {}),
   }));
+  // Change / suspend / reactivate may leave data out: what the requester left blank is not checked
+  const valueOf: Record<string, string> = {
+    'ชื่อภาษาไทย / อังกฤษ': data.nameTh + data.nameEn,
+    'เลขประจำตัวผู้เสียภาษี': data.taxId,
+    'สำนักงานใหญ่ / สาขา': data.branch,
+    'ที่อยู่ตามเอกสาร': data.address,
+    'ที่อยู่ตามบัตรประชาชน': data.address,
+    'ผู้ติดต่อ / โทรศัพท์ / Email': data.contact,
+    'ชื่อผู้ติดต่อ / โทรศัพท์': data.contact,
+    'เงื่อนไขการชำระเงิน': data.paymentTerm,
+    'ข้อมูลบัญชีธนาคาร': data.bankName + data.bankAccountName + data.bankAccountNo,
+    'SWIFT / IBAN': (data.swiftCode ?? '') + (data.iban ?? ''),
+  };
+  const blank = (label: string) => data.action !== 'create' && label in valueOf && !valueOf[label].trim();
   return [
     { key: 'request', label: 'ข้อมูลคำขอ (ประเภท / เหตุผล)' },
-    ...fields.map(label => ({ key: label, label })),
+    ...fields.map(label => ({ key: label, label, ...(blank(label) ? { fixed: 'na' as const } : {}) })),
     ...docs,
   ];
+};
+
+/** The reason sent to the requester when the head sends it back: the ไม่ครบ items, then the remark. */
+export const vendorHeadReturnReason = (
+  items: { key: string; label: string }[],
+  results: Record<string, VendorHeadResult>,
+  remark: string
+): string => {
+  const missing = items.filter(i => results[i.key] === 'incomplete').map(i => i.label);
+  return [missing.length ? `ไม่ครบ: ${missing.join(', ')}` : '', remark.trim()].filter(Boolean).join(' · ');
 };
 
 export const headResultLabel = (r?: VendorHeadResult) =>

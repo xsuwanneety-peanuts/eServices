@@ -9,6 +9,7 @@ import {
   vendorDocumentsFor,
   vendorHeadCheckError,
   vendorHeadCheckItems,
+  vendorHeadReturnReason,
   vendorRequestError,
   vendorSelfApproval,
 } from './vendorMaster';
@@ -162,5 +163,33 @@ describe('no self-approval (item 9)', () => {
 
   it('applies only to Vendor requests', () => {
     expect(vendorSelfApproval({ ...req, vendorMaster: undefined }, 'req@x')).toBe(false);
+  });
+});
+
+describe('head check send-back and empty data (review fixes)', () => {
+  const asData = (f: VendorRequestFields, documents: string[]) => ({ ...f, documents }) as unknown as VendorMasterData;
+
+  it('the send-back reason lists the ไม่ครบ items and the remark', () => {
+    const items = [
+      { key: 'a', label: 'ข้อมูลบัญชีธนาคาร' },
+      { key: 'b', label: 'เอกสาร: บอจ.5' },
+    ];
+    expect(vendorHeadReturnReason(items, { a: 'complete', b: 'incomplete' }, 'ขาด บอจ.5')).toBe(
+      'ไม่ครบ: เอกสาร: บอจ.5 · ขาด บอจ.5'
+    );
+    expect(vendorHeadReturnReason(items, { a: 'complete', b: 'complete' }, ' ')).toBe('');
+  });
+
+  it('on a suspend request, data the requester left blank is ไม่เกี่ยวข้อง', () => {
+    const suspend = { ...company, action: 'suspend' as const, bankName: '', bankAccountName: '', bankAccountNo: '', paymentTerm: '' };
+    const items = vendorHeadCheckItems(asData(suspend, []));
+    expect(items.find(i => i.label === 'ข้อมูลบัญชีธนาคาร')?.fixed).toBe('na');
+    expect(items.find(i => i.label === 'เงื่อนไขการชำระเงิน')?.fixed).toBe('na');
+    expect(items.find(i => i.label === 'ชื่อภาษาไทย / อังกฤษ')?.fixed).toBeUndefined();
+  });
+
+  it('on a new vendor nothing is fixed but documents', () => {
+    const blank = { ...company, paymentTerm: '' };
+    expect(vendorHeadCheckItems(asData(blank, [])).find(i => i.label === 'เงื่อนไขการชำระเงิน')?.fixed).toBeUndefined();
   });
 });

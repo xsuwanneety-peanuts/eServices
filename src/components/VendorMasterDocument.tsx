@@ -18,7 +18,6 @@ import {
   vendorCodeVisible,
   vendorDocumentBoxes,
   vendorHeadCheckItems,
-  headResultLabel,
   vendorKind,
   vendorSigners,
 } from '../utils/vendorMaster';
@@ -256,14 +255,26 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
           {v.headCheck && (
             <>
               <Bar no="H" en="HEAD CHECK" th="ผู้อนุมัติตรวจ (หัวหน้าแผนก)" />
-              <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px]">
-                {vendorHeadCheckItems(v).map(item => (
-                  <p key={item.key} className="flex justify-between gap-2">
-                    <span>{item.label}</span>
-                    <strong>{headResultLabel(v.headCheck?.results[item.key] ?? (item.fixed ? 'na' : undefined)) || '-'}</strong>
-                  </p>
-                ))}
-              </div>
+              {/* One line, so page 1 stays on one A4 sheet; each item is in the request details */}
+              <p className="mt-1.5">
+                {(() => {
+                  const items = vendorHeadCheckItems(v);
+                  const result = (key: string, fixed?: 'na') => v.headCheck?.results[key] ?? (fixed ? 'na' : undefined);
+                  const missing = items.filter(i => result(i.key, i.fixed) === 'incomplete').map(i => i.label);
+                  const done = items.filter(i => result(i.key, i.fixed) === 'complete').length;
+                  const na = items.filter(i => result(i.key, i.fixed) === 'na').length;
+                  return missing.length ? (
+                    <>
+                      ไม่ครบ: <strong>{missing.join(', ')}</strong>
+                    </>
+                  ) : (
+                    <>
+                      ผลตรวจ: <strong>ครบ {done} รายการ</strong>
+                      {na > 0 && <> · ไม่เกี่ยวข้อง {na} รายการ</>}
+                    </>
+                  );
+                })()}
+              </p>
               {v.headCheck.remark && <p className="mt-1">หมายเหตุ: <strong>{v.headCheck.remark}</strong></p>}
             </>
           )}

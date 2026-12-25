@@ -328,7 +328,8 @@ interface AppContextType {
     /** What an Accounting step of a Vendor Master Request recorded (review, maker, checker). */
     vendorRecord?: Partial<VendorMasterData>
   ) => void;
-  rejectRequest: (requestId: string, reason: string) => void;
+  /** `vendorRecord`: what the head's check recorded, kept with a Vendor request sent back. */
+  rejectRequest: (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => void;
   /** Turn the request down for good (ไม่อนุมัติ): it closes and cannot be sent again. */
   declineRequest: (requestId: string, reason: string) => void;
   /** Send the current step back to the earlier step with task `toTask` (head of accounting → maker). */
@@ -1336,7 +1337,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Reject / Return request
-  const rejectRequest = (requestId: string, reason: string) => {
+  const rejectRequest = (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => {
     const now = new Date();
     const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
@@ -1365,6 +1366,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         return {
           ...req,
+          ...(req.vendorMaster && vendorRecord ? { vendorMaster: { ...req.vendorMaster, ...vendorRecord } } : {}),
           status: 'returned' as const,
           updatedAt: dateStr,
           steps: updatedSteps,
