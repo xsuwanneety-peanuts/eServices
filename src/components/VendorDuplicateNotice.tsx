@@ -1,12 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { type VendorMatch, type VendorQuery, checkVendor } from '../utils/vendorRegister';
 
 export type VendorCheckState = { matches: VendorMatch[]; state: 'idle' | 'checking' | 'done' | 'failed' };
 
-/** Asks the vendor register shortly after the typing stops. `enabled` false asks nothing. */
-export const useVendorMatches = ({ taxId, branch, nameTh, nameEn }: VendorQuery, enabled = true): VendorCheckState => {
+/**
+ * Asks the vendor register shortly after the typing stops. `enabled` false asks nothing.
+ * `checkNow` asks at once and shows that answer, so what stops a send is always on screen; when the
+ * register does not answer it gives what is known.
+ */
+export const useVendorMatches = (
+  { taxId, branch, nameTh, nameEn }: VendorQuery,
+  enabled = true
+): VendorCheckState & { checkNow: () => Promise<VendorMatch[]> } => {
   const [result, setResult] = useState<VendorCheckState>({ matches: [], state: 'idle' });
+  // Counts the questions: only the answer to the latest one is shown
+  const asked = useRef(0);
   const empty = !taxId.trim() && !nameTh.trim() && !nameEn.trim();
   useEffect(() => {
     if (!enabled || empty) {
@@ -14,19 +23,31 @@ export const useVendorMatches = ({ taxId, branch, nameTh, nameEn }: VendorQuery,
       return;
     }
     // An answer for what was typed before must not replace a newer one
-    let current = true;
+    const mine = ++asked.current;
     setResult(prev => ({ ...prev, state: 'checking' }));
     const timer = setTimeout(() => {
       checkVendor({ taxId, branch, nameTh, nameEn })
-        .then(matches => current && setResult({ matches, state: 'done' }))
-        .catch(() => current && setResult({ matches: [], state: 'failed' }));
+        .then(matches => mine === asked.current && setResult({ matches, state: 'done' }))
+        .catch(() => mine === asked.current && setResult({ matches: [], state: 'failed' }));
     }, 500);
     return () => {
-      current = false;
+      asked.current++;
       clearTimeout(timer);
     };
   }, [taxId, branch, nameTh, nameEn, enabled, empty]);
-  return result;
+  const checkNow = async () => {
+    const mine = ++asked.current;
+    try {
+      const matches = await checkVendor({ taxId, branch, nameTh, nameEn });
+      if (mine === asked.current) setResult({ matches, state: 'done' });
+      return matches;
+    } catch {
+      if (result.state === 'done') return result.matches;
+      if (mine === asked.current) setResult({ matches: [], state: 'failed' });
+      return [];
+    }
+  };
+  return { ...result, checkNow };
 };
 
 const SOURCE = { supplier: 'Supplier', customer: 'Customer' };
@@ -37,8 +58,10 @@ export const VendorDuplicateNotice: React.FC<{
   onUseCode?: (code: string) => void;
   /** Say so too when nothing was found (reviewers). */
   showClear?: boolean;
+  /** A change or suspend request: another entry (the same company as a customer) is no alarm. */
+  neutral?: boolean;
   children?: React.ReactNode;
-}> = ({ check, onUseCode, showClear, children }) => {
+}> = ({ check, onUseCode, showClear, neutral, children }) => {
   const { matches, state } = check;
   if (state === 'failed')
     return (
@@ -54,7 +77,7 @@ export const VendorDuplicateNotice: React.FC<{
         ไม่พบเลขหรือชื่อที่ตรงกันในทะเบียนผู้ค้าเดิม (บางรายในทะเบียนไม่มีเลขผู้เสียภาษี)
       </p>
     ) : null;
-  const exact = matches.some(m => m.level === 'exact');
+  const exact = !neutral && matches.some(m => m.level === 'exact');
   return (
     <div
       role="status"
@@ -64,7 +87,11 @@ export const VendorDuplicateNotice: React.FC<{
     >
       <p className="font-bold flex items-center gap-1.5">
         <AlertTriangle className="w-4 h-4 shrink-0" />
-        {exact ? 'มีผู้ค้ารายนี้ในทะเบียนแล้ว' : 'อาจซ้ำกับผู้ค้าในทะเบียน กรุณาตรวจสอบ'}
+        {neutral
+          ? 'รหัสอื่นในทะเบียนที่เลขหรือชื่อตรงกัน'
+          : exact
+            ? 'มีผู้ค้ารายนี้ในทะเบียนแล้ว'
+            : 'อาจซ้ำกับผู้ค้าในทะเบียน กรุณาตรวจสอบ'}
       </p>
       <ul className="space-y-1.5">
         {matches.map(m => (

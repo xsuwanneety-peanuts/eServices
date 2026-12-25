@@ -237,13 +237,14 @@ describe('fixing a returned request with the whole form', () => {
     ]);
   });
 
-  it('takes the new data, keeps the number and the later records, and drops the old head check', () => {
+  it('takes the new data, keeps the number and Compliance, and drops the checks made on the old data', () => {
     const out = vendorResubmitted(sent, { ...vendorFieldsForEdit(sent), bankAccountNo: '999', documents: ['บอจ.5'] });
     expect(out.bankAccountNo).toBe('999');
     expect(out.documents).toEqual(['บอจ.5']);
     expect([out.docNo, out.date, out.department, out.requestedBy]).toEqual(['VMR-2026-00009', '25/12/2569', 'IT', 'เพชรรัตน์']);
     expect(out.compliance).toEqual(sent.compliance);
-    expect(out.review).toEqual(sent.review);
+    // Accounting's old ticks and Vendor Code must not pass a changed bank account
+    expect(out.review).toBeUndefined();
     expect(out.headCheck).toBeUndefined();
   });
 });

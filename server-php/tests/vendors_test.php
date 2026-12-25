@@ -119,3 +119,38 @@ test('vendors: a change updates the old code and keeps what the request left bla
     vendors_on_approved($store, ven_request('approved', array(), ''));
     eq(count($store->rows('vendors', 0)), 3, 'no code, nothing to add');
 });
+
+test('vendors: spellings that are the same, and names that only look alike', function () {
+    $key = vendor_name_key('บริษัท ทดสอบ จำกัด');
+    foreach (array('บ. ทดสอบ จำกัด', "บริษัท ทดสอบ จ\u{0E4D}\u{0E32}กัด", 'บจ.ทดสอบ') as $name) eq(vendor_name_key($name), $key, $name);
+    eq(vendor_name_key('นส. ตัวอย่าง ทดสอบ'), vendor_name_key('น.ส.ตัวอย่าง ทดสอบ'));
+    ok(vendor_name_key('คุณภาพการพิมพ์') !== vendor_name_key('ภาพการพิมพ์'));
+    ok(vendor_name_key('บริษัท นางรอง ขนส่ง จำกัด') !== vendor_name_key('บริษัท รอง ขนส่ง จำกัด'), 'a title only comes before a person');
+});
+
+test('vendors: only a branch number is read as a branch', function () {
+    foreach (array('สนญ.', 'HO', 'HEAD OFFICE (HO)', 'สำนักงานใหญ่ 00000') as $b) eq(vendor_branch($b), '00000', $b);
+    foreach (array('สาขาที่ 3' => '00003', 'สาขา 00012' => '00012') as $b => $n) eq(vendor_branch($b), $n);
+    foreach (array('อาคาร 12 ชั้น 3', '123456', 'สาขาสีลม') as $b) ok(!preg_match('/^\d{5}$/', vendor_branch($b)), $b);
+    eq(vendor_tax_id('0000000000000'), '', 'a placeholder is not a tax id');
+});
+
+test('vendors: the code finds its entry whatever the letter case, and the supplier before the customer', function () {
+    $store = memory_store();
+    vendors_import($store, array_merge(ven_items(), array(array('source' => 'customer', 'code' => 'C01A0001', 'name' => 'x'))));
+    $request = ven_request('approved', array('action' => 'suspend'), 'c01a0001');
+    $request['vendorMaster']['review']['setup']['status'] = 'Suspended';
+    vendors_on_approved($store, $request);
+    eq(count($store->rows('vendors', 0)), 4, 'no second entry');
+    $v = $store->get('vendors', 'supplier:C01A0001')['data'];
+    eq(array($v['code'], $v['status']), array('C01A0001', 'Suspended'));
+});
+
+test('vendors: a request with only an English name keeps the Thai one', function () {
+    $store = memory_store();
+    vendors_import($store, ven_items());
+    vendors_on_approved($store, ven_request('approved', array('action' => 'change', 'nameTh' => ''), 'C01A0001'));
+    eq($store->get('vendors', 'supplier:C01A0001')['data']['name'], 'บจก. ทดสอบ โซลูชั่น');
+    ok(in_array('C01A0001:possible', ven_codes(vendors_match($store, array('nameTh' => 'ทดสอบ โซลูชั่น'))), true), 'found by the Thai name');
+    ok(in_array('C01A0001:possible', ven_codes(vendors_match($store, array('nameEn' => 'New One'))), true), 'and by the English one');
+});

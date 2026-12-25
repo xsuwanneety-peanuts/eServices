@@ -226,11 +226,12 @@ export const vendorFilesForEdit = <F extends { label?: string }>(files: F[], slo
   files.map(f => ({ ...f, label: f.label && slots.includes(f.label) ? f.label : VENDOR_OTHER_SLOT }));
 
 /**
- * The request after the requester fixed it. The number, the date and what Compliance and Accounting
- * recorded stay; the head's ticks go, because the head checks the new data from the start.
+ * The request after the requester fixed it. The number, the date and Compliance's answer (checked once)
+ * stay. The head's and Accounting's ticks, evidence and Vendor Code go: they were for the old data, and
+ * must not pass e.g. a changed bank account with one click.
  */
 export const vendorResubmitted = (before: VendorMasterData, fields: VendorRequestFields): VendorMasterData => {
-  const { headCheck: _old, ...kept } = before;
+  const { headCheck: _ticks, review: _review, ...kept } = before;
   return { ...kept, ...fields };
 };
 

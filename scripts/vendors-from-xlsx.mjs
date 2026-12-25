@@ -46,7 +46,9 @@ const rowsOf = async sheet => {
     for (const [, head, body = ''] of row[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const type = attr(head, 't');
       const raw = body.match(/<v>([\s\S]*?)<\/v>/)?.[1];
-      const value = type === 's' ? shared[Number(raw)] : type === 'inlineStr' ? textOf(body) : unescape(raw ?? '');
+      let value = type === 's' ? shared[Number(raw)] : type === 'inlineStr' ? textOf(body) : unescape(raw ?? '');
+      // A tax id kept as a number has lost its leading 0
+      if ((!type || type === 'n') && /^\d{12}$/.test(value)) value = `0${value}`;
       cells[attr(head, 'r').replace(/\d+$/, '')] = (value ?? '').trim();
     }
     return cells;
@@ -68,6 +70,8 @@ for (const [sheet] of (await read('xl/workbook.xml')).matchAll(/<sheet [^>]*>/g)
     const typed = row.taxid ?? '';
     const taxId = typed.replace(/[-\s]/g, '');
     if (typed && !/^\d{13}$/.test(taxId)) problems.push(`${code}: tax id is not 13 digits`);
+    if (items.some(i => i.source === source && i.code.toUpperCase() === code.toUpperCase()))
+      problems.push(`${code}: the code is there twice, the later row wins`);
     items.push({
       source,
       code,

@@ -8,15 +8,16 @@
 function vendor_tax_id($value)
 {
     $digits = is_scalar($value) ? preg_replace('/[-\s]/u', '', (string) $value) : '';
-    return preg_match('/^\d{13}$/', (string) $digits) ? $digits : '';
+    // One digit 13 times is a placeholder: vendors holding it are not the same vendor
+    return preg_match('/^\d{13}$/', (string) $digits) && !preg_match('/^(\d)\1+$/', $digits) ? $digits : '';
 }
 
 /** "00000" for the head office (or nothing said), "00012" for a numbered branch, else the text. */
 function vendor_branch($value)
 {
     $text = is_scalar($value) ? trim((string) $value) : '';
-    if (preg_match('/\d{1,5}/', $text, $m)) return str_pad($m[0], 5, '0', STR_PAD_LEFT);
-    if ($text === '' || mb_strpos($text, 'สำนักงานใหญ่') !== false || strcasecmp($text, 'head office') === 0) return '00000';
+    if ($text === '' || preg_match('/สำนักงานใหญ่|head\s*office|^สนญ\.?$|^h\.?o\.?$/iu', $text)) return '00000';
+    if (preg_match('/^(?:สาขา(?:ที่)?\s*)?(\d{1,5})$/u', $text, $m)) return str_pad($m[1], 5, '0', STR_PAD_LEFT);
     return mb_strtolower($text);
 }
 
@@ -24,11 +25,15 @@ function vendor_branch($value)
 function vendor_name_key($name)
 {
     $s = is_string($name) ? mb_strtolower(trim($name)) : '';
+    // Text copied from a PDF often has ำ as two characters
+    $s = str_replace("\u{0E4D}\u{0E32}", "\u{0E33}", $s);
     $s = preg_replace('/\(?\s*สำนักงานใหญ่\s*\)?/u', ' ', $s);
-    $s = preg_replace('/^\s*(บมจ|บจก|หจก|หสน|บจ)\s*\.?\s*/u', '', $s);
+    $person = $s;
+    $s = preg_replace('/^\s*(?:(?:บมจ|บจก|หจก|หสน|บจ)\s*\.?|บ\s*\.)\s*/u', '', $s);
     $s = preg_replace('/ห้างหุ้นส่วนจำกัด|ห้างหุ้นส่วนสามัญ|บริษัท|มหาชน|จำกัด/u', ' ', $s);
-    $s = preg_replace('/^\s*(นางสาว|น\s*\.\s*ส\s*\.|นาง|นาย|คุณ|(mr|mrs|ms|miss)\b\.?)\s*/u', '', $s);
     $s = preg_replace('/\b(company|co|limited|ltd|public|pcl|plc)\b/u', ' ', $s);
+    // Only a person has a title: "บริษัท นางรอง ขนส่ง จำกัด" keeps its name
+    if ($s === $person) $s = preg_replace('/^\s*(นางสาว|น\s*\.?\s*ส\s*\.|นาง|นาย|(mr|mrs|ms|miss)\b\.?)\s*/u', '', $s);
     $key = preg_replace('/[^\p{L}\p{M}\p{N}]+/u', '', (string) $s);
     return $key === null || mb_strlen($key) < 2 ? '' : $key;
 }
@@ -59,8 +64,8 @@ function vendor_item($fields)
 
 function vendor_id($source, $code)
 {
-    // An id is at most 100 characters (store_id): a code is far shorter
-    return $source . ':' . mb_substr(preg_replace('/\s+/u', '', $code), 0, 60);
+    // An id is at most 100 characters (store_id): a code is far shorter. c01a0001 is C01A0001
+    return $source . ':' . mb_substr(mb_strtoupper(preg_replace('/\s+/u', '', $code)), 0, 60);
 }
 
 /**
@@ -150,12 +155,16 @@ function vendors_on_approved($store, $request)
     };
     $th = $get($vm, 'nameTh');
     $en = $get($vm, 'nameEn');
-    $customer = $store->get('vendors', vendor_id('customer', $code));
-    $source = $customer !== null ? 'customer' : 'supplier';
-    $current = $customer !== null ? $customer : $store->get('vendors', vendor_id($source, $code));
+    $source = 'supplier';
+    $current = $store->get('vendors', vendor_id('supplier', $code));
+    if ($current === null && ($customer = $store->get('vendors', vendor_id('customer', $code))) !== null) {
+        $source = 'customer';
+        $current = $customer;
+    }
     $old = $current !== null ? $current['data'] : array();
     $new = array(
-        'name' => $th !== '' && $en !== '' ? "$th / $en" : $th . $en,
+        // With only an English name the Thai one already there stays
+        'name' => $th !== '' && $en !== '' ? "$th / $en" : ($th !== '' || empty($old['name']) ? $th . $en : ''),
         'nameEn' => $en,
         'taxId' => $get($vm, 'taxId'),
         'address' => $get($vm, 'address'),
@@ -165,10 +174,11 @@ function vendors_on_approved($store, $request)
     // What the request left blank (a suspend request may) stays as it was
     $item = vendor_item(array_merge($old, array_filter($new, 'strlen'), array(
         'source' => $source,
-        'code' => $code,
+        'code' => isset($old['code']) ? $old['code'] : $code,
         'branch' => $get($vm, 'branch') !== '' || !isset($old['branch']) ? $get($vm, 'branch') : $old['branch'],
     )));
     if ($th !== '') $item['nameKey'] = vendor_name_key($th);
+    elseif (isset($old['nameKey'])) $item['nameKey'] = $old['nameKey'];
     $item['requestCode'] = $get($request, 'code');
     $store->put('vendors', array('id' => $item['id'], 'data' => $item));
 }

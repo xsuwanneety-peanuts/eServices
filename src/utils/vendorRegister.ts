@@ -18,8 +18,27 @@ export interface VendorMatch {
 
 export type VendorQuery = Pick<VendorMasterData, 'taxId' | 'branch' | 'nameTh' | 'nameEn'>;
 
-export const checkVendor = async ({ taxId, branch, nameTh, nameEn }: VendorQuery): Promise<VendorMatch[]> =>
-  (await serverJson<{ matches: VendorMatch[] }>('POST', '/api/vendors/check', { taxId, branch, nameTh, nameEn })).matches;
+const TIMEOUT_MS = 5000;
+
+/** Rejects when the server refuses, or has not answered in 5 seconds: the form must not wait on it. */
+export const checkVendor = async ({ taxId, branch, nameTh, nameEn }: VendorQuery): Promise<VendorMatch[]> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('vendor check timed out')), TIMEOUT_MS);
+  });
+  try {
+    const asked = serverJson<{ matches: VendorMatch[] }>('POST', '/api/vendors/check', { taxId, branch, nameTh, nameEn });
+    return (await Promise.race([asked, late])).matches;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+export const exactCodes = (matches: VendorMatch[]): string[] => matches.filter(m => m.level === 'exact').map(m => m.code);
+
+/** The reason typed for creating the vendor anyway, if it was for these same vendors ('' otherwise). */
+export const reasonFor = (written: VendorMasterData['duplicate'], matches: VendorMatch[]): string =>
+  written && written.codes.join() === exactCodes(matches).join() ? written.reason : '';
 
 /** Without the vendor a change / suspend request is about, which is there of course. */
 export const otherMatches = (matches: VendorMatch[], ownCode: string): VendorMatch[] => {

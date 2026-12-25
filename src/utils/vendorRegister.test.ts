@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type VendorMatch, duplicateError, otherMatches } from './vendorRegister';
+import { type VendorMatch, duplicateError, exactCodes, otherMatches, reasonFor } from './vendorRegister';
 
 const match = (code: string, level: VendorMatch['level'], source: VendorMatch['source'] = 'supplier'): VendorMatch => ({
   source,
@@ -29,5 +29,16 @@ describe('otherMatches', () => {
   it('leaves out the vendor the request is about', () => {
     expect(otherMatches([match('C1', 'exact'), match('D1', 'exact')], ' c1 ').map(m => m.code)).toEqual(['D1']);
     expect(otherMatches([match('C1', 'exact')], '').map(m => m.code)).toEqual(['C1']);
+  });
+});
+
+describe('reasonFor', () => {
+  it('counts only for the vendors it was written for', () => {
+    const a = [match('C1', 'exact'), match('C9', 'possible')];
+    const written = { codes: ['C1'], reason: 'เปิดรหัสเพิ่ม' };
+    expect(exactCodes(a)).toEqual(['C1']);
+    expect(reasonFor(written, a)).toBe('เปิดรหัสเพิ่ม');
+    expect(reasonFor(written, [match('C2', 'exact')])).toBe('');
+    expect(reasonFor(undefined, a)).toBe('');
   });
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { DocumentRequest, MenuItemPermission, VendorAction, VendorPurchaseCategory } from '../types';
@@ -23,7 +23,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Lock, Send, X } from '
 import { DraftNotice, SaveDraftButton, useFormDraft } from './FormDraft';
 import { FilePicker, PickedFile } from './FilePicker';
 import { VendorDuplicateNotice, useVendorMatches } from './VendorDuplicateNotice';
-import { checkVendor, duplicateError } from '../utils/vendorRegister';
+import { duplicateError, exactCodes, reasonFor } from '../utils/vendorRegister';
 
 /** What the requester types: everything of sections 01–04 except who they are and the date. */
 type Fields = VendorRequestFields;
@@ -110,6 +110,14 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const returnedStep = returned?.steps.find(s => s.status === 'rejected');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
+  // Closed while the register was being asked: nothing may be sent then
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
   const filesOf = (slot: string) => files.filter(f => f.label === slot);
   const setSlot = (slot: string, picked: PickedFile[]) =>
     setFiles(prev => [...prev.filter(f => f.label !== slot), ...picked.map(f => ({ ...f, label: slot }))]);
@@ -144,7 +152,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   // (a person has no branch or English name: what was typed for a company before is left out)
   const asked = { taxId: fields.taxId, nameTh: fields.nameTh, ...(isPerson ? { branch: '', nameEn: '' } : { branch: fields.branch, nameEn: fields.nameEn }) };
   const register = useVendorMatches(asked, fields.action === 'create');
-  const alreadyThere = register.matches.some(m => m.level === 'exact');
+  const alreadyThere = exactCodes(register.matches).length > 0;
 
   const saveDraft = () => {
     draft.save(fields.nameTh || fields.nameEn ? vendorTitle(fields) : '', { fields, files });
@@ -176,10 +184,11 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
     let matches = register.matches;
     if (fields.action === 'create') {
       setSending(true);
-      matches = await checkVendor(asked).catch(() => []);
+      matches = await register.checkNow();
+      if (closed.current) return;
       setSending(false);
     }
-    const reason = fields.duplicate?.reason ?? '';
+    const reason = reasonFor(fields.duplicate, matches);
     const duplicate = duplicateError(fields.action, matches, reason);
     if (duplicate) return setError(duplicate);
 
@@ -208,8 +217,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
       documents: docSlots.map(d => d.name).filter(doc => files.some(f => f.label === doc)),
       otherDocument: otherName,
       duplicate:
-        fields.action === 'create' && matches.some(m => m.level === 'exact')
-          ? { codes: matches.filter(m => m.level === 'exact').map(m => m.code), reason: reason.trim() }
+        fields.action === 'create' && exactCodes(matches).length
+          ? { codes: exactCodes(matches), reason: reason.trim() }
           : undefined,
     };
     if (returned) {
@@ -278,7 +287,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs" inert={sending}>
           {returned && (
             <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 space-y-2">
               <p>
@@ -505,8 +514,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                     id="vmr-duplicate"
                     rows={2}
                     placeholder="เช่น เคยเป็น Customer ต้องเปิดรหัส Supplier เพิ่ม"
-                    value={fields.duplicate?.reason ?? ''}
-                    onChange={e => set('duplicate', { codes: [], reason: e.target.value })}
+                    value={reasonFor(fields.duplicate, register.matches)}
+                    onChange={e => set('duplicate', { codes: exactCodes(register.matches), reason: e.target.value })}
                     className={inputClass}
                   />
                 </div>
@@ -632,14 +641,14 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
           >
             ยกเลิก
           </button>
-          {!returned && <SaveDraftButton onClick={saveDraft} />}
+          {!returned && !sending && <SaveDraftButton onClick={saveDraft} />}
           <button
             type="submit"
             disabled={sending}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-red-600 hover:bg-red-700 text-white shadow-xs cursor-pointer"
+            className="disabled:opacity-60 inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-red-600 hover:bg-red-700 text-white shadow-xs cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
-            {returned ? 'ส่งใหม่' : 'ส่งคำขอ'}
+            {sending ? 'กำลังส่ง…' : returned ? 'ส่งใหม่' : 'ส่งคำขอ'}
           </button>
         </div>
       </form>

@@ -575,7 +575,7 @@ const RegisterCheck: React.FC<{ data: VendorMasterData }> = ({ data }) => {
   const own = data.action === 'create' ? '' : data.oldVendorCode;
   return (
     <div className="mb-3">
-      <VendorDuplicateNotice check={{ ...check, matches: otherMatches(check.matches, own) }} showClear={data.action === 'create'}>
+      <VendorDuplicateNotice check={{ ...check, matches: otherMatches(check.matches, own) }} showClear={data.action === 'create'} neutral={data.action !== 'create'}>
         {data.duplicate?.reason && (
           <p>
             เหตุผลที่ผู้ขอยังขอสร้างใหม่: <strong>{data.duplicate.reason}</strong>
