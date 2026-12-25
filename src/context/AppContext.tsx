@@ -66,7 +66,9 @@ import {
   vendorAnswers,
   vendorDetails,
   vendorCodeOf,
+  vendorResubmitted,
   vendorSelfApproval,
+  type VendorRequestFields,
   vendorTitle,
 } from '../utils/vendorMaster';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
@@ -105,6 +107,16 @@ export const DEPARTMENT_TAB = 'department_view';
 export const DOCS_TAB = 'internal_docs';
 /** แดชบอร์ด: where open work waits, by department. Directors and admins only. */
 export const DASHBOARD_TAB = 'dashboard';
+
+/** What the requester changed on a returned request. */
+interface ResubmitInput {
+  title: string;
+  details: string;
+  note: string;
+  memo?: Pick<MemoData, 'to' | 'background' | 'summary'>;
+  /** A Vendor Master Request is fixed in its own form: sections 01–04 and the files. */
+  vendor?: { fields: VendorRequestFields; attachments: NonNullable<DocumentRequest['attachments']> };
+}
 
 const UNASSIGNED_APPROVER = 'ยังไม่ได้กำหนดผู้อนุมัติ';
 
@@ -339,7 +351,7 @@ interface AppContextType {
   /** Requester fixes a returned request and sends it back to the step that returned it. */
   resubmitRequest: (
     requestId: string,
-    input: { title: string; details: string; note: string; memo?: Pick<MemoData, 'to' | 'background' | 'summary'> }
+    input: ResubmitInput
   ) => void;
   activeRequest: DocumentRequest | null;
   setActiveRequestId: (id: string | null) => void;
@@ -1377,7 +1389,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`ส่งคืน/ตีกลับเอกสารถึงผู้ยื่นคำร้องพร้อมระบุเหตุผลแล้ว`, 'warning');
   };
 
-  // Turn a request down for good: unlike rejectRequest it does not go back to the requester
+  // Back to an earlier approver (head of accounting → maker) instead of to the requester
   const returnToStep = (requestId: string, toTask: StepTask, reason: string) => {
     const req = requests.find(r => r.id === requestId);
     if (!req) return;
@@ -1412,6 +1424,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${steps[to].stepTitle}" แล้ว`, 'success');
   };
 
+  // Turn a request down for good: unlike rejectRequest it does not go back to the requester
   const declineRequest = (requestId: string, reason: string) => {
     const now = new Date();
     const p = (n: number) => String(n).padStart(2, '0');
@@ -1447,7 +1460,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resubmitRequest = (
     requestId: string,
-    input: { title: string; details: string; note: string; memo?: Pick<MemoData, 'to' | 'background' | 'summary'> }
+    input: ResubmitInput
   ) => {
     const req = requests.find(r => r.id === requestId);
     if (!req || req.status !== 'returned') return;
@@ -1480,10 +1493,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const poRequest = r.poRequest && { ...r.poRequest, description: input.details };
         // On a quotation it edits the cover (ความคุ้มครอง)
         const quotation = r.quotation && { ...r.quotation, coverage: input.details };
-        // On a Vendor Master Request it edits the purpose / reason (วัตถุประสงค์ / เหตุผลที่ขอ)
-        const vendorMaster = r.vendorMaster && { ...r.vendorMaster, purpose: input.details };
+        // A Vendor Master Request comes back from its own form, files included
+        const vendorMaster =
+          r.vendorMaster && (input.vendor ? vendorResubmitted(r.vendorMaster, input.vendor.fields) : r.vendorMaster);
         return {
           ...r,
+          ...(input.vendor ? { attachments: input.vendor.attachments } : {}),
           title: itRequest
             ? itRequestTitle(itRequest)
             : quotation

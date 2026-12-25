@@ -440,10 +440,11 @@ export interface ItRequestData {
 export type VendorAction = 'create' | 'change' | 'suspend' | 'reactivate';
 /** 'foreign' only on requests made before 2026-12-25: it now is a juristic subtype. */
 export type VendorType = 'juristic' | 'individual' | 'foreign';
-/** บุคคลธรรมดา: person, agent, employee. นิติบุคคล: broker, partner, foreign. */
-/** สร้างใหม่ only: what the vendor is paid for (slide 9). */
+/** The head's answer for one item (slide 11); 'na' = the request does not need it. */
 export type VendorHeadResult = 'complete' | 'incomplete' | 'na';
+/** สร้างใหม่ only: what the vendor is paid for (slide 9). */
 export type VendorPurchaseCategory = 'goods' | 'promotion' | 'commission';
+/** บุคคลธรรมดา: person, agent, employee. นิติบุคคล: broker, partner, foreign. */
 export type VendorSubtype = 'person' | 'agent' | 'employee' | 'broker' | 'partner' | 'foreign';
 export type VendorCheckResult = 'pass' | 'fail' | 'na';
 

@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
-import { MenuItemPermission, VendorAction, VendorPurchaseCategory } from '../types';
+import { DocumentRequest, MenuItemPermission, VendorAction, VendorPurchaseCategory } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
 import { thaiDate } from '../utils/memo';
 import {
   VENDOR_ACTIONS,
+  VENDOR_OTHER_SLOT as OTHER_SLOT,
   VENDOR_PURCHASE_CATEGORIES,
   VENDOR_SUBTYPES,
   VENDOR_TYPES,
   VendorKindType,
   VendorRequestFields,
   vendorDocumentsFor,
+  vendorFieldsForEdit,
+  vendorFilesForEdit,
   vendorKind,
   vendorRequestError,
   vendorTitle,
@@ -58,8 +61,6 @@ const inputClass =
 const lockedClass =
   'w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-100 text-sm text-slate-600 flex items-center gap-1.5';
 const labelClass = 'block font-semibold text-slate-700 mb-1';
-/** Section 04's last slot, for any document not in the list. */
-const OTHER_SLOT = 'อื่น ๆ';
 const Required = () => <span className="text-rose-600">*</span>;
 
 const Section: React.FC<{ no: string; en: string; th: string; children: React.ReactNode }> = ({ no, en, th, children }) => (
@@ -71,9 +72,16 @@ const Section: React.FC<{ no: string; en: string; th: string; children: React.Re
   </section>
 );
 
-/** Sections 01–04 of the Vendor Master Request Form: the requesting department asks Accounting. */
-export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: () => void }> = ({ form, onClose }) => {
-  const { workflows, employees, currentUser, departments, createNewRequest } = useApp();
+/**
+ * Sections 01–04 of the Vendor Master Request Form: the requesting department asks Accounting.
+ * With `returned` it opens that sent-back request to be fixed and sent again under the same number.
+ */
+export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: () => void; returned?: DocumentRequest }> = ({
+  form,
+  onClose,
+  returned,
+}) => {
+  const { workflows, employees, currentUser, departments, createNewRequest, resubmitRequest } = useApp();
   const workflow = workflows.find(w => w.id === form.workflowId);
   const dept = departments.find(d => d.id === currentUser.departmentId);
 
@@ -81,14 +89,24 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const draft = useFormDraft<Saved>(form);
   // A draft saved before 2026-12-25 may say 'foreign': it is นิติบุคคล · ต่างประเทศ now
   const [fields, setFields] = useState<Fields>(() => {
+    if (returned?.vendorMaster) return { ...EMPTY, ...vendorFieldsForEdit(returned.vendorMaster) };
     const restored = { ...EMPTY, ...draft.restored?.fields };
     const kind = vendorKind(restored);
     return { ...restored, vendorType: kind.type, vendorSubtype: kind.subtype };
   });
   // Every file belongs to one slot of section 04: its label is the document's name (or อื่น ๆ)
-  const [files, setFiles] = useState<PickedFile[]>(
-    (draft.restored?.files ?? []).map(f => ({ ...f, label: f.label ?? OTHER_SLOT }))
+  const [files, setFiles] = useState<PickedFile[]>(() =>
+    returned?.vendorMaster
+      ? vendorFilesForEdit(
+          returned.attachments ?? [],
+          vendorDocumentsFor(vendorKind(returned.vendorMaster), returned.vendorMaster.vatRegistered).map(d => d.name)
+        )
+      : (draft.restored?.files ?? []).map(f => ({ ...f, label: f.label ?? OTHER_SLOT }))
   );
+  // Closing without sending must leave the sent request's own files alone
+  const sentFileIds = (returned?.attachments ?? []).flatMap(a => (a.id ? [a.id] : []));
+  const returnedStep = returned?.steps.find(s => s.status === 'rejected');
+  const [note, setNote] = useState('');
   const filesOf = (slot: string) => files.filter(f => f.label === slot);
   const setSlot = (slot: string, picked: PickedFile[]) =>
     setFiles(prev => [...prev.filter(f => f.label !== slot), ...picked.map(f => ({ ...f, label: slot }))]);
@@ -151,6 +169,34 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
     const sentFiles = files.filter(f => shownSlots.includes(f.label ?? OTHER_SLOT)).map(f =>
       f.label === OTHER_SLOT && otherName ? { ...f, label: `${OTHER_SLOT} (${otherName})` } : f
     );
+    const data: Fields = {
+      ...trimmed,
+      taxId: trimmed.taxId.replace(/[-\s]/g, ''),
+      vendorType: kind.type,
+      vendorSubtype: kind.subtype,
+      limitedCompany: isLimited,
+      purchaseCategory: fields.action === 'create' ? fields.purchaseCategory : undefined,
+      // A person has no VAT, branch, English name or payment term on this form
+      ...(isPerson ? { vatRegistered: false, nameEn: '', branch: '', paymentTerm: '' } : {}),
+      // Only a foreign vendor keeps SWIFT / IBAN
+      swiftCode: isForeign ? trimmed.swiftCode?.replace(/\s/g, '').toUpperCase() ?? '' : '',
+      iban: isForeign ? trimmed.iban?.replace(/\s/g, '').toUpperCase() ?? '' : '',
+      oldVendorCode: needsOldCode ? trimmed.oldVendorCode : '',
+      changeDetail: isChange ? trimmed.changeDetail : '',
+      // A document counts as supplied when its slot has a file
+      documents: docSlots.map(d => d.name).filter(doc => files.some(f => f.label === doc)),
+      otherDocument: otherName,
+    };
+    if (returned) {
+      resubmitRequest(returned.id, {
+        title: vendorTitle(data),
+        details: data.purpose,
+        note: note.trim(),
+        vendor: { fields: data, attachments: sentFiles },
+      });
+      onClose();
+      return;
+    }
     createNewRequest({
       category: form.menuName,
       departmentId: form.ownerDepartmentId,
@@ -159,22 +205,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
       formId: form.id,
       ...(sentFiles.length ? { attachments: sentFiles } : {}),
       vendorMaster: {
-        ...trimmed,
-        taxId: trimmed.taxId.replace(/[-\s]/g, ''),
-        vendorType: kind.type,
-        vendorSubtype: kind.subtype,
-        limitedCompany: isLimited,
-        purchaseCategory: fields.action === 'create' ? fields.purchaseCategory : undefined,
-        // A person has no VAT, branch, English name or payment term on this form
-        ...(isPerson ? { vatRegistered: false, nameEn: '', branch: '', paymentTerm: '' } : {}),
-        // Only a foreign vendor keeps SWIFT / IBAN
-        swiftCode: isForeign ? trimmed.swiftCode?.replace(/\s/g, '').toUpperCase() ?? '' : '',
-        iban: isForeign ? trimmed.iban?.replace(/\s/g, '').toUpperCase() ?? '' : '',
-        oldVendorCode: needsOldCode ? trimmed.oldVendorCode : '',
-        changeDetail: isChange ? trimmed.changeDetail : '',
-        // A document counts as supplied when its slot has a file
-        documents: docSlots.map(d => d.name).filter(doc => files.some(f => f.label === doc)),
-        otherDocument: otherName,
+        ...data,
         department: dept ? `${dept.nameEn} (${dept.nameTh})` : currentUser.departmentName,
         requestedBy: currentUser.name,
         docNo: '',
@@ -210,7 +241,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
               VENDOR MASTER REQUEST FORM
             </h2>
             <p className="text-xs text-slate-500">แบบฟอร์มขอสร้างและเปลี่ยนแปลงข้อมูลผู้ขาย | สำหรับฝ่ายงานต้นเรื่อง</p>
-            <DraftNotice savedAt={draft.draft?.savedAt} />
+            {!returned && <DraftNotice savedAt={draft.draft?.savedAt} />}
           </div>
           <button
             type="button"
@@ -223,6 +254,20 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+          {returned && (
+            <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 space-y-2">
+              <p>
+                แก้ไขคำร้อง <strong>{returned.code}</strong> ที่ถูกตีกลับจากขั้น "{returnedStep?.stepTitle}"
+              </p>
+              {returnedStep?.comment && <p className="font-semibold">{returnedStep.comment}</p>}
+              <div>
+                <label htmlFor="vmr-note" className={labelClass}>
+                  หมายเหตุถึงผู้อนุมัติ (ถ้ามี)
+                </label>
+                <input id="vmr-note" value={note} onChange={e => setNote(e.target.value)} className={inputClass} />
+              </div>
+            </div>
+          )}
           <Section no="01" en="REQUEST INFORMATION" th="ข้อมูลคำขอ">
             <fieldset className="flex flex-wrap gap-x-5 gap-y-2" aria-label="ประเภทคำขอ">
               {VENDOR_ACTIONS.map(a => radio<VendorAction>('vmr-action', a.value, fields.action, a.label, v => set('action', v)))}
@@ -491,6 +536,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                       )}
                       <FilePicker
                         compact
+                        keepStored={sentFileIds}
                         id={`vmr-file-${i}`}
                         files={slotFiles}
                         onChange={picked => setSlot(doc, picked)}
@@ -538,13 +584,13 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
           >
             ยกเลิก
           </button>
-          <SaveDraftButton onClick={saveDraft} />
+          {!returned && <SaveDraftButton onClick={saveDraft} />}
           <button
             type="submit"
             className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-red-600 hover:bg-red-700 text-white shadow-xs cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
-            ส่งคำขอ
+            {returned ? 'ส่งใหม่' : 'ส่งคำขอ'}
           </button>
         </div>
       </form>

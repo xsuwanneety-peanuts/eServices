@@ -16,7 +16,9 @@ export const FilePicker: React.FC<{
   onBusyChange?: (busy: boolean) => void;
   /** A small "แนบไฟล์" button instead of the big drop box, for one slot among many. */
   compact?: boolean;
-}> = ({ id, files, onChange, onBusyChange, compact }) => {
+  /** Files of a request already sent: taking one off the form keeps its stored copy. */
+  keepStored?: string[];
+}> = ({ id, files, onChange, onBusyChange, compact, keepStored }) => {
   const [saving, setSaving] = useState<string[]>([]);
   const [error, setError] = useState('');
 
@@ -45,6 +47,7 @@ export const FilePicker: React.FC<{
 
   const remove = (file: PickedFile) => {
     onChange(files.filter(f => f.name !== file.name));
+    if (file.id && keepStored?.includes(file.id)) return;
     // Not part of a sent request yet: its stored copy can go
     void deleteRequestFile(file).catch(() => undefined);
   };

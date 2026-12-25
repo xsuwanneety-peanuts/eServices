@@ -208,8 +208,31 @@ export const validThaiId = (id: string): boolean => {
 /** What the requester types: everything of sections 01–04 except who they are, the date and later sections. */
 export type VendorRequestFields = Omit<
   VendorMasterData,
-  'docNo' | 'date' | 'department' | 'requestedBy' | 'review' | 'maker' | 'checker' | 'compliance'
+  'docNo' | 'date' | 'department' | 'requestedBy' | 'headCheck' | 'review' | 'maker' | 'checker' | 'compliance'
 >;
+
+/** Section 04's last slot, for any document not in the type's list. */
+export const VENDOR_OTHER_SLOT = 'อื่น ๆ';
+
+/** A returned request as the form shows it again: what the requester typed, not what others recorded. */
+export const vendorFieldsForEdit = (data: VendorMasterData): VendorRequestFields => {
+  const { docNo, date, department, requestedBy, headCheck, review, maker, checker, compliance, ...typed } = data;
+  const kind = vendorKind(data);
+  return { ...typed, vendorType: kind.type, vendorSubtype: kind.subtype };
+};
+
+/** Its files, each back in its slot of section 04; one whose slot no longer exists goes to อื่น ๆ. */
+export const vendorFilesForEdit = <F extends { label?: string }>(files: F[], slots: string[]): F[] =>
+  files.map(f => ({ ...f, label: f.label && slots.includes(f.label) ? f.label : VENDOR_OTHER_SLOT }));
+
+/**
+ * The request after the requester fixed it. The number, the date and what Compliance and Accounting
+ * recorded stay; the head's ticks go, because the head checks the new data from the start.
+ */
+export const vendorResubmitted = (before: VendorMasterData, fields: VendorRequestFields): VendorMasterData => {
+  const { headCheck: _old, ...kept } = before;
+  return { ...kept, ...fields };
+};
 
 /**
  * Why the request cannot be sent yet ('' when it can). `attached`: the section 04 slots that have a

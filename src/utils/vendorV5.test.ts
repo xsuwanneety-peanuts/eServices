@@ -10,6 +10,9 @@ import {
   vendorHeadCheckError,
   vendorHeadCheckItems,
   vendorHeadReturnReason,
+  vendorFieldsForEdit,
+  vendorFilesForEdit,
+  vendorResubmitted,
   vendorRequestError,
   vendorSelfApproval,
 } from './vendorMaster';
@@ -191,5 +194,56 @@ describe('head check send-back and empty data (review fixes)', () => {
   it('on a new vendor nothing is fixed but documents', () => {
     const blank = { ...company, paymentTerm: '' };
     expect(vendorHeadCheckItems(asData(blank, [])).find(i => i.label === 'เงื่อนไขการชำระเงิน')?.fixed).toBeUndefined();
+  });
+});
+
+describe('fixing a returned request with the whole form', () => {
+  const sent = {
+    ...company,
+    documents: ['หนังสือรับรองบริษัท'],
+    docNo: 'VMR-2026-00009',
+    date: '25/12/2569',
+    department: 'IT',
+    requestedBy: 'เพชรรัตน์',
+    headCheck: { results: { request: 'complete' }, remark: 'ขาด บอจ.5' },
+    compliance: { related: false, detail: '' },
+    review: { checks: {}, bankEvidence: 'โทรยืนยัน', remark: '', setup: { vendorCode: 'V1' } },
+  } as unknown as VendorMasterData;
+
+  it('opens with what the requester typed, not with what others recorded', () => {
+    const fields = vendorFieldsForEdit(sent);
+    expect(fields.nameTh).toBe('บริษัท ก');
+    expect(fields.purchaseCategory).toBe('goods');
+    for (const key of ['docNo', 'date', 'department', 'requestedBy', 'headCheck', 'compliance', 'review'])
+      expect(fields).not.toHaveProperty(key);
+  });
+
+  it('an old foreign vendor opens as นิติบุคคล · ต่างประเทศ', () => {
+    const fields = vendorFieldsForEdit({ ...sent, vendorType: 'foreign', vendorSubtype: undefined });
+    expect([fields.vendorType, fields.vendorSubtype]).toEqual(['juristic', 'foreign']);
+  });
+
+  it('puts each file back in its slot, and a slot that no longer exists in อื่น ๆ', () => {
+    const file = (id: string, label?: string) => ({ id, name: id, size: '1 KB', type: 'pdf', chunks: 1, label });
+    const out = vendorFilesForEdit(
+      [file('a', 'หนังสือรับรองบริษัท'), file('b', 'อื่น ๆ (แผนที่)'), file('c', 'หลักฐานบัญชีธนาคาร'), file('d')],
+      ['หนังสือรับรองบริษัท', 'หน้าบัญชีธนาคาร']
+    );
+    expect(out.map(f => [f.id, f.label])).toEqual([
+      ['a', 'หนังสือรับรองบริษัท'],
+      ['b', 'อื่น ๆ'],
+      ['c', 'อื่น ๆ'],
+      ['d', 'อื่น ๆ'],
+    ]);
+  });
+
+  it('takes the new data, keeps the number and the later records, and drops the old head check', () => {
+    const out = vendorResubmitted(sent, { ...vendorFieldsForEdit(sent), bankAccountNo: '999', documents: ['บอจ.5'] });
+    expect(out.bankAccountNo).toBe('999');
+    expect(out.documents).toEqual(['บอจ.5']);
+    expect([out.docNo, out.date, out.department, out.requestedBy]).toEqual(['VMR-2026-00009', '25/12/2569', 'IT', 'เพชรรัตน์']);
+    expect(out.compliance).toEqual(sent.compliance);
+    expect(out.review).toEqual(sent.review);
+    expect(out.headCheck).toBeUndefined();
   });
 });
