@@ -223,8 +223,8 @@ export const vendorAnswers = (data: VendorMasterData, withCode = true): { label:
   ].filter(a => a.value);
 
 /** The same content as plain text, for lists, search and email previews. */
-export const vendorDetails = (data: VendorMasterData): string =>
-  vendorAnswers(data)
+export const vendorDetails = (data: VendorMasterData, withCode = true): string =>
+  vendorAnswers(data, withCode)
     .map(a => `${a.label}: ${a.value}`)
     .join('\n');
 

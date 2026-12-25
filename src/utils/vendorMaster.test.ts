@@ -5,6 +5,7 @@ import {
   complianceLabel,
   vendorAnswers,
   vendorCodeVisible,
+  vendorDetails,
   vendorDutyConflict,
   vendorSigners,
 } from './vendorMaster';
@@ -82,6 +83,8 @@ describe('vendorAnswers and complianceLabel', () => {
   it('leaves the Vendor Code out when asked', () => {
     expect(vendorAnswers(data).some(a => a.label === 'Vendor Code')).toBe(true);
     expect(vendorAnswers(data, false).some(a => a.label === 'Vendor Code')).toBe(false);
+    expect(vendorDetails(data)).toContain('V0001');
+    expect(vendorDetails(data, false)).not.toContain('V0001');
   });
 
   it('says whether the vendor is related to the company', () => {

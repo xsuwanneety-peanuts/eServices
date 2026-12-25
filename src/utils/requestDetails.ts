@@ -14,7 +14,9 @@ import {
   actionLabel,
   checkResultLabel,
   thaiIsoDate,
+  complianceLabel,
   vendorCodeOf,
+  vendorCodeVisible,
   vendorTypeLabel,
 } from './vendorMaster';
 
@@ -58,8 +60,9 @@ const clean = (sections: DetailSection[]): DetailSection[] =>
 /**
  * What a request says, grouped for reading: every kind of form (memo, IT & Request Form,
  * department-built forms, the original IT forms) comes out as the same sections of fields.
+ * `viewerEmail`: who is reading (a Vendor Code is hidden from the requester until approval).
  */
-export const requestDetailSections = (request: DocumentRequest): DetailSection[] => {
+export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''): DetailSection[] => {
   const { memo, itRequest } = request;
 
   if (memo) {
@@ -208,6 +211,7 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
   if (request.vendorMaster) {
     const v = request.vendorMaster;
     const review = v.review;
+    const code = vendorCodeVisible(request, viewerEmail) ? vendorCodeOf(v) : '';
     return clean([
       {
         title: '01 ข้อมูลคำขอ',
@@ -251,6 +255,9 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
         title: '04 เอกสารประกอบ',
         fields: [field('', [...v.documents, v.otherDocument && `อื่น ๆ: ${v.otherDocument}`].filter(Boolean).join('\n'), true)],
       },
+      ...(v.compliance
+        ? [{ title: 'Compliance: ความเกี่ยวข้องกับบริษัท', fields: [field('ผลการตรวจ', complianceLabel(v.compliance), true)] }]
+        : []),
       ...(review
         ? [
             {
@@ -266,7 +273,7 @@ export const requestDetailSections = (request: DocumentRequest): DetailSection[]
               fields: VENDOR_SETUP_FIELDS.map(f =>
                 field(
                   f.label,
-                  f.key === 'vendorCode' ? vendorCodeOf(v) : f.type === 'date' ? thaiIsoDate(review.setup[f.key]) : review.setup[f.key],
+                  f.key === 'vendorCode' ? code : f.type === 'date' ? thaiIsoDate(review.setup[f.key]) : review.setup[f.key],
                   false
                 )
               ),

@@ -63,6 +63,7 @@ import {
   VENDOR_WORKFLOW,
   vendorAnswers,
   vendorDetails,
+  vendorCodeOf,
   vendorTitle,
 } from '../utils/vendorMaster';
 import { deleteKbFiles, uploadKbFile } from '../utils/kbFiles';
@@ -1214,6 +1215,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setEmailNotifications(n => [newNotif, ...n]);
         }
 
+        // What the person acting recorded (IT work, acceptance) is kept with the form's data
+        const itRequest = req.itRequest && record ? { ...req.itRequest, ...record } : req.itRequest;
+        const vendorMaster =
+          req.vendorMaster && vendorRecord ? { ...req.vendorMaster, ...vendorRecord } : req.vendorMaster;
+        // A Vendor Code reaches the requester only with the final approval
+        const vendorCode = isFinalStep && vendorMaster ? vendorCodeOf(vendorMaster) : '';
+
         // Fully approved: tell the requester (unless they approved the last step themselves)
         if (isFinalStep && req.requestorEmail && req.requestorEmail !== currentUser.email) {
           const doneNotif: ActionEmailNotification = {
@@ -1225,7 +1233,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             recipientEmail: req.requestorEmail,
             recipientName: req.requestorName,
             senderName: `ระบบเอกสารภายในองค์กร DeskOS (อนุมัติขั้นสุดท้ายโดย ${currentUser.name})`,
-            stepTitle: 'อนุมัติเรียบร้อย',
+            stepTitle: vendorCode ? `อนุมัติเรียบร้อย · Vendor Code: ${vendorCode}` : 'อนุมัติเรียบร้อย',
             createdAt: dateStr,
             read: false,
             amount: req.amount,
@@ -1233,18 +1241,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setEmailNotifications(n => [doneNotif, ...n]);
         }
 
-        // What the person acting recorded (IT work, acceptance) is kept with the form's data
-        const itRequest = req.itRequest && record ? { ...req.itRequest, ...record } : req.itRequest;
-        const vendorMaster =
-          req.vendorMaster && vendorRecord ? { ...req.vendorMaster, ...vendorRecord } : req.vendorMaster;
-
         return {
           ...req,
           ...(itRequest && record
             ? { itRequest, details: itRequestDetails(itRequest), answers: itRequestAnswers(itRequest) }
             : {}),
           ...(vendorMaster && vendorRecord
-            ? { vendorMaster, details: vendorDetails(vendorMaster), answers: vendorAnswers(vendorMaster) }
+            ? {
+                vendorMaster,
+                details: vendorDetails(vendorMaster, isFinalStep),
+                answers: vendorAnswers(vendorMaster, isFinalStep),
+              }
             : {}),
           status: newStatus,
           currentStepIndex: isFinalStep ? currentStep : next,
@@ -1444,7 +1451,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 : quotation
                   ? quotationDetails(quotation)
                   : vendorMaster
-                    ? vendorDetails(vendorMaster)
+                    ? vendorDetails(vendorMaster, false)
                     : input.details,
           // Answers of a built form are shown from `details`; drop the old copy once it is edited
           answers: memo
@@ -1456,7 +1463,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 : quotation
                   ? quotationAnswers(quotation)
                   : vendorMaster
-                    ? vendorAnswers(vendorMaster)
+                    ? vendorAnswers(vendorMaster, false)
                   : detailsChanged
                   ? undefined
                   : r.answers,

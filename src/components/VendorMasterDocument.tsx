@@ -1,4 +1,5 @@
 import React, { forwardRef } from 'react';
+import { useApp } from '../context/AppContext';
 import { ApprovalAuditEntry, DocumentRequest } from '../types';
 import { stampParts } from '../utils/itRequest';
 import {
@@ -9,9 +10,11 @@ import {
   VENDOR_FOOTNOTE,
   VENDOR_SETUP_FIELDS,
   VENDOR_TYPES,
+  complianceLabel,
   maskAccount,
   thaiIsoDate,
   vendorCodeOf,
+  vendorCodeVisible,
   vendorSigners,
 } from '../utils/vendorMaster';
 import companyLogo from '../assets/company-logo.png';
@@ -28,6 +31,8 @@ interface VendorMasterDocumentProps {
   request: DocumentRequest;
   /** Lay out at full A4 size regardless of the screen (used for the PDF copy). */
   forExport?: boolean;
+  /** Who is looking (default: the signed-in person): the requester sees no Vendor Code until approval. */
+  viewerEmail?: string;
 }
 
 const Box: React.FC<{ on?: boolean; children: React.ReactNode }> = ({ on, children }) => (
@@ -112,12 +117,16 @@ const Page: React.FC<{ forExport: boolean; part: string; docNo: string; date: st
 
 /** The Vendor Master Request Form as printed, in the layout of Accounting's paper form (2 pages). */
 export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocumentProps>(
-  ({ request, forExport = false }, ref) => {
+  ({ request, forExport = false, viewerEmail }, ref) => {
+    const { currentUser } = useApp();
     const v = request.vendorMaster;
     if (!v) return null;
+    const code = vendorCodeVisible(request, viewerEmail ?? currentUser.email) ? vendorCodeOf(v) : '';
     const review = v.review;
     const signers = vendorSigners(request.steps);
     const approved = signers.approvedBy?.status === 'approved';
+    // The last signature: the Checker on requests made before 2026-12-25, else the head of accounting
+    const finished = signers.checker?.status === 'approved' ? signers.checker : approved ? signers.approvedBy : undefined;
     const returned = request.status === 'returned';
     const declined = request.status === 'rejected';
     const docs = new Set(v.documents);
@@ -210,6 +219,17 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
 
         {/* Page 2: Accounting */}
         <Page forExport={forExport} part="สำหรับฝ่ายบัญชี" docNo={v.docNo} date={v.date}>
+          <Bar no="C" en="COMPLIANCE" th="ความเกี่ยวข้องกับบริษัท" />
+          <div className={GRID}>
+            <Cell label="ผลการตรวจ" value={complianceLabel(v.compliance)} />
+            <Cell
+              label="Compliance / วันที่"
+              value={[signedName({ label: '', step: signers.compliance }), signedAt({ label: '', step: signers.compliance })]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          </div>
+
           <Bar no="05" en="ACCOUNTING REVIEW" th="การตรวจสอบข้อมูล" />
           <div className="mt-1.5 space-y-1.5">
             <div className="grid grid-cols-[auto_auto_auto_1fr] gap-x-4 gap-y-1.5 items-center">
@@ -242,7 +262,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
                   !review
                     ? ''
                     : f.key === 'vendorCode'
-                      ? vendorCodeOf(v)
+                      ? code
                       : f.key === 'status'
                         ? [review.setup.status, thaiIsoDate(review.setup.effectiveDate)].filter(Boolean).join(' / ')
                         : review.setup[f.key]
@@ -260,19 +280,29 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
           </p>
           <div className={GRID}>
             <SignPair
-              left={{ label: 'ผู้ตรวจสอบบัญชี / Checked by', step: signers.checkedBy }}
-              right={{ label: 'ผู้อนุมัติ / Approved by', step: signers.approvedBy }}
+              left={{ label: 'เจ้าหน้าที่บัญชี / Checked by & Maker', step: signers.checkedBy }}
+              right={{ label: 'หัวหน้าบัญชี / Approved by', step: signers.approvedBy }}
             />
-            <SignPair
-              withTime
-              left={{ label: 'ผู้บันทึก / Maker', step: signers.maker }}
-              right={{ label: 'ผู้ตรวจสอบหลังบันทึก / Checker', step: signers.checker }}
-            />
+            {/* Requests made before 2026-12-25 had separate Maker and Checker steps */}
+            {(signers.maker || signers.checker) && (
+              <SignPair
+                withTime
+                left={{ label: 'ผู้บันทึก / Maker', step: signers.maker }}
+                right={{ label: 'ผู้ตรวจสอบหลังบันทึก / Checker', step: signers.checker }}
+              />
+            )}
           </div>
           <p className="mt-1.5">
             วันที่แจ้งผล / Vendor Code กลับต้นเรื่อง:{' '}
             <strong>
-              {[thaiIsoDate(v.checker?.notifiedDate), v.checker ? vendorCodeOf(v) : ''].filter(Boolean).join(' / ') || '-'}
+              {(v.checker
+                ? [thaiIsoDate(v.checker.notifiedDate), code]
+                : approved
+                  ? [stampParts(signers.approvedBy?.timestamp).date, code]
+                  : []
+              )
+                .filter(Boolean)
+                .join(' / ') || '-'}
             </strong>
           </p>
           <p className="mt-1.5 text-[9px] text-slate-600">{VENDOR_FOOTNOTE}</p>
@@ -283,12 +313,12 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
               <div className="px-2 py-1 bg-emerald-600 text-white font-bold text-[12px] flex justify-between">
                 <span>✓ อนุมัติแล้ว | สรุปข้อมูลผู้ขายสำหรับแจ้งต้นเรื่อง / ผู้ขาย</span>
                 <span className="font-semibold text-[10px]">
-                  {signers.checker?.status === 'approved' && `บันทึกเสร็จ ${stampParts(signers.checker.timestamp).date}`}
+                  {finished && `บันทึกเสร็จ ${stampParts(finished.timestamp).date}`}
                 </span>
               </div>
               <div className="px-3 py-2 grid grid-cols-[130px_1fr] gap-x-2 gap-y-0.5">
                 <span className="text-slate-600">Vendor Code</span>
-                <strong className="text-[14px] tracking-wide">{vendorCodeOf(v) || '-'}</strong>
+                <strong className="text-[14px] tracking-wide">{code || '-'}</strong>
                 <span className="text-slate-600">ชื่อผู้ขาย</span>
                 <strong>{[v.nameTh, v.nameEn].filter(Boolean).join(' / ')}</strong>
                 <span className="text-slate-600">เลขผู้เสียภาษี / สาขา</span>

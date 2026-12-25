@@ -6,11 +6,22 @@ import {
   VENDOR_CHECK_RESULTS,
   VENDOR_SETUP_FIELDS,
   checkResultLabel,
+  complianceLabel,
   thaiIsoDate,
   vendorCodeOf,
   vendorDutyConflict,
 } from '../utils/vendorMaster';
-import { AlertTriangle, BadgeCheck, CheckCircle2, ClipboardCheck, Database, ShieldAlert, Undo2, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  BadgeCheck,
+  CheckCircle2,
+  ClipboardCheck,
+  Database,
+  ShieldAlert,
+  ShieldCheck,
+  Undo2,
+  XCircle,
+} from 'lucide-react';
 
 const inputClass =
   'w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-sm text-slate-800 focus:outline-hidden focus:border-red-500';
@@ -52,6 +63,77 @@ const Panel: React.FC<{ icon: React.ReactNode; title: string; children: React.Re
   );
 };
 
+/** The vendor in one line, for the step that comes before Accounting's checks. */
+const VendorSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const v = request.vendorMaster!;
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1 text-slate-700">
+      <p>
+        ผู้ขาย: <strong>{[v.nameTh, v.nameEn].filter(Boolean).join(' / ') || '—'}</strong>
+      </p>
+      <p>
+        เลขผู้เสียภาษี / สาขา: <strong>{[v.taxId, v.branch].filter(Boolean).join(' / ') || '—'}</strong>
+      </p>
+    </div>
+  );
+};
+
+/** Compliance: is the vendor related to the company, and how. Checked once per request. */
+const ComplianceForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
+  const { approveRequest } = useApp();
+  const saved = request.vendorMaster!.compliance;
+  const [related, setRelated] = useState<boolean | undefined>(saved?.related);
+  const [detail, setDetail] = useState(saved?.detail ?? '');
+  const [error, setError] = useState('');
+  const handlePass = () => {
+    if (related === undefined) return setError('กรุณาเลือกว่าเกี่ยวข้องกับบริษัทหรือไม่');
+    if (related && !detail.trim()) return setError('กรุณาระบุว่าเกี่ยวข้องอย่างไร');
+    const compliance = { related, detail: related ? detail.trim() : '' };
+    approveRequest(request.id, complianceLabel(compliance), undefined, { compliance });
+  };
+  const choice = (value: boolean, label: string) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={related === value}
+      onClick={() => setRelated(value)}
+      className={`px-3 h-9 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+        related === value ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:border-red-400'
+      }`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <Panel icon={<ShieldCheck className="w-4 h-4 text-red-600" />} title="Compliance: ความเกี่ยวข้องกับบริษัท">
+      <VendorSummary request={request} />
+      <div className="flex gap-2" role="radiogroup" aria-label="ความเกี่ยวข้องกับบริษัท">
+        {choice(false, 'ไม่เกี่ยวข้อง')}
+        {choice(true, 'เกี่ยวข้อง')}
+      </div>
+      {related && (
+        <div>
+          <label htmlFor="vc-detail" className={labelClass}>
+            เกี่ยวข้องอย่างไร <span className="text-rose-600">*</span>
+          </label>
+          <textarea id="vc-detail" rows={2} value={detail} onChange={e => setDetail(e.target.value)} className={inputClass} />
+        </div>
+      )}
+      <ErrorLine message={error} />
+      <div className="flex flex-col sm:flex-row items-center gap-3">
+        <button type="button" onClick={handlePass} className={primaryButton}>
+          <CheckCircle2 className="w-4 h-4" />
+          ผ่าน ส่งต่อฝ่ายบัญชี
+        </button>
+        <button type="button" onClick={onReturn} className={returnButton}>
+          <Undo2 className="w-3.5 h-3.5" />
+          ส่งกลับแก้ไข
+        </button>
+      </div>
+    </Panel>
+  );
+};
+
 /** Sections 05 and 06: Accounting checks the request and fills in the SunSystems data. */
 const ReviewForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
   const { approveRequest } = useApp();
@@ -81,13 +163,14 @@ const ReviewForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
     if (failed.length) return setError('มีข้อที่ไม่ผ่าน กรุณาส่งกลับแก้ไขพร้อมระบุรายการที่ต้องแก้');
     if (!bankEvidence.trim() && (data.action === 'create' || data.action === 'change'))
       return setError('กรุณาระบุหลักฐาน / วิธีการยืนยันบัญชีธนาคาร');
+    if (!setup.vendorCode.trim()) return setError('กรุณากรอก Vendor Code ที่บันทึกใน SunSystems');
     const review: VendorReview = {
       checks,
       bankEvidence: bankEvidence.trim(),
       remark: remark.trim(),
       setup: Object.fromEntries(Object.entries(setup).map(([k, v]) => [k, v.trim()])) as unknown as VendorSetup,
     };
-    approveRequest(request.id, 'ตรวจสอบข้อมูลแล้ว ส่งให้ผู้อนุมัติ', undefined, { review });
+    approveRequest(request.id, 'ตรวจสอบและบันทึก SunSystems แล้ว ส่งให้หัวหน้าบัญชี', undefined, { review });
   };
 
   return (
@@ -168,7 +251,7 @@ const ReviewForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <button type="button" onClick={handleSave} disabled={failed.length > 0} className={primaryButton}>
           <CheckCircle2 className="w-4 h-4" />
-          ตรวจสอบแล้ว ส่งให้ผู้อนุมัติ
+          บันทึก SunSystems แล้ว ส่งให้หัวหน้าบัญชี
         </button>
         <button type="button" onClick={onReturn} className={returnButton}>
           <Undo2 className="w-3.5 h-3.5" />
@@ -212,7 +295,7 @@ const ApproveForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> 
     declineRequest(request.id, reason.trim());
   };
   return (
-    <Panel icon={<BadgeCheck className="w-4 h-4 text-red-600" />} title="07 ผลการพิจารณา (ผู้อนุมัติ / Approved by)">
+    <Panel icon={<BadgeCheck className="w-4 h-4 text-red-600" />} title="07 ผลการพิจารณา (หัวหน้าบัญชี / Approved by)">
       <ReviewSummary request={request} />
       {declining ? (
         <div className="space-y-2">
@@ -364,6 +447,7 @@ export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () 
       </div>
     );
   }
+  if (task === 'vendor_compliance') return <ComplianceForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_review') return <ReviewForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_approve') return <ApproveForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_maker') return <MakerForm request={request} onReturn={onReturn} />;
