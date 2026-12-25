@@ -73,6 +73,7 @@ export type StepApproverType =
  * A step where the person acting records something instead of only approving:
  * - it_work: IT records the diagnosis, the work done and what is handed over
  * - acceptance: the requester accepts the finished work and rates the service
+ * - vendor_head_check: the requester's head ticks each item ครบ / ไม่ครบ (slide 11)
  * - vendor_compliance: Compliance records whether the vendor is related to the company
  * - vendor_review: accounting staff check a Vendor Master Request, key it into SunSystems and issue the Vendor Code
  * - vendor_approve: the head of accounting decides it
@@ -82,6 +83,7 @@ export type StepApproverType =
 export type StepTask =
   | 'it_work'
   | 'acceptance'
+  | 'vendor_head_check'
   | 'vendor_compliance'
   | 'vendor_review'
   | 'vendor_approve'
@@ -440,6 +442,7 @@ export type VendorAction = 'create' | 'change' | 'suspend' | 'reactivate';
 export type VendorType = 'juristic' | 'individual' | 'foreign';
 /** บุคคลธรรมดา: person, agent, employee. นิติบุคคล: broker, partner, foreign. */
 /** สร้างใหม่ only: what the vendor is paid for (slide 9). */
+export type VendorHeadResult = 'complete' | 'incomplete' | 'na';
 export type VendorPurchaseCategory = 'goods' | 'promotion' | 'commission';
 export type VendorSubtype = 'person' | 'agent' | 'employee' | 'broker' | 'partner' | 'foreign';
 export type VendorCheckResult = 'pass' | 'fail' | 'na';
@@ -516,6 +519,8 @@ export interface VendorMasterData {
   // 04 Supporting documents: the names of vendorDocumentsFor() that have a file, and the "อื่น ๆ" text
   documents: string[];
   otherDocument: string;
+  /** The head's check of each item (slide 11): result per vendorHeadCheckItems() key, and the remark. */
+  headCheck?: { results: Record<string, VendorHeadResult>; remark: string };
   /** Compliance: whether the vendor is related to the company, and how (required when related). */
   compliance?: { related: boolean; detail: string };
   // 05–07, filled in by Accounting as the request moves on

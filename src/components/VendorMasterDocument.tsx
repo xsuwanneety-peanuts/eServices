@@ -17,6 +17,8 @@ import {
   vendorCodeOf,
   vendorCodeVisible,
   vendorDocumentBoxes,
+  vendorHeadCheckItems,
+  headResultLabel,
   vendorKind,
   vendorSigners,
 } from '../utils/vendorMaster';
@@ -255,6 +257,21 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
 
         {/* Page 2: Accounting */}
         <Page forExport={forExport} part="สำหรับฝ่ายบัญชี" docNo={v.docNo} date={v.date}>
+          {v.headCheck && (
+            <>
+              <Bar no="H" en="HEAD CHECK" th="ผู้อนุมัติตรวจ (หัวหน้าแผนก)" />
+              <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px]">
+                {vendorHeadCheckItems(v).map(item => (
+                  <p key={item.key} className="flex justify-between gap-2">
+                    <span>{item.label}</span>
+                    <strong>{headResultLabel(v.headCheck?.results[item.key] ?? (item.fixed ? 'na' : undefined)) || '-'}</strong>
+                  </p>
+                ))}
+              </div>
+              {v.headCheck.remark && <p className="mt-1">หมายเหตุ: <strong>{v.headCheck.remark}</strong></p>}
+            </>
+          )}
+
           <Bar no="C" en="COMPLIANCE" th="ความเกี่ยวข้องกับบริษัท" />
           <div className={GRID}>
             <Cell label="ผลการตรวจ" value={complianceLabel(v.compliance)} />

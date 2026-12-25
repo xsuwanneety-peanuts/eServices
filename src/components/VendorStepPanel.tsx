@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { DocumentRequest, VendorCheckResult, VendorReview, VendorSetup } from '../types';
+import { DocumentRequest, VendorCheckResult, VendorHeadResult, VendorReview, VendorSetup } from '../types';
 import {
   VENDOR_CHECKS,
   VENDOR_CHECK_RESULTS,
@@ -10,6 +10,8 @@ import {
   thaiIsoDate,
   vendorCodeOf,
   vendorDutyConflict,
+  vendorHeadCheckError,
+  vendorHeadCheckItems,
   vendorSummaryLines,
 } from '../utils/vendorMaster';
 import {
@@ -75,6 +77,80 @@ const VendorSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
         </p>
       ))}
     </div>
+  );
+};
+
+/** Slide 11: the requester's head ticks each item ครบ / ไม่ครบ; any ไม่ครบ means send it back. */
+const HeadCheckForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
+  const { approveRequest } = useApp();
+  const items = vendorHeadCheckItems(request.vendorMaster!);
+  const saved = request.vendorMaster!.headCheck;
+  const [results, setResults] = useState<Record<string, VendorHeadResult>>(() => ({
+    ...(saved?.results ?? {}),
+    ...Object.fromEntries(items.filter(i => i.fixed).map(i => [i.key, 'na' as const])),
+  }));
+  const [remark, setRemark] = useState(saved?.remark ?? '');
+  const [error, setError] = useState('');
+  const problem = vendorHeadCheckError(items, results);
+  const handleApprove = () => {
+    if (problem) return setError(problem);
+    approveRequest(request.id, 'ตรวจข้อมูลและเอกสารครบ ส่งต่อ Compliance', undefined, {
+      headCheck: { results, remark: remark.trim() },
+    });
+  };
+  const choice = (key: string, value: VendorHeadResult, label: string) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={results[key] === value}
+      onClick={() => setResults(prev => ({ ...prev, [key]: value }))}
+      className={`px-2.5 h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+        results[key] === value
+          ? value === 'incomplete'
+            ? 'bg-rose-600 border-rose-600 text-white'
+            : 'bg-red-600 border-red-600 text-white'
+          : 'bg-white border-slate-300 text-slate-600 hover:border-red-400'
+      }`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <Panel icon={<ClipboardCheck className="w-4 h-4 text-red-600" />} title="05 ผู้อนุมัติตรวจ (หัวหน้าแผนก)">
+      <VendorSummary request={request} />
+      <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+        {items.map(item => (
+          <div key={item.key} className="p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-slate-800">{item.label}</span>
+            {item.fixed ? (
+              <span className="text-slate-500 font-semibold">ไม่เกี่ยวข้อง</span>
+            ) : (
+              <div className="flex gap-1.5 shrink-0" role="radiogroup" aria-label={item.label}>
+                {choice(item.key, 'complete', 'ครบ')}
+                {choice(item.key, 'incomplete', 'ไม่ครบ')}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <div>
+        <label htmlFor="vh-remark" className={labelClass}>
+          หมายเหตุ / รายการที่ต้องแก้ไข
+        </label>
+        <textarea id="vh-remark" rows={2} value={remark} onChange={e => setRemark(e.target.value)} className={inputClass} />
+      </div>
+      <ErrorLine message={error} />
+      <div className="flex flex-col sm:flex-row items-center gap-3">
+        <button type="button" onClick={handleApprove} disabled={problem.startsWith('มีข้อที่ไม่ครบ')} className={primaryButton}>
+          <CheckCircle2 className="w-4 h-4" />
+          อนุมัติ (ส่งต่อ Compliance)
+        </button>
+        <button type="button" onClick={onReturn} className={returnButton}>
+          <Undo2 className="w-3.5 h-3.5" />
+          ส่งกลับแก้ไข (แจ้งผู้ขอ)
+        </button>
+      </div>
+    </Panel>
   );
 };
 
@@ -447,6 +523,7 @@ export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () 
       </div>
     );
   }
+  if (task === 'vendor_head_check') return <HeadCheckForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_compliance') return <ComplianceForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_review') return <ReviewForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_approve') return <ApproveForm request={request} onReturn={onReturn} />;

@@ -15,6 +15,8 @@ import {
   checkResultLabel,
   thaiIsoDate,
   complianceLabel,
+  headResultLabel,
+  vendorHeadCheckItems,
   purchaseCategoryLabel,
   vendorCodeOf,
   vendorCodeVisible,
@@ -269,6 +271,19 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
         title: '04 เอกสารประกอบ',
         fields: [field('', [...v.documents, v.otherDocument && `อื่น ๆ: ${v.otherDocument}`].filter(Boolean).join('\n'), true)],
       },
+      ...(v.headCheck
+        ? [
+            {
+              title: 'ผู้อนุมัติตรวจ (หัวหน้าแผนก)',
+              fields: [
+                ...vendorHeadCheckItems(v).map(item =>
+                  field(item.label, headResultLabel(v.headCheck?.results[item.key] ?? (item.fixed ? 'na' : undefined)), false)
+                ),
+                field('หมายเหตุ', v.headCheck.remark, true),
+              ],
+            },
+          ]
+        : []),
       ...(v.compliance
         ? [{ title: 'Compliance: ความเกี่ยวข้องกับบริษัท', fields: [field('ผลการตรวจ', complianceLabel(v.compliance), true)] }]
         : []),

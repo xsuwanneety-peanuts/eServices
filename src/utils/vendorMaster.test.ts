@@ -17,7 +17,7 @@ describe('VENDOR_WORKFLOW', () => {
   it('runs requester, head, Compliance, accounting staff, head of accounting', () => {
     expect(VENDOR_WORKFLOW.steps.map(s => s.task)).toEqual([
       undefined,
-      undefined,
+      'vendor_head_check',
       'vendor_compliance',
       'vendor_review',
       'vendor_approve',

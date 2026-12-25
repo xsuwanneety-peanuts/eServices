@@ -5,6 +5,7 @@ import {
   MenuItemPermission,
   StepTask,
   VendorAction,
+  VendorHeadResult,
   VendorCheckResult,
   VendorMasterData,
   VendorPurchaseCategory,
@@ -25,6 +26,8 @@ export const VENDOR_WORKFLOW_ID = 'wf-vendor-master';
 export const VENDOR_SEED_MARKER = 'seed-vendor-master-form';
 /** Replaces the stored flow once with the one below (Compliance, two accounting steps; 2026-12-25). */
 export const VENDOR_FLOW_V2_MARKER = 'seed-vendor-flow-compliance';
+/** Replaces it once more when the head step got its own check (slide 11). */
+export const VENDOR_FLOW_V3_MARKER = 'seed-vendor-flow-head-check';
 export const VENDOR_COMPLIANCE_DEPARTMENT: DepartmentId = 'compliance_legal';
 /** มนวรรธน์ จันทร์ชั่ง (ผู้ช่วยผู้อำนวยการ, บัญชีและภาษี), named by the user as head of accounting. */
 export const VENDOR_ACCOUNTING_HEAD_ID = 'emp-1797905214162';
@@ -123,6 +126,51 @@ export const vendorSummaryLines = (data: VendorMasterData): { label: string; val
         { label: 'ผู้ขาย', value: [data.nameTh, data.nameEn].filter(Boolean).join(' / ') || '—' },
         { label: 'เลขผู้เสียภาษี / สาขา', value: [data.taxId, data.branch].filter(Boolean).join(' / ') || '—' },
       ];
+
+/**
+ * What the requester's head checks (slide 11), by type: the data, then each document of the type.
+ * A document the request does not need (not required, or not a new vendor, and no file) is fixed ไม่เกี่ยวข้อง.
+ */
+export const vendorHeadCheckItems = (data: VendorMasterData): { key: string; label: string; fixed?: 'na' }[] => {
+  const kind = vendorKind(data);
+  const fields =
+    kind.type === 'individual'
+      ? ['ชื่อ-นามสกุล', 'เลขบัตรประจำตัวประชาชน', 'ที่อยู่ตามบัตรประชาชน', 'ชื่อผู้ติดต่อ / โทรศัพท์', 'ข้อมูลบัญชีธนาคาร']
+      : [
+          'ชื่อภาษาไทย / อังกฤษ',
+          'เลขประจำตัวผู้เสียภาษี',
+          'สำนักงานใหญ่ / สาขา',
+          'ที่อยู่ตามเอกสาร',
+          'ผู้ติดต่อ / โทรศัพท์ / Email',
+          'เงื่อนไขการชำระเงิน',
+          'ข้อมูลบัญชีธนาคาร',
+          ...(kind.subtype === 'foreign' ? ['SWIFT / IBAN'] : []),
+        ];
+  const docs = vendorDocumentsFor(kind, data.vatRegistered, data.limitedCompany).map(d => ({
+    key: `doc:${d.name}`,
+    label: `เอกสาร: ${d.name}`,
+    ...((!d.required || data.action !== 'create') && !data.documents.includes(d.name) ? { fixed: 'na' as const } : {}),
+  }));
+  return [
+    { key: 'request', label: 'ข้อมูลคำขอ (ประเภท / เหตุผล)' },
+    ...fields.map(label => ({ key: label, label })),
+    ...docs,
+  ];
+};
+
+export const headResultLabel = (r?: VendorHeadResult) =>
+  r === 'complete' ? 'ครบ' : r === 'incomplete' ? 'ไม่ครบ' : r === 'na' ? 'ไม่เกี่ยวข้อง' : '';
+
+/** Why the head may not approve yet ('' when every item is answered and none is ไม่ครบ). */
+export const vendorHeadCheckError = (
+  items: { key: string; fixed?: 'na' }[],
+  results: Record<string, VendorHeadResult>
+): string => {
+  const open = items.filter(i => !i.fixed);
+  if (open.some(i => !results[i.key])) return 'กรุณาเลือก ครบ / ไม่ครบ ให้ทุกข้อ';
+  if (open.some(i => results[i.key] === 'incomplete')) return 'มีข้อที่ไม่ครบ กรุณาส่งกลับแก้ไขพร้อมหมายเหตุ';
+  return '';
+};
 
 /** A Thai ID card number: 13 digits (dashes and spaces allowed) whose last digit checks the others. */
 export const validThaiId = (id: string): boolean => {
@@ -244,7 +292,15 @@ export const VENDOR_WORKFLOW: WorkflowDefinition = (() => {
     resubmitFromFirstApprover: true,
     steps: [
       { ...base, id: `${id}-requester`, stepIndex: 0, title: 'ผู้ขอ', roleName: 'ผู้ขอ', approverType: 'requester', slaHours: 0 },
-      { ...base, id: `${id}-head`, stepIndex: 1, title: 'หัวหน้าแผนก', roleName: 'หัวหน้าแผนก', approverType: 'reports_to' },
+      {
+        ...base,
+        id: `${id}-head`,
+        stepIndex: 1,
+        title: 'หัวหน้าแผนก',
+        roleName: 'หัวหน้าแผนก',
+        approverType: 'reports_to',
+        task: 'vendor_head_check',
+      },
       {
         ...base,
         id: `${id}-compliance`,
@@ -283,7 +339,8 @@ export const VENDOR_WORKFLOW: WorkflowDefinition = (() => {
 /** The signatures of the form, found by task whatever order the flow is in. */
 export const vendorSigners = (steps: ApprovalAuditEntry[]) => ({
   requester: steps[0],
-  head: steps.find((step, idx) => idx > 0 && !step.task),
+  // Requests made before the head check have an untasked head step
+  head: steps.find(step => step.task === 'vendor_head_check') ?? steps.find((step, idx) => idx > 0 && !step.task),
   compliance: steps.find(step => step.task === 'vendor_compliance'),
   checkedBy: steps.find(step => step.task === 'vendor_review'),
   approvedBy: steps.find(step => step.task === 'vendor_approve'),
