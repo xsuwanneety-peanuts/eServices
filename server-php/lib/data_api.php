@@ -1,6 +1,6 @@
 <?php
 // /api/data/*: the web's data, from the server's store instead of Firestore (Task 3). Session required.
-//   GET    /api/data/changes?since={"requests": ms, ...}  -> {changes: {collection: [rows]}, clock: {collection: ms}}
+//   GET    /api/data/changes?since={"requests": ms, ...}  -> {changes: {collection: [rows]}, clock: {collection: ms}, accessKey}
 //   PUT    /api/data/{collection}/{id}  {data, _order?, expectedUpdatedAt?}  -> {row}   (403 rules, 409 conflict)
 //   DELETE /api/data/{collection}/{id}                                       -> {ok}
 //   POST   /api/data/seed  {marker, startOrder, seeds: {collection: [items]}} (admins) -> {seeded}
@@ -24,11 +24,13 @@ function data_collections()
     );
 }
 
-function data_row_out($row, $user, $table)
+function data_row_out($row, $user, $table, $deptByEmail = array())
 {
-    if ($row['deleted'] || !data_can_read($table, $row['data'], $user)) {
+    if ($row['deleted'] || !data_can_read($table, $row['data'], $user, $deptByEmail)) {
         return array('id' => $row['id'], 'deleted' => true, 'updatedAt' => $row['updated_at']);
     }
+    // Who a request has reached is the server's own note (lib/request_access.php)
+    if ($table === 'requests') unset($row['data']['access']);
     return array('id' => $row['id'], 'data' => $row['data'], '_order' => $row['sort_order'], 'updatedAt' => $row['updated_at']);
 }
 
@@ -69,17 +71,18 @@ function data_handle($method, $path, $query, $rawBody, $ctx)
         if (!is_array($since)) $since = array();
         $changes = array();
         $clock = array();
+        $deptByEmail = departments_by_email($store);
         foreach ($collections as $name => $table) {
             $from = isset($since[$name]) ? (int) $since[$name] : 0;
             $clock[$name] = $from;
             $out = array();
             foreach ($store->rows($table, $from) as $row) {
-                $out[] = data_row_out($row, $user, $table);
+                $out[] = data_row_out($row, $user, $table, $deptByEmail);
                 if ($row['updated_at'] > $clock[$name]) $clock[$name] = $row['updated_at'];
             }
             if ($out) $changes[$name] = $out;
         }
-        return reply(200, array('changes' => (object) $changes, 'clock' => $clock));
+        return reply(200, array('changes' => (object) $changes, 'clock' => $clock, 'accessKey' => access_key($store, $user)));
     }
 
     if ($method === 'POST' && $path === '/api/data/seed') {

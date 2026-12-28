@@ -44,11 +44,15 @@ function rule_can_read_article($article, $user)
     return $visibility === 'department' && rule_in_department(rule_field($article, 'visibleDepartmentId', ''), $user);
 }
 
-function data_can_read($table, $data, $user)
+/** $deptByEmail: departments_by_email(), needed for requests (lib/request_access.php). */
+function data_can_read($table, $data, $user, $deptByEmail = array())
 {
     switch ($table) {
         case 'requests':
+            return request_can_see($data, $user, $deptByEmail);
         case 'notifications':
+            return !empty($user['isAdmin'])
+                || (rule_email($user['email']) !== '' && rule_email(rule_field($data, 'recipientEmail')) === rule_email($user['email']));
         case 'employees':
         case 'menu_permissions':
         case 'workflows':

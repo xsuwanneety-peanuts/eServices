@@ -15,20 +15,25 @@ function rules_people()
     );
 }
 
-test('rules: requests anyone reads, creates, updates; only admin deletes', function () {
+test('rules: requests read by the people involved; only admin deletes', function () {
     $p = rules_people();
     $r = array('id' => 'r1', 'requestorEmail' => 'a@x.co');
-    ok(data_can_read('requests', $r, $p['b']));
+    ok(data_can_read('requests', $r, $p['a']), 'requester');
+    ok(!data_can_read('requests', $r, $p['b']), 'someone else');
+    ok(data_can_read('requests', $r, $p['admin']), 'admin');
     ok(data_can_write('requests', null, $r, $p['b']), 'create');
     ok(data_can_write('requests', $r, $r + array('status' => 'approved'), $p['b']), 'update');
     ok(!data_can_write('requests', $r, null, $p['a']), 'owner cannot delete');
     ok(data_can_write('requests', $r, null, $p['admin']), 'admin deletes');
 });
 
-test('rules: notifications same as requests', function () {
+test('rules: a notification is for its recipient and admins', function () {
     $p = rules_people();
-    $n = array('id' => 'n1', 'recipientEmail' => 'a@x.co');
-    ok(data_can_read('notifications', $n, $p['b']));
+    $n = array('id' => 'n1', 'recipientEmail' => 'A@x.co');
+    ok(data_can_read('notifications', $n, $p['a']), 'recipient');
+    ok(!data_can_read('notifications', $n, $p['b']), 'someone else');
+    ok(!data_can_read('notifications', array('id' => 'n2'), rule_user('')), 'no recipient, no email');
+    ok(data_can_read('notifications', $n, $p['admin']), 'admin');
     ok(data_can_write('notifications', $n, $n + array('read' => true), $p['b']));
     ok(!data_can_write('notifications', $n, null, $p['b']));
     ok(data_can_write('notifications', $n, null, $p['admin']));
