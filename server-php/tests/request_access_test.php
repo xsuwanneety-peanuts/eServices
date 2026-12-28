@@ -81,7 +81,8 @@ test('access: whoever handed a step on keeps seeing it', function () {
 test('access: an admin acting in place brings nobody along', function () {
     $r = ra_request();
     $r['steps'][1]['approverEmail'] = 'boss@x.co';
-    ok(!in_array('boss@x.co', request_access_after(null, $r, 'boss@x.co')['emails'], true));
+    $r['steps'][1]['inPlace'] = true;
+    ok(!in_array('boss@x.co', request_access_after(null, $r)['emails'], true));
 });
 
 test('access: a request with no access field is for its requester and admins', function () {

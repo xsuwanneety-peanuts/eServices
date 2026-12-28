@@ -85,6 +85,19 @@ if (is_string($path) && strpos($path, '/api/vendors/') === 0) {
     exit;
 }
 
+// What happens to a request: POST /api/requests/{id}/actions
+if (is_string($path) && strpos($path, '/api/requests/') === 0) {
+    try {
+        send_reply(requests_handle($method, $path, $_GET, raw_body(), array(
+            'store' => $store, 'config' => $config, 'cookie' => $req['cookie'], 'content_type' => $req['content_type'], 'nowMs' => now_ms(),
+        )));
+    } catch (Throwable $e) {
+        log_line('requests failed: ' . get_class($e));
+        send_reply(reply(503, array('error' => 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง')));
+    }
+    exit;
+}
+
 // The data itself (Task 3): GET /api/data/changes, PUT/DELETE /api/data/{collection}/{id}, POST /api/data/seed
 if (is_string($path) && strpos($path, '/api/data/') === 0) {
     try {

@@ -98,10 +98,13 @@ function ven_request($status, $vm, $code = 'C01N0009')
 }
 
 test('vendors: an approved request joins the register, only at approval', function () {
-    $w = da_world();
-    da_call($w, 'a', 'PUT', '/api/data/requests/req-1', array('data' => ven_request('in_review', array())));
+    $w = rq_world();
+    $vm = ven_request('in_review', array())['vendorMaster'];
+    rq_put($w, 'a', 'req-1', rq_vendor(array('vendorMaster' => $vm)));
+    foreach (array(1 => 'head', 2 => 'comp') as $i => $who) rq_act($w, $who, 'req-1', 'approve', rq_record($i));
+    rq_act($w, 'staff', 'req-1', 'approve', array('record' => array('review' => $vm['review'])));
     eq(count($w[0]->rows('vendors', 0)), 0);
-    eq(da_call($w, 'a', 'PUT', '/api/data/requests/req-1', array('data' => ven_request('approved', array())))[0], 200);
+    eq(rq_act($w, 'acc', 'req-1', 'approve')[0], 200);
     $v = $w[0]->get('vendors', 'supplier:C01N0009')['data'];
     eq(array($v['name'], $v['taxId'], $v['branch'], $v['requestCode']), array('บริษัท รายใหม่ จำกัด / New One Co., Ltd.', '0105558888881', '00000', $w[0]->get('requests', 'req-1')['data']['code']));
     eq(ven_codes(vendors_match($w[0], array('nameEn' => 'NEW ONE company limited'))), array('C01N0009:possible'), 'found by the English name too');

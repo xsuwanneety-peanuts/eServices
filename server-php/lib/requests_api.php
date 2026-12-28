@@ -2,6 +2,11 @@
 // Requests are written here and nowhere else (spec 2026-12-28-request-access): the browser says what was
 // filled in or pressed, and this file works out who may do it and writes the steps, the history and the
 // alerts itself, all in one transaction. What was decided can therefore not be changed afterwards.
+//   POST /api/requests/{id}/actions  {action, stepIndex, expectedUpdatedAt, comment?, record?, texts?, form?,
+//        attachments?, toEmployeeId?, workStatus?, text?, updateId?}
+//        -> {row}   400 not complete, 403 {error, reason}, 404 (also when not theirs to see),
+//                   409 {error, reason: stale|decided, current}
+// A new request comes in through PUT /api/data/requests/{id} (request_create).
 // Never logs data, emails or ids.
 
 /** A request that is refused: getMessage() is for the person, status the HTTP one, reason for the web. */
@@ -9,6 +14,8 @@ class RequestRefused extends Exception
 {
     public $status;
     public $reason;
+    /** Why a try at a decision was refused; '' when it is not one to keep on record. */
+    public $attempt = '';
 
     public function __construct($status, $message, $reason = '')
     {
@@ -337,4 +344,408 @@ function request_create($store, $id, $sent, $user, $nowMs)
     } catch (RequestRefused $e) {
         return array('error' => $e->getMessage(), 'status' => $e->status);
     }
+}
+
+// ---------------------------------------------------------------- what happens to it afterwards
+
+/** Actions that decide the step a request waits on; a refused try at one of these is kept on record. */
+function request_decisions()
+{
+    return array('approve', 'return', 'return_to_step', 'decline', 'forward');
+}
+
+/** Trimmed text of a body field, at most 5,000 characters. */
+function request_text($body, $field)
+{
+    $v = rule_field($body, $field);
+    return is_string($v) ? trim(mb_substr($v, 0, 5000)) : '';
+}
+
+/** The person (or department) of the current step is in $user's department; once finished, of any step. */
+function request_team_has_it($request, $user, $deptByEmail)
+{
+    $steps = array_slice(request_steps($request), 1);
+    if (flow_is_open($request)) {
+        $now = flow_current_step($request);
+        $steps = $now === null ? array() : array($now);
+    }
+    foreach ($steps as $step) {
+        $email = rule_email(rule_field($step, 'approverEmail'));
+        if (rule_in_department(rule_field($step, 'approverDepartmentId'), $user)) return true;
+        if ($email !== '' && isset($deptByEmail[$email]) && rule_in_department($deptByEmail[$email], $user)) return true;
+    }
+    return false;
+}
+
+/** An admin deciding a step that is neither theirs nor their department's. */
+function request_in_place($step, $user)
+{
+    return !empty($user['isAdmin']) && rule_email(rule_field($step, 'approverEmail')) !== rule_email($user['email'])
+        && !rule_in_department(rule_field($step, 'approverDepartmentId'), $user);
+}
+
+/** The step signed by $person: whatever it was waiting for is theirs now. */
+function request_signed($step, $status, $person, $user, $comment, $nowMs)
+{
+    $stamp = array('approved' => 'DIGI-STAMP', 'rejected' => 'DIGI-REJECT');
+    $inPlace = request_in_place($step, $user);
+    unset($step['inPlace']);
+    $step = array_merge($step, array(
+        'status' => $status,
+        'approverName' => $person['name'],
+        'approverRole' => $person['position'],
+        'approverEmail' => $person['email'],
+        'timestamp' => request_stamp($nowMs),
+        'comment' => $comment,
+        'digitalSignatureHash' => $stamp[$status] . '-' . (int) $nowMs . '-' . strtoupper($status) . '-' . $person['id'],
+    ));
+    // Their department must not get to see the request because of it (lib/request_access.php)
+    if ($inPlace) $step['inPlace'] = true;
+    return $step;
+}
+
+/** What the person recorded on the step, put where it belongs: array($request, $record|null). */
+function request_apply_record($request, $task, $action, $body)
+{
+    $sent = rule_field($body, 'record');
+    $where = flow_record_field($task, $action);
+    if ($sent === null || $sent === array()) {
+        if ($where !== null && $action === 'approve') throw new RequestRefused(400, 'ขั้นนี้ต้องกรอกข้อมูลในหน้าคำร้อง');
+        return array($request, null);
+    }
+    if ($where === null || !is_array($sent) || array_keys($sent) !== array($where[1]) || !is_array($sent[$where[1]]) || empty($request[$where[0]])) {
+        throw new RequestRefused(400, 'ข้อมูลที่บันทึกไม่ใช่ของขั้นนี้');
+    }
+    $request[$where[0]][$where[1]] = $sent[$where[1]];
+    return array($request, $sent);
+}
+
+/** The summary texts the web writes from the form's data. $all: the title too, and answers not sent are dropped. */
+function request_apply_texts($request, $body, $all)
+{
+    $texts = rule_field($body, 'texts');
+    if (!is_array($texts)) return $request;
+    if (isset($texts['details']) && is_string($texts['details'])) $request['details'] = $texts['details'];
+    if (isset($texts['answers']) && is_array($texts['answers'])) $request['answers'] = $texts['answers'];
+    elseif ($all) unset($request['answers']);
+    if ($all && isset($texts['title']) && is_string($texts['title']) && trim($texts['title']) !== '') $request['title'] = $texts['title'];
+    return $request;
+}
+
+/** Closes the alerts asking someone to decide this request. */
+function request_close_alerts($store, $requestId, $taken)
+{
+    foreach ($store->rows('notifications', 0) as $row) {
+        $n = $row['data'];
+        if ($row['deleted'] || rule_field($n, 'requestId') !== $requestId || rule_field($n, 'actionTaken') || rule_field($n, 'kind') === 'blocked') continue;
+        $row['data'] = array_merge($n, array('read' => true, 'actionTaken' => $taken));
+        $store->put('notifications', $row);
+    }
+}
+
+/** The flow as it is now, and its steps when the request still has the same ones: array($flow|null, $configs). */
+function request_flow_now($store, $request)
+{
+    $id = rule_field($request, 'workflowId');
+    $row = is_string($id) && $id !== '' && strlen($id) <= 100 ? $store->get('workflows', $id) : null;
+    $configs = $row !== null && isset($row['data']['steps']) && is_array($row['data']['steps']) ? $row['data']['steps'] : array();
+    return $row !== null && flow_matches(request_steps($request), $configs) ? array($row['data'], $configs) : array(null, $configs);
+}
+
+/**
+ * Carries out one decision on the current step. Returns array($request after, history: array($comment, $record),
+ * alerts: array of functions to call once it is stored). Permission is checked before this.
+ */
+function request_decide($store, $request, $action, $body, $user, $person, $employees, $nowMs)
+{
+    $at = (int) $request['currentStepIndex'];
+    $step = $request['steps'][$at];
+    $task = (string) rule_field($step, 'task', '');
+    $comment = request_text($body, 'comment');
+    $system = 'ระบบเอกสารภายในองค์กร DeskOS';
+    list($flow, $configs) = request_flow_now($store, $request);
+    $tell = function ($i, $sender) use ($store, $configs, $nowMs) {
+        return function ($r) use ($store, $configs, $nowMs, $i, $sender) {
+            request_notify_step($store, $r, $i, isset($configs[$i]) ? $configs[$i] : null, $sender, $nowMs);
+        };
+    };
+    if ($action !== 'approve' && $action !== 'forward' && $comment === '') throw new RequestRefused(400, 'กรุณาระบุเหตุผล');
+    list($request, $record) = request_apply_record($request, $task, $action, $body);
+
+    if ($action === 'approve') {
+        // The summary texts change with what was recorded; the last Vendor step adds the Vendor Code to them
+        if ($record !== null || $task === 'vendor_approve') $request = request_apply_texts($request, $body, false);
+        $comment = $comment !== '' ? $comment : 'อนุมัติเรียบร้อย';
+        $request['steps'][$at] = request_signed($step, 'approved', $person, $user, $comment, $nowMs);
+        $next = flow_next($request['steps'], $flow === null ? null : $configs, $at);
+        if ($next < count($request['steps'])) {
+            $request['steps'][$next]['status'] = 'pending';
+            $request['currentStepIndex'] = $next;
+            $request['status'] = 'in_review';
+            return array($request, array($comment, $record), $tell($next, "$system (ส่งต่อจาก {$person['name']})"));
+        }
+        $request['status'] = 'approved';
+        return array($request, array($comment, $record), function ($r) use ($store, $user, $person, $system, $nowMs) {
+            if (request_is_mine($r, $user)) return;
+            $vm = rule_field($r, 'vendorMaster', array());
+            $code = rule_field(rule_field($vm, 'maker'), 'vendorCode');
+            if (!$code) $code = rule_field(rule_field(rule_field($vm, 'review'), 'setup'), 'vendorCode');
+            request_notify($store, $r, 'completed', rule_field($r, 'requestorEmail'), (string) rule_field($r, 'requestorName', ''),
+                "$system (อนุมัติขั้นสุดท้ายโดย {$person['name']})", is_string($code) && $code !== '' ? "อนุมัติเรียบร้อย · Vendor Code: $code" : 'อนุมัติเรียบร้อย', $nowMs);
+        });
+    }
+    if ($action === 'return') {
+        $request['steps'][$at] = request_signed($step, 'rejected', $person, $user, "ตีกลับ: $comment", $nowMs);
+        $request['status'] = 'returned';
+        return array($request, array($comment, $record), null);
+    }
+    if ($action === 'forward') {
+        $formId = rule_field($request, 'formId');
+        $form = is_string($formId) && $formId !== '' ? $store->get('menu_permissions', $formId) : null;
+        if ($form === null || empty($form['data']['requesterAddsSteps']) || !empty($form['data']['template'])) throw new RequestRefused(400, 'แบบฟอร์มนี้ส่งต่อไม่ได้');
+        $to = flow_active_employee($employees, rule_field($body, 'toEmployeeId'));
+        if ($to === null || rule_email(rule_field($to, 'email')) === '' || rule_email($to['email']) === rule_email(rule_field($step, 'approverEmail'))) {
+            throw new RequestRefused(400, 'กรุณาเลือกคนที่จะส่งต่อให้');
+        }
+        $forward = array('fromName' => $person['name'], 'fromEmail' => $person['email'], 'toName' => (string) rule_field($to, 'name', ''), 'toEmail' => $to['email'], 'reason' => $comment, 'at' => request_stamp($nowMs));
+        if (request_in_place($step, $user)) $forward['inPlace'] = true;
+        $forwards = isset($step['forwards']) && is_array($step['forwards']) ? $step['forwards'] : array();
+        // A step open to a whole department now belongs to the one person it was given to
+        unset($step['approverDepartmentId']);
+        $request['steps'][$at] = array_merge($step, array(
+            'approverName' => $forward['toName'], 'approverRole' => (string) rule_field($to, 'position', ''), 'approverEmail' => $to['email'],
+            'forwards' => array_merge($forwards, array($forward)),
+        ));
+        return array($request, array($comment, array('toName' => $forward['toName'], 'toEmail' => $forward['toEmail'])), $tell($at, "$system (ส่งต่อจาก {$person['name']})"));
+    }
+
+    // Only the head of accounting's step: turn down for good, or back to whoever keyed it in
+    if ($task !== 'vendor_approve') throw new RequestRefused(400, 'ขั้นนี้ทำรายการนี้ไม่ได้');
+    if ($action === 'decline') {
+        $request['steps'][$at] = request_signed($step, 'rejected', $person, $user, "ไม่อนุมัติ: $comment", $nowMs);
+        $request['status'] = 'rejected';
+        return array($request, array($comment, null), null);
+    }
+    foreach ($request['steps'] as $to => $s) {
+        if ($to >= $at || rule_field($s, 'task') !== 'vendor_review') continue;
+        $request['steps'] = flow_return_to($request['steps'], $at, $to, $comment);
+        $request['currentStepIndex'] = $to;
+        return array($request, array($comment, null), $tell($to, "{$person['name']} (ส่งกลับให้แก้ไข)"));
+    }
+    throw new RequestRefused(400, 'ขั้นนี้ทำรายการนี้ไม่ได้');
+}
+
+/** The requester sends a returned request again; same return value as request_decide(). */
+function request_resubmit($store, $id, $request, $body, $user, $person, $employees, $nowMs)
+{
+    $steps = $request['steps'];
+    $returnedAt = -1;
+    foreach ($steps as $i => $s) {
+        if ($returnedAt < 0 && rule_field($s, 'status') === 'rejected') $returnedAt = $i;
+    }
+    if ($returnedAt < 1) throw new RequestRefused(409, 'คำร้องนี้ไม่ได้ถูกตีกลับ', 'decided');
+
+    // The form as filled in now. The number, the date, the name and what others recorded are kept, except
+    // the Vendor checks that are made again on the changed data (Compliance looked at it once and stays)
+    $form = rule_field($body, 'form');
+    foreach (is_array($form) ? $form : array() as $key => $sent) {
+        if (!is_array($sent) || empty($request[$key]) || !in_array($key, array_column(request_templates(), 0), true)) throw new RequestRefused(400, 'แบบฟอร์มกับขั้นตอนไม่ตรงกัน');
+        $handled = request_handler_fields();
+        $keep = array_merge(array('docNo', 'refNo', 'date', 'requestDate', 'requestedBy'), isset($handled[$key]) ? array_diff($handled[$key], array('headCheck', 'review')) : array());
+        $request[$key] = array_merge(request_clean_form($key, $sent), array_intersect_key($request[$key], array_flip($keep)));
+    }
+    if (isset($body['attachments']) && is_array($body['attachments'])) {
+        $request['attachments'] = request_clean_attachments($body['attachments']);
+        if (!request_link_files($store, $request, $id, $user)) throw new RequestRefused(400, 'ไฟล์แนบไม่ถูกต้อง');
+    }
+    $request = request_apply_texts($request, $body, true);
+
+    // A request made on an older flow goes back to the step that sent it
+    list($flow, $configs) = request_flow_now($store, $request);
+    $start = flow_resubmit_start($flow, $returnedAt);
+    $steps = flow_resubmit($steps, $flow === null ? null : $configs, $start, $returnedAt, function ($i) use ($configs, $request, $employees) {
+        // Someone the requester picked on the form is not looked up again
+        return rule_field($configs[$i], 'approverType') === 'requester_picks' ? array() : flow_approver($configs[$i], (string) rule_field($request, 'requestorId', ''), $employees);
+    });
+    $note = request_text($body, 'comment');
+    $line = 'ส่งใหม่ ' . request_stamp($nowMs) . ($note !== '' ? ": $note" : '');
+    $first = (string) rule_field($steps[0], 'comment', '');
+    $steps[0]['comment'] = $first !== '' ? "$first\n$line" : $line;
+    $request['steps'] = $steps;
+    $request['status'] = 'in_review';
+    $request['currentStepIndex'] = $start;
+    return array($request, array($note, null), function ($r) use ($store, $configs, $start, $person, $nowMs) {
+        request_notify_step($store, $r, $start, isset($configs[$start]) ? $configs[$start] : null, "{$person['name']} (ส่งใหม่หลังแก้ไข)", $nowMs);
+    });
+}
+
+/** The work board column and the progress notes: nothing here changes what was decided. */
+function request_progress($request, $action, $body, $user, $person, $deptByEmail, $nowMs)
+{
+    $open = flow_is_open($request);
+    $notes = isset($request['progressUpdates']) && is_array($request['progressUpdates']) ? array_values($request['progressUpdates']) : array();
+    $entry = function ($text, $extra = array()) use ($person, $user, $nowMs) {
+        return array_merge(array('id' => 'pu-' . bin2hex(random_bytes(8)), 'text' => $text, 'by' => $person['name'], 'byEmail' => rule_email($user['email']), 'at' => request_stamp($nowMs)), $extra);
+    };
+    $denied = new RequestRefused(403, 'ไม่มีสิทธิ์ทำรายการนี้', 'not_yours');
+    if ($action !== 'progress_add' && !$open) throw new RequestRefused(403, 'คำร้องนี้ปิดแล้ว แก้ไขไม่ได้', 'closed');
+
+    if ($action === 'progress_edit' || $action === 'progress_delete') {
+        foreach ($notes as $i => $n) {
+            if (rule_field($n, 'id') !== rule_field($body, 'updateId')) continue;
+            if (!empty($n['system']) || (empty($user['isAdmin']) && rule_email(rule_field($n, 'byEmail')) !== rule_email($user['email']))) throw $denied;
+            if ($action === 'progress_delete') {
+                array_splice($notes, $i, 1);
+            } else {
+                if (request_text($body, 'text') === '') throw new RequestRefused(400, 'กรุณาพิมพ์ข้อความ');
+                $notes[$i] = array_merge($n, array('text' => request_text($body, 'text'), 'editedAt' => request_stamp($nowMs)));
+            }
+            $request['progressUpdates'] = $notes;
+            return $request;
+        }
+        throw new RequestRefused(404, 'ไม่พบบันทึกนี้');
+    }
+
+    if (empty($user['isAdmin']) && flow_may_act($request, $user) !== '' && !request_team_has_it($request, $user, $deptByEmail)) throw $denied;
+    if ($action === 'work_status') {
+        $labels = array('todo' => 'เตรียมดำเนินการ', 'doing' => 'กำลังดำเนินการ', 'waiting' => 'รอตรวจ/รอตอบกลับ', 'done' => 'เสร็จสิ้น');
+        $status = rule_field($body, 'workStatus');
+        if (!is_string($status) || !isset($labels[$status])) throw new RequestRefused(400, 'สถานะงานไม่ถูกต้อง');
+        $request['workStatus'] = $status;
+        $request['workStatusBy'] = $person['name'];
+        $request['workStatusAt'] = request_stamp($nowMs);
+        $notes[] = $entry("ย้ายไป \"{$labels[$status]}\"", array('system' => true));
+    } else {
+        if (request_text($body, 'text') === '') throw new RequestRefused(400, 'กรุณาพิมพ์ข้อความ');
+        $notes[] = $entry(request_text($body, 'text'));
+        $request['updatedAt'] = request_stamp($nowMs);
+    }
+    $request['progressUpdates'] = $notes;
+    return $request;
+}
+
+/**
+ * Keeps a refused try on record and, on a Vendor request, tells the head of accounting (once per person
+ * and step). The same click by the same person within a minute is a double click, not a try.
+ */
+function request_record_refused($store, $request, $user, $action, $stepIndex, $why, $nowMs)
+{
+    $steps = request_steps($request);
+    if (!isset($steps[$stepIndex])) $stepIndex = (int) rule_field($request, 'currentStepIndex', 0);
+    $email = rule_email($user['email']);
+    foreach (request_history($store, $request['id']) as $h) {
+        if ($h['action'] === $action && $h['stepIndex'] === $stepIndex && $h['byEmail'] === $email && $nowMs - $h['ms'] <= 60000) return;
+    }
+    $minute = (int) floor($nowMs / 60000);
+    request_history_add($store, $request, $user, 'refused', $stepIndex, "$action: $why", null, $nowMs, 'x-' . sha1(json_encode(array($request['id'], $stepIndex, $email, $action, $minute))));
+    $head = $steps ? end($steps) : null;
+    if (!request_is_vendor($request) || $head === null || rule_email(rule_field($head, 'approverEmail')) === $email) return;
+    $person = request_person($user, request_employees($store));
+    request_notify($store, $request, 'blocked', rule_field($head, 'approverEmail'), (string) rule_field($head, 'approverName', ''), "{$person['name']} ($email)",
+        'ระบบปฏิเสธการบันทึกผลที่ขั้น "' . rule_field($steps[$stepIndex], 'stepTitle', '') . '"', $nowMs, 'blocked-' . sha1(json_encode(array($request['id'], $stepIndex, $email))));
+}
+
+/** One action on a stored request, read and written in one transaction. Returns the stored row, or throws. */
+function request_act($store, $id, $body, $user, $nowMs)
+{
+    $action = $body['action'];
+    $decides = in_array($action, request_decisions(), true);
+    return $store->atomic(function () use ($store, $id, $body, $user, $nowMs, $action, $decides) {
+        $row = $store->get('requests', $id);
+        if ($row === null) throw new RequestRefused(404, 'ไม่พบคำร้อง');
+        $request = array_merge($row['data'], array('id' => $id));
+        $deptByEmail = departments_by_email($store);
+        $sees = request_can_see($request, $user, $deptByEmail);
+        // A refusal that stays on record; whoever may not see the request only learns that there is none
+        $refuse = function ($status, $message, $reason) use ($sees) {
+            $e = new RequestRefused($sees ? $status : 404, $sees ? $message : 'ไม่พบคำร้อง', $sees ? $reason : '');
+            $e->attempt = $reason;
+            return $e;
+        };
+        if ($decides) {
+            if ($sees && !is_int(rule_field($body, 'stepIndex'))) throw new RequestRefused(400, 'ไม่ได้ระบุขั้นของคำร้อง');
+            if (rule_field($body, 'stepIndex') !== (int) rule_field($request, 'currentStepIndex', -1) || flow_current_step($request) === null) {
+                throw $refuse(409, 'ขั้นนี้มีผลแล้ว หน้าจอแสดงข้อมูลล่าสุดแล้ว', 'decided');
+            }
+            $why = flow_may_act($request, $user);
+            $messages = array('not_yours' => 'ขั้นนี้ไม่ได้รอคุณดำเนินการ', 'self' => 'ผู้ขอทำขั้นของคำร้องตัวเองไม่ได้', 'duty' => 'คนบันทึกกับคนอนุมัติต้องเป็นคนละคน');
+            if ($why !== '') throw $refuse(403, isset($messages[$why]) ? $messages[$why] : 'ไม่มีสิทธิ์ทำรายการนี้', $why);
+        } elseif ($action === 'resubmit') {
+            if (!request_is_mine($request, $user)) throw $refuse(403, 'ส่งใหม่ได้เฉพาะผู้ยื่นคำร้อง', 'not_yours');
+            if (rule_field($request, 'status') !== 'returned') throw new RequestRefused(409, 'คำร้องนี้ไม่ได้ถูกตีกลับ หน้าจอแสดงข้อมูลล่าสุดแล้ว', 'decided');
+        } elseif (!$sees) {
+            throw new RequestRefused(404, 'ไม่พบคำร้อง');
+        }
+
+        $employees = request_employees($store);
+        $person = request_person($user, $employees);
+        if (!$decides && $action !== 'resubmit') {
+            $after = request_progress($request, $action, $body, $user, $person, $deptByEmail, $nowMs);
+            return $store->put('requests', array('id' => $id, 'data' => $after, 'sort_order' => $row['sort_order']), $row['updated_at']);
+        }
+        // Decided on what the person saw, never on something newer they have not read
+        if (!is_int(rule_field($body, 'expectedUpdatedAt'))) throw new RequestRefused(400, 'ข้อมูลไม่ครบ กรุณารีเฟรชหน้า');
+        if ($body['expectedUpdatedAt'] !== (int) $row['updated_at']) throw new StoreConflict($row);
+
+        list($after, $said, $alert) = $action === 'resubmit'
+            ? request_resubmit($store, $id, $request, $body, $user, $person, $employees, $nowMs)
+            : request_decide($store, $request, $action, $body, $user, $person, $employees, $nowMs);
+        $after['updatedAt'] = request_stamp($nowMs);
+        $after['access'] = request_access_after($request, $after);
+        $saved = $store->put('requests', array('id' => $id, 'data' => $after, 'sort_order' => $row['sort_order']), $row['updated_at']);
+        request_history_add($store, $after, $user, $action, (int) $request['currentStepIndex'], $said[0], $said[1], $nowMs);
+        request_close_alerts($store, $id, $action === 'approve' ? 'approved' : ($action === 'forward' ? 'forwarded' : 'rejected'));
+        if ($alert !== null) call_user_func($alert, $after);
+        return $saved;
+    });
+}
+
+/** One /api/requests call. $ctx as in data_handle(). Returns a reply array. */
+function requests_handle($method, $path, $query, $rawBody, $ctx)
+{
+    $store = $ctx['store'];
+    $user = current_user(array('store' => $store, 'config' => $ctx['config'], 'cookie' => $ctx['cookie'], 'nowMs' => $ctx['nowMs']));
+    if ($user === null) return reply(401, array('error' => 'กรุณาเข้าสู่ระบบ'));
+    if ($method !== 'GET' && !is_json_type(isset($ctx['content_type']) ? $ctx['content_type'] : '')) {
+        return reply(415, array('error' => 'Content-Type must be application/json'));
+    }
+    if (!preg_match('#^/api/requests/([^/]{1,100})/actions$#', $path, $m)) return reply(404, array('error' => 'Not found'));
+    if ($method !== 'POST') return reply(405, array('error' => 'Method not allowed'));
+
+    $id = rawurldecode($m[1]);
+    $body = json_body($rawBody);
+    $action = rule_field($body, 'action');
+    $known = array_merge(request_decisions(), array('resubmit', 'work_status', 'progress_add', 'progress_edit', 'progress_delete'));
+    if (!is_string($action) || !in_array($action, $known, true)) return reply(400, array('error' => 'unknown action'));
+    $out = function ($row) use ($store, $user) {
+        return data_row_out($row, $user, 'requests', departments_by_email($store));
+    };
+    try {
+        $row = request_act($store, $id, $body, $user, $ctx['nowMs']);
+    } catch (StoreConflict $e) {
+        return reply(409, array('error' => 'มีคนแก้ไขรายการนี้ไปก่อนแล้ว หน้าจอแสดงข้อมูลล่าสุดแล้ว กรุณาทำรายการอีกครั้ง', 'reason' => 'stale', 'current' => $e->current === null ? null : $out($e->current)));
+    } catch (RequestRefused $e) {
+        $now = $store->get('requests', $id);
+        if ($e->attempt !== '' && $now !== null) {
+            // On its own: what was refused has been rolled back, its trace must stay
+            $store->atomic(function () use ($store, $now, $id, $user, $action, $body, $e, $ctx) {
+                $step = $action === 'resubmit' ? 0 : rule_field($body, 'stepIndex');
+                request_record_refused($store, array_merge($now['data'], array('id' => $id)), $user, $action, is_int($step) ? $step : -1, $e->attempt, $ctx['nowMs']);
+            });
+        }
+        $answer = array('error' => $e->getMessage());
+        if ($e->reason !== '') $answer['reason'] = $e->reason;
+        if ($e->status === 409 && $now !== null) $answer['current'] = $out($now);
+        return reply($e->status, $answer);
+    }
+    // An approved Vendor Master Request joins the vendor register. The approval is already saved:
+    // a problem here must not make the web think it was not.
+    if ($action === 'approve' && request_is_vendor($row['data']) && rule_field($row['data'], 'status') === 'approved') {
+        try {
+            vendors_on_approved($store, $row['data']);
+        } catch (Throwable $e) {
+            log_line('vendor register not updated: ' . get_class($e));
+        }
+    }
+    return reply(200, array('row' => $out($row)));
 }

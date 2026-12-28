@@ -52,7 +52,7 @@ function flow_resubmit_start($workflow, $returnedAt)
 /** A step to be decided again: no signature, no comment. */
 function flow_unsigned($step, $status)
 {
-    unset($step['timestamp'], $step['digitalSignatureHash'], $step['comment']);
+    unset($step['timestamp'], $step['digitalSignatureHash'], $step['comment'], $step['inPlace']);
     $step['status'] = $status;
     return $step;
 }

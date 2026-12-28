@@ -27,21 +27,19 @@ function request_access_of($data)
 
 /**
  * `access` for $after: what $before had, plus every step that has been reached (not 'waiting') and
- * whoever handed a step on. $actingInPlace: an admin who signed someone else's step, not added (admins
- * see everything, and their department must not come along).
+ * whoever handed a step on. Someone marked inPlace (an admin deciding another person's step, set by
+ * requests_api.php) is not added: admins see everything, and their department must not come along.
  */
-function request_access_after($before, $after, $actingInPlace = '')
+function request_access_after($before, $after)
 {
     $access = request_access_of($before);
-    $skip = rule_email($actingInPlace);
     foreach (request_steps($after) as $i => $step) {
         if ($i === 0 || !is_array($step)) continue;
         foreach (isset($step['forwards']) && is_array($step['forwards']) ? $step['forwards'] : array() as $f) {
-            $access['emails'][] = rule_email(rule_field($f, 'fromEmail'));
+            if (empty($f['inPlace'])) $access['emails'][] = rule_email(rule_field($f, 'fromEmail'));
         }
         if (rule_field($step, 'status', 'waiting') === 'waiting') continue;
-        $email = rule_email(rule_field($step, 'approverEmail'));
-        if ($email !== $skip) $access['emails'][] = $email;
+        if (empty($step['inPlace'])) $access['emails'][] = rule_email(rule_field($step, 'approverEmail'));
         $dept = rule_field($step, 'approverDepartmentId');
         if (is_string($dept)) $access['departments'][] = $dept;
     }
