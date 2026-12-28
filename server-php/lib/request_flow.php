@@ -49,10 +49,11 @@ function flow_resubmit_start($workflow, $returnedAt)
     return !empty($workflow['resubmitFromFirstApprover']) ? min(1, $returnedAt) : $returnedAt;
 }
 
-/** A step to be decided again: no signature, no comment. */
+/** A step to be decided again: no signature, no comment. One an admin signed in someone's place waits on that person. */
 function flow_unsigned($step, $status)
 {
-    unset($step['timestamp'], $step['digitalSignatureHash'], $step['comment'], $step['inPlace']);
+    if (isset($step['inPlaceOf']) && is_array($step['inPlaceOf'])) $step = array_merge($step, $step['inPlaceOf']);
+    unset($step['timestamp'], $step['digitalSignatureHash'], $step['comment'], $step['inPlace'], $step['inPlaceOf']);
     $step['status'] = $status;
     return $step;
 }
@@ -88,7 +89,7 @@ function flow_return_to($steps, $from, $to, $reason)
 {
     foreach ($steps as $i => $step) {
         if ($i === $to) {
-            unset($step['approverDepartmentId']);
+            unset($step['approverDepartmentId'], $step['inPlaceOf']);
             $steps[$i] = array_merge(flow_unsigned($step, 'pending'), array('comment' => "ส่งกลับผู้บันทึก: $reason"));
         } elseif ($i > $to && $i <= $from) {
             unset($step['timestamp'], $step['digitalSignatureHash']);

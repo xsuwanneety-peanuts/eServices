@@ -80,31 +80,36 @@ export const RequestHistory: React.FC<{ request: DocumentRequest }> = ({ request
           ) : rows.length === 0 ? (
             <p className="text-slate-500">คำร้องนี้ส่งก่อนเริ่มเก็บประวัติทุกรอบ ดูผลล่าสุดของแต่ละขั้นด้านบน</p>
           ) : (
-            rounds.map(round => (
-              <section key={round} className="rounded-xl border border-slate-200">
-                <h5 className="px-3 py-2 font-bold text-slate-800 bg-slate-50 rounded-t-xl border-b border-slate-200">รอบที่ {round}</h5>
-                <ul className="divide-y divide-slate-100">
-                  {rows
-                    .filter(h => h.round === round)
-                    .map(h => (
-                      <li key={h.id} className="px-3 py-2 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${RESULT[h.action]?.tone ?? ''}`}>
-                            {RESULT[h.action]?.label ?? h.action}
-                          </span>
-                          <span className="font-semibold text-slate-800">{h.stepTitle}</span>
-                          <span className="ml-auto text-[11px] text-slate-500">{h.at}</span>
-                        </div>
-                        <p className="text-slate-600">
-                          {h.byName}
-                          {h.action === 'forward' && h.record?.toName ? ` → ${h.record.toName}` : ''}
-                        </p>
-                        {noteOf(h) && <p className="text-slate-700 whitespace-pre-line break-words">{noteOf(h)}</p>}
-                      </li>
-                    ))}
-                </ul>
-              </section>
-            ))
+            <>
+              {rows.some(h => h.imported) && (
+                <p className="text-slate-500">ส่วนที่เกิดก่อนเริ่มเก็บประวัติทุกรอบ มีเฉพาะผลล่าสุดของแต่ละขั้น</p>
+              )}
+              {rounds.map(round => (
+                <section key={round} className="rounded-xl border border-slate-200">
+                  <h5 className="px-3 py-2 font-bold text-slate-800 bg-slate-50 rounded-t-xl border-b border-slate-200">รอบที่ {round}</h5>
+                  <ul className="divide-y divide-slate-100">
+                    {rows
+                      .filter(h => h.round === round)
+                      .map(h => (
+                        <li key={h.id} className="px-3 py-2 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${RESULT[h.action]?.tone ?? ''}`}>
+                              {RESULT[h.action]?.label ?? h.action}
+                            </span>
+                            <span className="font-semibold text-slate-800">{h.stepTitle}</span>
+                            <span className="ml-auto text-[11px] text-slate-500">{h.at}</span>
+                          </div>
+                          <p className="text-slate-600">
+                            {h.byName}
+                            {h.action === 'forward' && h.record?.toName ? ` → ${h.record.toName}` : ''}
+                          </p>
+                          {noteOf(h) && <p className="text-slate-700 whitespace-pre-line break-words">{noteOf(h)}</p>}
+                        </li>
+                      ))}
+                  </ul>
+                </section>
+              ))}
+            </>
           )}
         </div>
       )}

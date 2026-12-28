@@ -664,6 +664,8 @@ export interface RequestHistoryRow {
   at: string;
   comment: string;
   record?: { toName?: string };
+  /** From before the history was kept: only the latest result of each step was known. */
+  imported?: boolean;
 }
 
 /** An open request as the dashboard gets it (GET /api/dashboard): where it waits, nobody's name. */

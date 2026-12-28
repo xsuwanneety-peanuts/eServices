@@ -94,12 +94,13 @@ function request_active_by_email($employees, $email)
 
 // ---------------------------------------------------------------- history and alerts
 
-/** Every history row of a request, oldest first. */
+/** Every history row of a request, oldest first (by when it happened: the upgrade adds earlier ones later). */
 function request_history($store, $requestId)
 {
     $rows = $store->find('request_history', 'request_id', $requestId);
     usort($rows, function ($a, $b) {
-        return $a['updated_at'] < $b['updated_at'] ? -1 : 1;
+        $when = array((float) rule_field($a['data'], 'ms', 0) - (float) rule_field($b['data'], 'ms', 0), $a['updated_at'] - $b['updated_at']);
+        return ($when[0] != 0 ? $when[0] : $when[1]) < 0 ? -1 : 1;
     });
     return array_map(function ($row) {
         return array_merge($row['data'], array('id' => $row['id']));
@@ -379,6 +380,12 @@ function request_team_has_it($request, $user, $deptByEmail)
     return false;
 }
 
+/** Whom a step waits on, to be put back when it is opened again (flow_unsigned). */
+function request_approver_of($step)
+{
+    return array_intersect_key($step, array_flip(array('approverName', 'approverRole', 'approverEmail', 'approverDepartmentId')));
+}
+
 /** An admin deciding a step that is neither theirs nor their department's. */
 function request_in_place($step, $user)
 {
@@ -391,7 +398,8 @@ function request_signed($step, $status, $person, $user, $comment, $nowMs)
 {
     $stamp = array('approved' => 'DIGI-STAMP', 'rejected' => 'DIGI-REJECT');
     $inPlace = request_in_place($step, $user);
-    unset($step['inPlace']);
+    $waitedOn = request_approver_of($step);
+    unset($step['inPlace'], $step['inPlaceOf']);
     $step = array_merge($step, array(
         'status' => $status,
         'approverName' => $person['name'],
@@ -402,7 +410,7 @@ function request_signed($step, $status, $person, $user, $comment, $nowMs)
         'digitalSignatureHash' => $stamp[$status] . '-' . (int) $nowMs . '-' . strtoupper($status) . '-' . $person['id'],
     ));
     // Their department must not get to see the request because of it (lib/request_access.php)
-    if ($inPlace) $step['inPlace'] = true;
+    if ($inPlace) $step = array_merge($step, array('inPlace' => true, 'inPlaceOf' => $waitedOn));
     return $step;
 }
 
@@ -732,15 +740,107 @@ function request_dashboard($store)
     return $out;
 }
 
+/** dd.mm.yyyy hh:mm (Thai time) as milliseconds, or null. */
+function request_stamp_ms($stamp)
+{
+    if (!is_string($stamp) || !preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4}) (\d{1,2}):(\d{2})/', $stamp, $m)) return null;
+    return (gmmktime((int) $m[4], (int) $m[5], 0, (int) $m[2], (int) $m[1], (int) $m[3]) - 7 * 3600) * 1000;
+}
+
+/**
+ * Puts what the steps of an older request still show into the history (rows marked 'imported'): sending it
+ * again clears those steps, and the results would be gone. Only the latest result of each step was ever
+ * kept. Returns false when there was nothing to add.
+ */
+function request_upgrade_history($store, $id, $request)
+{
+    $known = array();
+    foreach (request_history($store, $id) as $h) {
+        if ($h['action'] === 'submit') return false;
+        if (in_array($h['action'], request_decisions(), true)) $known[$h['stepIndex']] = true;
+    }
+    $rows = array();
+    $ms = 0;
+    $add = function ($i, $action, $name, $email, $at, $comment, $record) use ($id, $request, &$rows, &$ms) {
+        $time = request_stamp_ms($at);
+        $ms = max($ms, $time === null ? 0 : $time);
+        $row = array(
+            'requestId' => $id, 'round' => 1, 'stepIndex' => $i, 'stepTitle' => (string) rule_field($request['steps'][$i], 'stepTitle', ''),
+            'action' => $action, 'byEmail' => rule_email($email), 'byName' => (string) $name, 'at' => (string) $at, 'ms' => $ms,
+            'comment' => (string) $comment, 'imported' => true,
+        );
+        if ($record !== null) $row['record'] = $record;
+        $rows[] = $row;
+    };
+    foreach (request_steps($request) as $i => $step) {
+        $name = rule_field($step, 'approverName', '');
+        $email = rule_field($step, 'approverEmail', '');
+        $comment = (string) rule_field($step, 'comment', '');
+        if ($i === 0) {
+            $add(0, 'submit', rule_field($request, 'requestorName', $name), rule_field($request, 'requestorEmail', $email), rule_field($request, 'createdAt', ''), $comment, null);
+            continue;
+        }
+        if (isset($known[$i])) continue;
+        foreach (isset($step['forwards']) && is_array($step['forwards']) ? $step['forwards'] : array() as $f) {
+            $add($i, 'forward', rule_field($f, 'fromName', ''), rule_field($f, 'fromEmail', ''), rule_field($f, 'at', ''), rule_field($f, 'reason', ''), array('toName' => rule_field($f, 'toName', ''), 'toEmail' => rule_field($f, 'toEmail', '')));
+        }
+        $status = rule_field($step, 'status');
+        if (!in_array($status, array('approved', 'rejected'), true)) continue;
+        $action = $status === 'approved' ? 'approve' : (rule_field($request, 'status') === 'rejected' ? 'decline' : 'return');
+        $where = flow_record_field(rule_field($step, 'task'), $action);
+        $record = $where === null ? null : rule_field(rule_field($request, $where[0]), $where[1]);
+        $add($i, $action, $name, $email, rule_field($step, 'timestamp', ''), $action === 'approve' ? $comment : preg_replace('/^(ตีกลับ|ไม่อนุมัติ): /u', '', $comment), $record ? array($where[1] => $record) : null);
+    }
+    foreach ($rows as $n => $row) $store->put('request_history', array('id' => 'old-' . sha1(json_encode(array($id, $n))), 'data' => $row));
+    return count($rows) > 0;
+}
+
+/**
+ * Did an admin sign step $i of an older request in someone's place? Null when not; else whom it waited on
+ * (as request_approver_of()), or array() when nothing tells. $told: "request id/step title" => alert.
+ */
+function request_upgrade_in_place($store, $config, $request, $i, $employees, $told)
+{
+    $step = $request['steps'][$i];
+    $email = rule_email(rule_field($step, 'approverEmail'));
+    if ($email === '' || !in_array(rule_field($step, 'status'), array('approved', 'rejected'), true)) return null;
+    $signer = request_active_by_email($employees, $email);
+    if (rule_field($signer, 'role') !== 'system_admin' && !in_array($email, admin_emails($config), true)) return null;
+    $of = array();
+    $forwards = isset($step['forwards']) && is_array($step['forwards']) ? $step['forwards'] : array();
+    $alert = rule_field($request, 'id', '') . '/' . rule_field($step, 'stepTitle', '');
+    if (rule_field($step, 'approverDepartmentId')) {
+        $of = flow_approver(array('approverType' => 'department', 'approverDepartmentId' => $step['approverDepartmentId'], 'title' => rule_field($step, 'stepTitle', '')), '', $employees);
+    } elseif ($forwards) {
+        $last = end($forwards);
+        $of = array('approverName' => rule_field($last, 'toName', ''), 'approverRole' => '', 'approverEmail' => rule_field($last, 'toEmail', ''));
+    } elseif (isset($told[$alert])) {
+        $of = array('approverName' => rule_field($told[$alert], 'recipientName', ''), 'approverRole' => '', 'approverEmail' => rule_field($told[$alert], 'recipientEmail', ''));
+    } else {
+        list($flow, $configs) = request_flow_now($store, $request);
+        if ($flow !== null && rule_field($configs[$i], 'approverType') !== 'requester_picks') $of = request_approver_of(flow_approver($configs[$i], (string) rule_field($request, 'requestorId', ''), $employees));
+    }
+    $admin = array('email' => $email, 'isAdmin' => true, 'departmentId' => rule_field($signer, 'departmentId'));
+    return request_in_place($of, $admin) ? $of : null;
+}
+
 /**
  * Brings requests stored before the access rules under them (tools/upgrade-requests.php; safe to run again):
  * who each has reached, and its files tied to it. Until then only the requester and admins see one.
  * 'skipped': attached files that are missing, on another request, or not uploaded by the requester.
+ * 'history': requests whose earlier results were added to the history, which began with these rules.
+ * 'inPlace': steps an admin had signed in someone's place, so that the admin's department gets no access.
  */
-function requests_upgrade($store)
+function requests_upgrade($store, $config = array())
 {
-    return $store->atomic(function () use ($store) {
-        $count = array('requests' => 0, 'files' => 0, 'skipped' => 0);
+    return $store->atomic(function () use ($store, $config) {
+        $count = array('requests' => 0, 'files' => 0, 'skipped' => 0, 'history' => 0, 'inPlace' => 0);
+        $employees = request_employees($store);
+        $told = array();
+        foreach ($store->rows('notifications', 0) as $n) {
+            $n = $n['deleted'] ? array() : $n['data'];
+            if ($n && rule_field($n, 'kind', 'approval') === 'approval') $told[rule_field($n, 'requestId', '') . '/' . rule_field($n, 'stepTitle', '')] = $n;
+        }
         foreach ($store->rows('requests', 0) as $row) {
             if ($row['deleted']) continue;
             foreach (request_file_ids($row['data']) as $id) {
@@ -753,8 +853,17 @@ function requests_upgrade($store)
                 }
                 $count['files']++;
             }
+            if (request_upgrade_history($store, $row['id'], $row['data'])) $count['history']++;
             if (isset($row['data']['access'])) continue;
-            $row['data']['access'] = request_access_after(null, $row['data']);
+            $reached = array();
+            foreach (request_steps($row['data']) as $i => $step) {
+                $of = $i === 0 ? null : request_upgrade_in_place($store, $config, $row['data'], $i, $employees, $told);
+                if ($of === null) continue;
+                $row['data']['steps'][$i] = array_merge($step, array('inPlace' => true), $of ? array('inPlaceOf' => $of) : array());
+                if ($of) $reached[] = rule_email($of['approverEmail']);
+                $count['inPlace']++;
+            }
+            $row['data']['access'] = request_access_after(array('access' => array('emails' => $reached)), $row['data']);
             $store->put('requests', $row);
             $count['requests']++;
         }

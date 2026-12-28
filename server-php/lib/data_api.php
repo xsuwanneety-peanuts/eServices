@@ -125,7 +125,12 @@ function data_handle($method, $path, $query, $rawBody, $ctx)
             if (isset($made['error'])) return reply($made['status'], array('error' => $made['error']));
             return reply(200, array('row' => data_row_out($made['row'], $user, $table)));
         }
-        if (!data_can_write($table, $before, $after, $user)) return reply(403, array('error' => 'ไม่มีสิทธิ์แก้ไขรายการนี้'));
+        // Alerts are the server's. A tab opened before that still sends its own after each request: it is
+        // dropped without an error, which would look as if the request had not been sent
+        if ($table === 'notifications' && $current === null) return reply(200, array('row' => array('id' => $id, 'deleted' => true, 'updatedAt' => 0)));
+        if (!data_can_write($table, $before, $after, $user)) {
+            return reply(403, array('error' => $table === 'notifications' ? 'ระบบอัปเดตแล้ว กรุณารีเฟรชหน้า' : 'ไม่มีสิทธิ์แก้ไขรายการนี้'));
+        }
         $expected = isset($body['expectedUpdatedAt']) ? (int) $body['expectedUpdatedAt'] : null;
         $sort = isset($body['_order']) && is_numeric($body['_order']) ? (float) $body['_order'] : ($current ? $current['sort_order'] : null);
         try {

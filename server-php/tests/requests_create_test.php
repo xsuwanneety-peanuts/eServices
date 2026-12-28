@@ -313,8 +313,14 @@ test('notifications: the recipient marks one read, and nothing else', function (
     eq($put('head', array_merge($n, array('actionTaken' => 'approved'))), 403, 'another field');
     eq($put('head', array_merge($n, array('stepTitle' => 'x', 'read' => true))), 403, 'both');
     eq($put('head', array_merge(array('read' => true), $n, array('read' => true))), 200, 'read');
-    eq(da_call($w, 'head', 'PUT', '/api/data/notifications/new', array('data' => array('id' => 'new', 'recipientEmail' => 'head@x.co')))[0], 403, 'a new one');
-    eq(da_call($w, 'admin', 'PUT', '/api/data/notifications/new', array('data' => array('id' => 'new')))[0], 403, 'by an admin too');
+    // A tab opened before 2026-12-28 sends its own alert after every request: no error, and nothing kept
+    foreach (array('head', 'admin') as $who) {
+        list($status, $body) = da_call($w, $who, 'PUT', '/api/data/notifications/new', array('data' => array('id' => 'new', 'recipientEmail' => 'head@x.co')));
+        eq(array($status, $body['row']['id'], $body['row']['deleted']), array(200, 'new', true), $who);
+        eq($w[0]->get('notifications', 'new'), null);
+    }
+    list(, $body) = da_call($w, 'head', 'PUT', '/api/data/notifications/' . $n['id'], array('data' => array_merge($n, array('actionTaken' => 'approved'))));
+    eq($body['error'], 'ระบบอัปเดตแล้ว กรุณารีเฟรชหน้า');
 });
 
 test('forms: only an admin can use the layout of a standard form', function () {

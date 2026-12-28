@@ -1,5 +1,6 @@
 <?php
-// Brings requests stored before 2026-12-28 under the access rules: who may see each one, and its files.
+// Brings requests stored before 2026-12-28 under the access rules: who may see each one, its files,
+// and the results so far in its history.
 //   php tools/upgrade-requests.php
 //   docker compose exec -T app php tools/upgrade-requests.php
 // Until it has run, such a request is seen only by its requester and admins. Safe to run again.
@@ -12,9 +13,10 @@ if (PHP_SAPI !== 'cli') {
 require_once dirname(__DIR__) . '/lib/bootstrap.php';
 
 try {
-    $count = requests_upgrade(data_store(load_config()));
+    $config = load_config();
+    $count = requests_upgrade(data_store($config), $config);
 } catch (Throwable $e) {
     fwrite(STDERR, 'upgrade failed, nothing was changed: ' . get_class($e) . "\n");
     exit(1);
 }
-echo "requests: {$count['requests']} updated, files: {$count['files']} tied, {$count['skipped']} skipped\n";
+echo "requests: {$count['requests']} updated, files: {$count['files']} tied, {$count['skipped']} skipped, history: {$count['history']} filled in, signed in someone's place: {$count['inPlace']}\n";

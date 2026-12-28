@@ -204,6 +204,35 @@ test('actions: an admin in someone\'s place signs with their own name and brings
     eq(da_ids(da_changes($w, 'a')[1], 'requests'), array(), 'the admin\'s department sees nothing');
 });
 
+test('actions: sent back by an admin in someone\'s place, it returns to that person', function () {
+    $w = rq_world();
+    $row = $w[0]->get('employees', 'e-it2');
+    $row['data']['role'] = 'system_admin';
+    $w[0]->put('employees', $row);
+    $again = function ($id, $who) use ($w) {
+        eq(rq_act($w, 'it2', $id, 'return', array('comment' => 'แก้ชื่อ'))[0], 200);
+        eq(rq_act($w, $who, $id, 'resubmit')[0], 200);
+        return rq_row($w, $id);
+    };
+    rq_put($w, 'b', 'r1', rq_memo(array('mate@x.co', 'dir@x.co')));
+    $d = $again('r1', 'b');
+    eq(array($d['steps'][1]['approverEmail'], $d['steps'][1]['approverName'], $d['steps'][1]['comment']), array('mate@x.co', 'MATE', 'ตีกลับครั้งก่อน: แก้ชื่อ'));
+    ok(!isset($d['steps'][1]['inPlace']) && !isset($d['steps'][1]['inPlaceOf']));
+    ok(!in_array('it2@x.co', $d['access']['emails'], true));
+    eq(da_ids(da_changes($w, 'a')[1], 'requests'), array(), 'the admin\'s department sees nothing');
+    eq(array_column(rq_notes($w, 'r1', 'approval', true), 'recipientEmail'), array('mate@x.co'));
+    eq(rq_act($w, 'mate', 'r1', 'approve')[0], 200);
+    // A step open to a team goes back to the team
+    rq_put($w, 'a', 'r2', rq_vendor());
+    $row = $w[0]->get('workflows', 'w-vendor');
+    unset($row['data']['resubmitFromFirstApprover']);
+    $w[0]->put('workflows', $row);
+    eq(rq_act($w, 'head', 'r2', 'approve', rq_record(1))[0], 200);
+    $d = $again('r2', 'a');
+    eq(array($d['steps'][2]['approverEmail'], $d['steps'][2]['approverDepartmentId']), array('', 'compliance_legal'));
+    eq(rq_act($w, 'comp', 'r2', 'approve', rq_record(2))[0], 200);
+});
+
 test('actions: two teammates approve at once: one result', function () {
     $w = rq_vendor_at(3);
     $seen = array('stepIndex' => 3, 'expectedUpdatedAt' => $w[0]->get('requests', 'r1')['updated_at']);
