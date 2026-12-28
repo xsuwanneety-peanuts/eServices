@@ -10,7 +10,7 @@ import { DraftNotice, SaveDraftButton, useFormDraft } from './FormDraft';
 
 /** Fill in and send an internal memorandum (บันทึกภายใน). */
 export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () => void }> = ({ form, onClose }) => {
-  const { workflows, employees, currentUser, requests, createNewRequest } = useApp();
+  const { workflows, employees, currentUser, requests, createNewRequest, saving } = useApp();
   const workflow = workflows.find(w => w.id === form.workflowId);
   // Signature boxes after the author's own, in signing order
   const approvalSteps = (workflow?.steps ?? []).filter(step => step.approverType !== 'requester');
@@ -34,7 +34,7 @@ export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () 
     .filter(e => e.id !== currentUser.id && !e.disabled)
     .sort((a, b) => a.name.localeCompare(b.name, 'th'));
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!workflow) return setError('แบบฟอร์มนี้ยังไม่มีขั้นตอนอนุมัติ กรุณาติดต่อผู้ดูแลระบบ');
     if (!to.trim()) return setError('กรุณากรอก "เรียน"');
@@ -44,7 +44,7 @@ export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () 
     const unpicked = approvalSteps.find(step => step.approverType === 'requester_picks' && !picked[step.id]);
     if (unpicked) return setError(`กรุณาเลือกผู้ลงนามในช่อง "${unpicked.title}"`);
 
-    createNewRequest(
+    const sent = await createNewRequest(
       {
         title: subject.trim(),
         category: form.menuName,
@@ -57,6 +57,8 @@ export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () 
       },
       picked
     );
+    // Refused: the form stays open with what was filled in
+    if (!sent) return;
     draft.sent();
     onClose();
   };
@@ -78,6 +80,7 @@ export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () 
     >
       <form
         onSubmit={handleSubmit}
+        inert={saving}
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col max-h-[94vh]"
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">

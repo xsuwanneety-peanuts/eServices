@@ -10,7 +10,7 @@ import { AlertTriangle, ArrowRight, Forward, UserRound } from 'lucide-react';
  * changes, and the hand-over with its reason is kept in the approval history.
  */
 export const ForwardPanel: React.FC<{ request: DocumentRequest; onCancel: () => void }> = ({ request, onCancel }) => {
-  const { employees, departments, currentUser, forwardRequest } = useApp();
+  const { employees, departments, currentUser, forwardRequest, saving } = useApp();
   const step = request.steps[request.currentStepIndex];
 
   const [deptId, setDeptId] = useState<DepartmentId>(currentUser.departmentId);
@@ -31,11 +31,10 @@ export const ForwardPanel: React.FC<{ request: DocumentRequest; onCancel: () => 
   // Teammates first: handing work to someone in your own team is the common case
   const teammates = candidates.filter(e => e.departmentId === currentUser.departmentId).slice(0, 6);
 
-  const submit = () => {
+  const submit = async () => {
     if (!chosen) return setError('กรุณาเลือกคนที่จะส่งต่อให้');
     if (!reason.trim()) return setError('กรุณาเขียนเหตุผล หรือสิ่งที่ฝากถึงผู้รับ');
-    forwardRequest(request.id, chosen.id, reason.trim());
-    onCancel();
+    if (await forwardRequest(request.id, chosen.id, reason.trim())) onCancel();
   };
 
   const inputClass =
@@ -44,7 +43,7 @@ export const ForwardPanel: React.FC<{ request: DocumentRequest; onCancel: () => 
   if (!step) return null;
 
   return (
-    <div className="p-4 rounded-xl border-2 border-indigo-200 bg-indigo-50/40 space-y-3 text-xs">
+    <div inert={saving} className="p-4 rounded-xl border-2 border-indigo-200 bg-indigo-50/40 space-y-3 text-xs inert:opacity-60">
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-bold text-indigo-950 flex items-center gap-1.5">

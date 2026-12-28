@@ -1,0 +1,1424 @@
+{
+ "departments": {
+  "compliance_legal": "Office of the President, Compliance & Legal",
+  "new_venture": "New Venture, Business Dev & Partnership",
+  "it": "Information Technology",
+  "sales": "Sales & Intermediary Distribution",
+  "underwriting": "Underwriting (Non-Motor)",
+  "claims": "Claims (Motor & Non-Motor)",
+  "finance_invest": "Finance & Investment",
+  "accounting_tax": "Accounting, Taxation, FP&A and Actuary",
+  "admin_procure": "Administrative & Procurement",
+  "hr": "Human Resources"
+ },
+ "cases": [
+  {
+   "name": "skips a check-once step already signed",
+   "fn": "next",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ],
+    1
+   ],
+   "expected": 3
+  },
+  {
+   "name": "does not skip a check-once step sent back",
+   "fn": "next",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "rejected"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ],
+    1
+   ],
+   "expected": 2
+  },
+  {
+   "name": "step count after the last step",
+   "fn": "next",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff@x",
+      "approverRole": "r",
+      "approverEmail": "staff@x",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ],
+    4
+   ],
+   "expected": 5
+  },
+  {
+   "name": "next step without a flow",
+   "fn": "next",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    null,
+    1
+   ],
+   "expected": 2
+  },
+  {
+   "name": "starts at the first approver",
+   "fn": "start",
+   "args": [
+    {
+     "resubmitFromFirstApprover": true
+    },
+    4
+   ],
+   "expected": 1
+  },
+  {
+   "name": "starts at step 0 when that sent it back",
+   "fn": "start",
+   "args": [
+    {
+     "resubmitFromFirstApprover": true
+    },
+    0
+   ],
+   "expected": 0
+  },
+  {
+   "name": "starts where it was sent back: no flow",
+   "fn": "start",
+   "args": [
+    null,
+    3
+   ],
+   "expected": 3
+  },
+  {
+   "name": "starts where it was sent back: plain flow",
+   "fn": "start",
+   "args": [
+    {},
+    2
+   ],
+   "expected": 2
+  },
+  {
+   "name": "sent back by the head of accounting",
+   "fn": "resubmit",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff",
+      "approverRole": "r",
+      "approverEmail": "staff",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "x@x",
+      "approverRole": "r",
+      "approverEmail": "x@x",
+      "status": "rejected",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ตีกลับ: เลขบัญชีผิด",
+      "digitalSignatureHash": "HASH-4"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ],
+    1,
+    4,
+    {
+     "1": {
+      "approverName": "fresh-1",
+      "approverEmail": "head@x"
+     },
+     "2": {
+      "approverName": "fresh-2",
+      "approverEmail": ""
+     },
+     "3": {
+      "approverName": "fresh-3",
+      "approverEmail": "",
+      "approverDepartmentId": "accounting_tax"
+     },
+     "4": {
+      "approverName": "fresh-4",
+      "approverEmail": ""
+     }
+    }
+   ],
+   "expected": [
+    {
+     "stepIndex": 0,
+     "stepTitle": "ผู้ขอ",
+     "approverName": "req",
+     "approverRole": "r",
+     "approverEmail": "req",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-0"
+    },
+    {
+     "stepIndex": 1,
+     "stepTitle": "หัวหน้าแผนก",
+     "approverName": "fresh-1",
+     "approverRole": "r",
+     "approverEmail": "head@x",
+     "status": "pending"
+    },
+    {
+     "stepIndex": 2,
+     "stepTitle": "Compliance",
+     "approverName": "comp",
+     "approverRole": "r",
+     "approverEmail": "comp",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-2"
+    },
+    {
+     "stepIndex": 3,
+     "stepTitle": "เจ้าหน้าที่บัญชี",
+     "approverName": "fresh-3",
+     "approverRole": "r",
+     "approverEmail": "",
+     "status": "waiting",
+     "approverDepartmentId": "accounting_tax"
+    },
+    {
+     "stepIndex": 4,
+     "stepTitle": "หัวหน้าบัญชี",
+     "approverName": "fresh-4",
+     "approverRole": "r",
+     "approverEmail": "",
+     "status": "waiting",
+     "comment": "ตีกลับครั้งก่อน: เลขบัญชีผิด"
+    }
+   ]
+  },
+  {
+   "name": "sent back by Compliance",
+   "fn": "resubmit",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "x@x",
+      "approverRole": "r",
+      "approverEmail": "x@x",
+      "status": "rejected",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ตีกลับ: ไม่มีหนังสือรับรอง",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ],
+    1,
+    2,
+    {
+     "1": {
+      "approverName": "fresh-1",
+      "approverEmail": "head@x"
+     },
+     "2": {
+      "approverName": "fresh-2",
+      "approverEmail": ""
+     },
+     "3": {
+      "approverName": "fresh-3",
+      "approverEmail": "",
+      "approverDepartmentId": "accounting_tax"
+     },
+     "4": {
+      "approverName": "fresh-4",
+      "approverEmail": ""
+     }
+    }
+   ],
+   "expected": [
+    {
+     "stepIndex": 0,
+     "stepTitle": "ผู้ขอ",
+     "approverName": "req",
+     "approverRole": "r",
+     "approverEmail": "req",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-0"
+    },
+    {
+     "stepIndex": 1,
+     "stepTitle": "หัวหน้าแผนก",
+     "approverName": "fresh-1",
+     "approverRole": "r",
+     "approverEmail": "head@x",
+     "status": "pending"
+    },
+    {
+     "stepIndex": 2,
+     "stepTitle": "Compliance",
+     "approverName": "fresh-2",
+     "approverRole": "r",
+     "approverEmail": "",
+     "status": "waiting",
+     "comment": "ตีกลับครั้งก่อน: ไม่มีหนังสือรับรอง"
+    },
+    {
+     "stepIndex": 3,
+     "stepTitle": "เจ้าหน้าที่บัญชี",
+     "approverName": "ทีม",
+     "approverRole": "r",
+     "approverEmail": "",
+     "status": "waiting"
+    },
+    {
+     "stepIndex": 4,
+     "stepTitle": "หัวหน้าบัญชี",
+     "approverName": "ทีม",
+     "approverRole": "r",
+     "approverEmail": "",
+     "status": "waiting"
+    }
+   ]
+  },
+  {
+   "name": "back to the step that sent it",
+   "fn": "resubmit",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "x@x",
+      "approverRole": "r",
+      "approverEmail": "x@x",
+      "status": "rejected",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ตีกลับ: แก้ชื่อ",
+      "digitalSignatureHash": "HASH-3"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ],
+    3,
+    3,
+    {
+     "1": {
+      "approverName": "fresh-1",
+      "approverEmail": "head@x"
+     },
+     "2": {
+      "approverName": "fresh-2",
+      "approverEmail": ""
+     },
+     "3": {
+      "approverName": "fresh-3",
+      "approverEmail": "",
+      "approverDepartmentId": "accounting_tax"
+     },
+     "4": {
+      "approverName": "fresh-4",
+      "approverEmail": ""
+     }
+    }
+   ],
+   "expected": [
+    {
+     "stepIndex": 0,
+     "stepTitle": "ผู้ขอ",
+     "approverName": "req",
+     "approverRole": "r",
+     "approverEmail": "req",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-0"
+    },
+    {
+     "stepIndex": 1,
+     "stepTitle": "หัวหน้าแผนก",
+     "approverName": "head",
+     "approverRole": "r",
+     "approverEmail": "head",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-1"
+    },
+    {
+     "stepIndex": 2,
+     "stepTitle": "Compliance",
+     "approverName": "comp",
+     "approverRole": "r",
+     "approverEmail": "comp",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-2"
+    },
+    {
+     "stepIndex": 3,
+     "stepTitle": "เจ้าหน้าที่บัญชี",
+     "approverName": "x@x",
+     "approverRole": "r",
+     "approverEmail": "x@x",
+     "status": "pending",
+     "comment": "ตีกลับครั้งก่อน: แก้ชื่อ"
+    },
+    {
+     "stepIndex": 4,
+     "stepTitle": "หัวหน้าบัญชี",
+     "approverName": "ทีม",
+     "approverRole": "r",
+     "approverEmail": "",
+     "status": "waiting"
+    }
+   ]
+  },
+  {
+   "name": "back to the maker",
+   "fn": "return_to",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff@x",
+      "approverRole": "r",
+      "approverEmail": "staff@x",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "boss@x",
+      "status": "pending"
+     }
+    ],
+    4,
+    3,
+    "Vendor Code ผิด"
+   ],
+   "expected": [
+    {
+     "stepIndex": 0,
+     "stepTitle": "ผู้ขอ",
+     "approverName": "req",
+     "approverRole": "r",
+     "approverEmail": "req",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-0"
+    },
+    {
+     "stepIndex": 1,
+     "stepTitle": "หัวหน้าแผนก",
+     "approverName": "head",
+     "approverRole": "r",
+     "approverEmail": "head",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-1"
+    },
+    {
+     "stepIndex": 2,
+     "stepTitle": "Compliance",
+     "approverName": "comp",
+     "approverRole": "r",
+     "approverEmail": "comp",
+     "status": "approved",
+     "timestamp": "25.12.2026 10:00",
+     "comment": "ok",
+     "digitalSignatureHash": "HASH-2"
+    },
+    {
+     "stepIndex": 3,
+     "stepTitle": "เจ้าหน้าที่บัญชี",
+     "approverName": "staff@x",
+     "approverRole": "r",
+     "approverEmail": "staff@x",
+     "status": "pending",
+     "comment": "ส่งกลับผู้บันทึก: Vendor Code ผิด"
+    },
+    {
+     "stepIndex": 4,
+     "stepTitle": "หัวหน้าบัญชี",
+     "approverName": "ทีม",
+     "approverRole": "r",
+     "approverEmail": "boss@x",
+     "status": "waiting"
+    }
+   ]
+  },
+  {
+   "name": "same steps as the flow",
+   "fn": "matches",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1",
+      "task": "vendor_head_check"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2",
+      "task": "vendor_compliance"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff@x",
+      "approverRole": "r",
+      "approverEmail": "staff@x",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3",
+      "task": "vendor_review"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting",
+      "task": "vendor_approve"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก",
+      "task": "vendor_head_check"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal",
+      "task": "vendor_compliance"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax",
+      "task": "vendor_review"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี",
+      "task": "vendor_approve"
+     }
+    ]
+   ],
+   "expected": true
+  },
+  {
+   "name": "step 0 task is not compared",
+   "fn": "matches",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff@x",
+      "approverRole": "r",
+      "approverEmail": "staff@x",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ",
+      "task": "acceptance"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ]
+   ],
+   "expected": true
+  },
+  {
+   "name": "older flow: another count",
+   "fn": "matches",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff@x",
+      "approverRole": "r",
+      "approverEmail": "staff@x",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ]
+   ],
+   "expected": false
+  },
+  {
+   "name": "older flow: another task",
+   "fn": "matches",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff@x",
+      "approverRole": "r",
+      "approverEmail": "staff@x",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3",
+      "task": "vendor_maker"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    [
+     {
+      "id": "s0",
+      "stepIndex": 0,
+      "title": "ผู้ขอ"
+     },
+     {
+      "id": "s1",
+      "stepIndex": 1,
+      "title": "หัวหน้าแผนก"
+     },
+     {
+      "id": "s2",
+      "stepIndex": 2,
+      "title": "Compliance",
+      "checkOnce": true,
+      "approverDepartmentId": "compliance_legal"
+     },
+     {
+      "id": "s3",
+      "stepIndex": 3,
+      "title": "เจ้าหน้าที่บัญชี",
+      "approverDepartmentId": "accounting_tax"
+     },
+     {
+      "id": "s4",
+      "stepIndex": 4,
+      "title": "หัวหน้าบัญชี"
+     }
+    ]
+   ],
+   "expected": false
+  },
+  {
+   "name": "no flow",
+   "fn": "matches",
+   "args": [
+    [
+     {
+      "stepIndex": 0,
+      "stepTitle": "ผู้ขอ",
+      "approverName": "req",
+      "approverRole": "r",
+      "approverEmail": "req",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-0"
+     },
+     {
+      "stepIndex": 1,
+      "stepTitle": "หัวหน้าแผนก",
+      "approverName": "head",
+      "approverRole": "r",
+      "approverEmail": "head",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-1"
+     },
+     {
+      "stepIndex": 2,
+      "stepTitle": "Compliance",
+      "approverName": "comp",
+      "approverRole": "r",
+      "approverEmail": "comp",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-2"
+     },
+     {
+      "stepIndex": 3,
+      "stepTitle": "เจ้าหน้าที่บัญชี",
+      "approverName": "staff@x",
+      "approverRole": "r",
+      "approverEmail": "staff@x",
+      "status": "approved",
+      "timestamp": "25.12.2026 10:00",
+      "comment": "ok",
+      "digitalSignatureHash": "HASH-3"
+     },
+     {
+      "stepIndex": 4,
+      "stepTitle": "หัวหน้าบัญชี",
+      "approverName": "ทีม",
+      "approverRole": "r",
+      "approverEmail": "",
+      "status": "waiting"
+     }
+    ],
+    null
+   ],
+   "expected": false
+  }
+ ]
+}

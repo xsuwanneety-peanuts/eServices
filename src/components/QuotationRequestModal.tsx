@@ -46,7 +46,7 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
   form,
   onClose,
 }) => {
-  const { workflows, employees, currentUser, requests, createNewRequest } = useApp();
+  const { workflows, employees, currentUser, requests, createNewRequest, saving } = useApp();
   const workflow = workflows.find(w => w.id === form.workflowId);
   const signerStep = workflow?.steps.find(step => step.approverType === 'requester_picks');
 
@@ -95,7 +95,7 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
     onClose();
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     const required: [keyof Fields, string][] = [
       ['insured', 'ผู้เอาประกันภัย'],
@@ -125,7 +125,7 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
       docNo: '',
       date: '',
     };
-    createNewRequest(
+    const sent = await createNewRequest(
       {
         category: form.menuName,
         // A shared form: the request belongs to the requester's own department
@@ -139,6 +139,8 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
       },
       { [signerStep.id]: signerId }
     );
+    // Refused: the form stays open with what was filled in
+    if (!sent) return;
     draft.sent();
     onClose();
   };
@@ -164,6 +166,7 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
     >
       <form
         onSubmit={handleSubmit}
+        inert={saving}
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col max-h-[94vh]"
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">

@@ -37,6 +37,7 @@ export const NewRequestModal: React.FC = () => {
     setSelectedItRequestCategory,
     workflows,
     createNewRequest,
+    saving,
     setActiveRequestId,
     employees,
     showToast,
@@ -443,7 +444,7 @@ export const NewRequestModal: React.FC = () => {
     return wf || workflows[0];
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       showToast('กรุณากรอกหัวเรื่องคำขอ', 'warning');
@@ -451,7 +452,7 @@ export const NewRequestModal: React.FC = () => {
     }
 
     const wf = matchedWorkflow();
-    const created = createNewRequest({
+    const created = await createNewRequest({
       title: title.trim(),
       category: currentCategoryConfig.title,
       departmentId: 'it',
@@ -466,6 +467,8 @@ export const NewRequestModal: React.FC = () => {
       workflowId: wf.id,
     });
 
+    // Refused: the form stays open with what was filled in
+    if (!created) return;
     setIsNewRequestModalOpen(false);
     setActiveRequestId(created.id);
   };
@@ -496,7 +499,7 @@ export const NewRequestModal: React.FC = () => {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4.5 text-xs sm:text-sm">
+        <form onSubmit={handleSubmit} inert={saving} className="p-6 overflow-y-auto space-y-4.5 text-xs sm:text-sm">
           {/* Section 1: ประเภทคำขอ (5 IT Forms replacing ITIL) */}
           <div>
             <div className="flex items-center justify-between mb-2">

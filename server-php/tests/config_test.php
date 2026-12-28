@@ -55,3 +55,12 @@ test('config: the database settings come from the environment too', function () 
     eq($config['DB_PASS'], 'p');
     eq($config['DB_TRUST_CERT'], '1', 'trust the server certificate unless told not to');
 });
+
+test('bootstrap: loads every file in lib', function () {
+    // The tests load lib/*.php by themselves, so a file missing from the list only fails on the server
+    $source = file_get_contents(dirname(__DIR__) . '/lib/bootstrap.php');
+    foreach (glob(dirname(__DIR__) . '/lib/*.php') as $file) {
+        $name = basename($file, '.php');
+        if ($name !== 'bootstrap') ok(strpos($source, "'$name'") !== false, $name);
+    }
+});

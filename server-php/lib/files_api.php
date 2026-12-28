@@ -3,8 +3,9 @@
 // (DATA_DIR/files/<id>) instead of Firestore chunks (Task 3). Session required.
 //   POST   /api/files  multipart: file, ownerKind (request|article), ownerId  -> {id, name, size, type}
 //   GET    /api/files/{id}   -> the bytes (attachment)
-//   DELETE /api/files/{id}   -> {ok}   (whoever uploaded it, or an admin)
-// Who may read (firestore.rules requestFiles/kbFiles): request files every signed-in person; article
+//   DELETE /api/files/{id}   -> {ok}   (whoever uploaded it, or an admin; never once it was sent with a request)
+// Who may read: a request's files whoever may see the request (lib/request_access.php), and only the
+// uploader or an admin while it is not sent; article
 // files whoever may read the article, every signed-in person while not yet tied to one, and only the
 // uploader or an admin when the article is gone. Uploads need the X-DeskOS header, which a form on
 // another site cannot send. Never logs names or contents.
@@ -22,11 +23,48 @@ function files_can_read($store, $file, $user)
 {
     if (!empty($user['isAdmin'])) return true;
     if (rule_email(rule_field($file, 'uploadedBy', '')) === rule_email($user['email'])) return true;
-    if (rule_field($file, 'ownerKind') === 'request') return true;
     $ownerId = (string) rule_field($file, 'ownerId', '');
+    if (rule_field($file, 'ownerKind') === 'request') {
+        // Not sent yet (a draft's): nobody else's business
+        $request = $ownerId === '' ? null : $store->get('requests', $ownerId);
+        return $request !== null && request_can_see($request['data'], $user, departments_by_email($store));
+    }
     if ($ownerId === '') return true;
     $article = $store->get('kb_articles', $ownerId);
     return $article !== null && data_can_read('kb_articles', $article['data'], $user);
+}
+
+/** The stored files a request refers to (older attachments have a name only). */
+function request_file_ids($data)
+{
+    $ids = array();
+    foreach (isset($data['attachments']) && is_array($data['attachments']) ? $data['attachments'] : array() as $a) {
+        if (is_array($a) && isset($a['id']) && is_string($a['id']) && $a['id'] !== '') $ids[] = $a['id'];
+    }
+    return array_values(array_unique($ids));
+}
+
+/**
+ * Ties the files of a request being sent to it. Only files $user uploaded and has not sent yet, or that
+ * this request already has: with someone else's file id nobody can read that file through their own request.
+ * False (and nothing tied) when any file is not one of those.
+ */
+function request_link_files($store, $data, $requestId, $user)
+{
+    $new = array();
+    foreach (request_file_ids($data) as $id) {
+        $row = strlen($id) > 100 ? null : $store->get('files', $id);
+        if ($row === null || rule_field($row['data'], 'ownerKind') !== 'request') return false;
+        $owner = (string) rule_field($row['data'], 'ownerId', '');
+        if ($owner === $requestId) continue;
+        if ($owner !== '' || rule_email(rule_field($row['data'], 'uploadedBy')) !== rule_email($user['email'])) return false;
+        $new[] = $row;
+    }
+    foreach ($new as $row) {
+        $row['data']['ownerId'] = $requestId;
+        $store->put('files', $row);
+    }
+    return true;
 }
 
 /**
@@ -62,7 +100,8 @@ function files_handle($method, $path, $req, $ctx)
             'size' => (int) $file['size'],
             'type' => $type,
             'ownerKind' => $kind,
-            'ownerId' => isset($fields['ownerId']) ? mb_substr((string) $fields['ownerId'], 0, 100) : '',
+            // A request's files are tied to it by the server when it is sent (request_link_files)
+            'ownerId' => $kind === 'article' && isset($fields['ownerId']) ? mb_substr((string) $fields['ownerId'], 0, 100) : '',
             'uploadedBy' => $user['email'],
             'path' => $id,
             'createdAt' => gmdate('c', (int) floor($ctx['nowMs'] / 1000)),
@@ -90,6 +129,9 @@ function files_handle($method, $path, $req, $ctx)
     }
 
     if ($method === 'DELETE') {
+        if (rule_field($file, 'ownerKind') === 'request' && (string) rule_field($file, 'ownerId', '') !== '') {
+            return reply(403, array('error' => 'ไฟล์นี้ส่งไปกับคำร้องแล้ว ลบไม่ได้'));
+        }
         if (empty($user['isAdmin']) && rule_email($file['uploadedBy']) !== rule_email($user['email'])) {
             return reply(403, array('error' => 'ไม่มีสิทธิ์ลบไฟล์นี้'));
         }

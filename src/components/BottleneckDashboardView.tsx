@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, FileText, FolderKanban, Inbox, LayoutDashboard, TrendingUp } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DeptIcon } from './DeptIcon';
+import { DashboardRequest } from '../types';
+import { serverJson } from '../utils/serverApi';
 import { bottleneckStats, DeptStat, UNKNOWN_DEPT } from '../utils/dashboardStats';
 
 // แดชบอร์ด: which department open requests are waiting at, and each department's unfinished projects.
@@ -39,9 +41,31 @@ const Kpi: React.FC<{ label: string; value: React.ReactNode; unit?: string; icon
 );
 
 export const BottleneckDashboardView: React.FC = () => {
-  const { requests, teamTasks, employees, departments } = useApp();
-  const stats = useMemo(() => bottleneckStats(requests, teamTasks, employees), [requests, teamTasks, employees]);
+  const { teamTasks, departments } = useApp();
+  const [requests, setRequests] = useState<DashboardRequest[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const stats = useMemo(() => bottleneckStats(requests ?? [], teamTasks), [requests, teamTasks]);
   const [picked, setPicked] = useState<string | null>(null);
+
+  // Company-wide numbers come from their own call: the requests themselves are not sent to everyone here
+  useEffect(() => {
+    let gone = false;
+    const load = () =>
+      serverJson<{ requests: DashboardRequest[] }>('GET', '/api/dashboard')
+        .then(answer => {
+          if (gone) return;
+          setRequests(answer.requests);
+          setFailed(false);
+        })
+        .catch(() => !gone && setFailed(true));
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      gone = true;
+      window.clearInterval(timer);
+    };
+  }, [attempt]);
 
   const nameOf = (id: DeptStat['deptId']) =>
     id === UNKNOWN_DEPT ? UNKNOWN_NAME : departments.find(d => d.id === id)?.nameEn ?? id;
@@ -49,12 +73,32 @@ export const BottleneckDashboardView: React.FC = () => {
   const maxOpen = Math.max(1, ...stats.rows.map(r => r.open));
   const top = stats.rows[0]?.open ? stats.rows[0] : undefined;
 
+  const heading = (
+    <div className="flex items-center gap-2.5">
+      <LayoutDashboard className="w-6 h-6 text-red-600" />
+      <h1 className="text-xl sm:text-2xl font-bold text-slate-800">แดชบอร์ด</h1>
+    </div>
+  );
+  const failure = failed && (
+    <p role="alert" className="flex items-center gap-3 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">
+      โหลดแดชบอร์ดไม่สำเร็จ
+      <button type="button" onClick={() => setAttempt(n => n + 1)} className="font-bold underline cursor-pointer">
+        ลองใหม่
+      </button>
+    </p>
+  );
+  if (!requests)
+    return (
+      <div className="space-y-5">
+        {heading}
+        {failure || <p className="py-10 text-center text-sm text-slate-500">กำลังโหลด…</p>}
+      </div>
+    );
+
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2.5">
-        <LayoutDashboard className="w-6 h-6 text-red-600" />
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">แดชบอร์ด</h1>
-      </div>
+      {heading}
+      {failure}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi label="ค้างทั้งหมด" value={stats.total} unit="คำร้อง" icon={Inbox} tone="bg-sky-50 text-sky-600" />

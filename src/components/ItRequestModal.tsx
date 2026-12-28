@@ -12,7 +12,7 @@ type ItemDraft = { checked: boolean; assetNo: string; detail: string };
 
 /** Part 1 of the IT & Request Form: the requester says what is needed and sends it for approval. */
 export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () => void }> = ({ form, onClose }) => {
-  const { workflows, employees, currentUser, departments, createNewRequest } = useApp();
+  const { workflows, employees, currentUser, departments, createNewRequest, saving } = useApp();
   const workflow = workflows.find(w => w.id === form.workflowId);
   const dept = departments.find(d => d.id === currentUser.departmentId);
 
@@ -44,7 +44,7 @@ export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
     return { step, who };
   });
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!workflow) return setError('แบบฟอร์มนี้ยังไม่มีขั้นตอนอนุมัติ กรุณาติดต่อผู้ดูแลระบบ');
     const chosen = IT_ITEM_TYPES.filter(type => items[type]?.checked).map(type => ({
@@ -55,7 +55,7 @@ export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
     if (chosen.length === 0) return setError('กรุณาเลือกรายการอย่างน้อย 1 รายการ');
     if (!symptom.trim()) return setError('กรุณากรอก "สาเหตุ / อาการ"');
 
-    createNewRequest({
+    const sent = await createNewRequest({
       category: form.menuName,
       departmentId: form.ownerDepartmentId,
       workflowId: workflow.id,
@@ -69,6 +69,8 @@ export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
         symptom: symptom.trim(),
       },
     });
+    // Refused: the form stays open with what was filled in
+    if (!sent) return;
     draft.sent();
     onClose();
   };
@@ -90,6 +92,7 @@ export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
     >
       <form
         onSubmit={handleSubmit}
+        inert={saving}
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col max-h-[94vh]"
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">

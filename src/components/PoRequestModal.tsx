@@ -17,7 +17,7 @@ import { AlertTriangle, Send, X } from 'lucide-react';
 
 /** Fill in a P&O Business Requirement (JRF) and choose who approves it. */
 export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () => void }> = ({ form, onClose }) => {
-  const { workflows, currentUser, requests, createNewRequest } = useApp();
+  const { workflows, currentUser, requests, createNewRequest, saving } = useApp();
   const workflow = workflows.find(w => w.id === form.workflowId);
 
   type Saved = {
@@ -49,7 +49,7 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
     requests.map(r => r.code)
   );
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!title.trim()) return setError('กรุณากรอกหัวเรื่อง');
     if (!clientName.trim()) return setError('กรุณากรอก Requested Form (Client Name)');
@@ -58,7 +58,7 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
     if (handlers.length === 0) return setError('กรุณาเพิ่มผู้อนุมัติอย่างน้อย 1 คน');
     if (handlers.some(h => !h.employeeId)) return setError('กรุณาเลือกผู้อนุมัติให้ครบทุกขั้น หรือลบขั้นที่ไม่ใช้');
 
-    createNewRequest(
+    const sent = await createNewRequest(
       {
         title: title.trim(),
         category: form.menuName,
@@ -81,6 +81,8 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
       {},
       handlersToSteps(handlers, poApproverTitle)
     );
+    // Refused: the form stays open with what was filled in
+    if (!sent) return;
     draft.sent();
     onClose();
   };
@@ -100,6 +102,7 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
     >
       <form
         onSubmit={handleSubmit}
+        inert={saving}
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col max-h-[94vh]"
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">

@@ -651,6 +651,37 @@ export interface MenuItemPermission {
   allowedDepartments: Record<DepartmentId, boolean>;
 }
 
+/** One line of a request's history (GET /api/requests/{id}/history). */
+export interface RequestHistoryRow {
+  id: string;
+  /** 1, then one more each time the requester sends it again. */
+  round: number;
+  stepIndex: number;
+  stepTitle: string;
+  action: 'submit' | 'approve' | 'return' | 'return_to_step' | 'decline' | 'forward' | 'resubmit' | 'refused';
+  byName: string;
+  byEmail: string;
+  at: string;
+  comment: string;
+  record?: { toName?: string };
+  /** From before the history was kept: only the latest result of each step was known. */
+  imported?: boolean;
+}
+
+/** An open request as the dashboard gets it (GET /api/dashboard): where it waits, nobody's name. */
+export interface DashboardRequest {
+  id: string;
+  code: string;
+  title: string;
+  status: DocumentRequest['status'];
+  step: string;
+  departmentId: DepartmentId | null;
+  createdAt: string;
+  /** When it reached this step. */
+  stepSince: string;
+  ticketCategory: DocumentRequest['ticketCategory'] | null;
+}
+
 export interface ActionEmailNotification {
   id: string;
   requestId: string;
@@ -664,8 +695,11 @@ export interface ActionEmailNotification {
   read: boolean;
   /** 'forwarded': the person handed the step to someone else instead of deciding. */
   actionTaken?: 'approved' | 'rejected' | 'forwarded' | null;
-  /** 'completed' tells the requester their request is fully approved; nothing to decide. */
-  kind?: 'approval' | 'completed';
+  /**
+   * 'completed' tells the requester their request is fully approved; 'blocked' tells the head of
+   * accounting that a try to change a result was refused. Nothing to decide on either.
+   */
+  kind?: 'approval' | 'completed' | 'blocked';
   priority?: PriorityLevel;
   amount?: number;
 }

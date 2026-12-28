@@ -15,7 +15,7 @@ const handlerLabel = (n: number) => `ผู้ดำเนินการ ${n}`;
 
 /** Fill in and submit a form made in the form builder. */
 export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: () => void }> = ({ form, onClose }) => {
-  const { workflows, employees, currentUser, requests, createNewRequest } = useApp();
+  const { workflows, employees, currentUser, requests, createNewRequest, saving } = useApp();
   const workflow = workflows.find(w => w.id === form.workflowId);
   // Every request already has its own title box, so a form field that only asks for the title again is left out
   const fields = (form.fields ?? []).filter(f => !isTitleField(f.label));
@@ -69,7 +69,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
           : resolveStepApprover(step, currentUser.id, employees)?.name,
     }));
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (uploading > 0) return setError('กำลังบันทึกไฟล์แนบ รอให้เสร็จก่อนแล้วกดส่งอีกครั้ง');
     if (!title.trim()) return setError('กรุณากรอกหัวเรื่อง');
@@ -101,7 +101,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
     const attachments = fields
       .filter(f => f.type === 'file')
       .flatMap(f => files[f.id] ?? []);
-    createNewRequest(
+    const sent = await createNewRequest(
       {
         title: title.trim(),
         category: form.menuName,
@@ -118,6 +118,8 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
       picking ? Object.fromEntries(pickSteps.map((step, i) => [step.id, handlers[i].employeeId])) : {},
       picking ? [] : handlersToSteps(handlers, stepLabel)
     );
+    // Refused: the form stays open with what was filled in
+    if (!sent) return;
     draft.sent();
     onClose();
   };
@@ -135,6 +137,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
     >
       <form
         onSubmit={handleSubmit}
+        inert={saving}
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden flex flex-col max-h-[94vh]"
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">

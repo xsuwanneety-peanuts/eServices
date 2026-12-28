@@ -1,9 +1,9 @@
-import type { DepartmentId, DocumentRequest, TeamTask, UserPersona } from '../types';
-import { ageOf, departmentsByEmail, isOpenRequest, parseStamp } from './workBoard';
+import type { DashboardRequest, DepartmentId, TeamTask } from '../types';
+import { ageOf, isOpenRequest, parseStamp } from './workBoard';
 
 // แดชบอร์ด: where open work is waiting, counted by department (never by person).
-// A request waits at the department of its current step; the wait is counted from when it
-// reached that step. Team Tasks are shown per department as their unfinished projects.
+// The server names the department each request waits at (GET /api/dashboard); the wait is counted
+// from when it reached that step. Team Tasks are shown per department as their unfinished projects.
 
 export const UNKNOWN_DEPT = 'unknown';
 export const NO_PROJECT = 'ไม่มีโปรเจกต์';
@@ -29,8 +29,8 @@ const todayKey = (now: Date) =>
 const average = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 /** Days since the request reached its current step (0 when the time is unknown). */
-const daysAtStep = (r: DocumentRequest, now: Date) => {
-  const since = parseStamp(r.steps[r.currentStepIndex - 1]?.timestamp) ?? parseStamp(r.createdAt);
+const daysAtStep = (r: DashboardRequest, now: Date) => {
+  const since = parseStamp(r.stepSince) ?? parseStamp(r.createdAt);
   return since ? Math.max(0, (now.getTime() - since.getTime()) / DAY_MS) : 0;
 };
 
@@ -59,12 +59,10 @@ const projectsOf = (tasks: TeamTask[], today: string): DeptProjectRow[] => {
 };
 
 export const bottleneckStats = (
-  requests: DocumentRequest[],
+  requests: DashboardRequest[],
   teamTasks: TeamTask[],
-  employees: UserPersona[],
   now = new Date()
 ): BottleneckStats => {
-  const deptOf = departmentsByEmail(employees);
   const today = todayKey(now);
   const byDept = new Map<DeptStat['deptId'], DeptRequestRow[]>();
 
@@ -74,15 +72,14 @@ export const bottleneckStats = (
   });
 
   requests.filter(isOpenRequest).forEach(r => {
-    const step = r.steps[r.currentStepIndex];
-    const dept = step?.approverDepartmentId ?? deptOf.get((step?.approverEmail ?? '').toLowerCase()) ?? UNKNOWN_DEPT;
+    const dept = r.departmentId ?? UNKNOWN_DEPT;
     const row: DeptRequestRow = {
       id: r.id,
       code: r.code,
       title: r.title,
-      step: step?.stepTitle ?? '',
+      step: r.step,
       days: daysAtStep(r, now),
-      overdue: ageOf(r, now).overdue,
+      overdue: ageOf({ ...r, ticketCategory: r.ticketCategory ?? undefined }, now).overdue,
     };
     byDept.set(dept, [...(byDept.get(dept) ?? []), row]);
   });

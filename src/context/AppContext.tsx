@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useMemo } from 'react';
 import {
   DepartmentId,
-  StepTask,
   DepartmentInfo,
   UserPersona,
   MenuItemPermission,
@@ -65,7 +64,6 @@ import {
   VENDOR_WORKFLOW,
   vendorAnswers,
   vendorDetails,
-  vendorCodeOf,
   vendorResubmitted,
   vendorSelfApproval,
   type VendorRequestFields,
@@ -79,22 +77,15 @@ import {
   USER_PERSONAS,
   INITIAL_MENU_PERMISSIONS,
   INITIAL_WORKFLOWS,
-  INITIAL_REQUESTS,
   initialsAvatar,
 } from '../data/mockData';
 import { resolveStepApprover } from '../utils/approvers';
-import {
-  nextStepIndex,
-  oneClickAllowed,
-  resubmitStartIndex,
-  stepsForResubmit,
-  stepsForReturnToStep,
-  stepsMatchFlow,
-} from '../utils/stepFlow';
+import { oneClickAllowed } from '../utils/stepFlow';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
-import { seedCollectionsOnce, useDataCollection } from '../utils/dataCollection';
+import { seedCollectionsOnce, useDataCollection, whenSaved } from '../utils/dataCollection';
+import { requestAction, type RequestActionBody } from '../utils/requestActions';
 import { useAuth } from '../components/AuthGate';
 import { SEED_SAMPLE_DATA } from '../lib/env';
 import { ServerError } from '../utils/serverApi';
@@ -147,40 +138,6 @@ const approverFields = (
     ? { approverName: approver.name, approverRole: approver.position, approverEmail: approver.email }
     : { approverName: UNASSIGNED_APPROVER, approverRole: step?.title ?? '', approverEmail: '' };
 };
-
-// Sample requests: point every step that is not decided yet at the approver from the directory
-const INITIAL_REQUESTS_RESOLVED: DocumentRequest[] = INITIAL_REQUESTS.map(req => {
-  const wf = INITIAL_WORKFLOWS.find(w => w.id === req.workflowId);
-  return {
-    ...req,
-    steps: req.steps.map((step, idx) =>
-      step.status === 'pending' || step.status === 'waiting'
-        ? { ...step, ...approverFields(wf?.steps[idx], req.requestorId, USER_PERSONAS) }
-        : step
-    ),
-  };
-});
-
-// Sample notifications: one approval email for every request waiting on someone
-const INITIAL_NOTIFICATIONS: ActionEmailNotification[] = INITIAL_REQUESTS_RESOLVED.flatMap(req => {
-  const step = req.steps[req.currentStepIndex];
-  if (req.status !== 'in_review' || step?.status !== 'pending' || !step.approverEmail) return [];
-  return [
-    {
-      id: `email-${req.id}-${req.currentStepIndex}`,
-      requestId: req.id,
-      requestCode: req.code,
-      requestTitle: req.title,
-      recipientEmail: step.approverEmail,
-      recipientName: step.approverName,
-      senderName: 'ระบบเอกสารภายในองค์กร DeskOS',
-      stepTitle: step.stepTitle,
-      createdAt: req.steps[req.currentStepIndex - 1]?.timestamp ?? req.updatedAt,
-      read: false,
-      priority: req.priority,
-    },
-  ];
-});
 
 const isAdminRole = (user: UserPersona) =>
   user.role === 'admin' || user.role === 'director' || user.role === 'system_admin';
@@ -322,7 +279,10 @@ interface AppContextType {
 
   // Requests
   requests: DocumentRequest[];
+  /** A request, decision or note is on its way to the server: its buttons wait. */
+  saving: boolean;
   /**
+   * Resolves to the request as saved (with its real number), or undefined when the server refused it.
    * `pickedApprovers` maps a step id to the employee the requester chose, for steps whose
    * approver is picked on the form ('requester_picks').
    */
@@ -331,7 +291,8 @@ interface AppContextType {
     pickedApprovers?: Record<string, string>,
     /** Steps the requester added on a form that allows it, run after the form's own steps. */
     addedSteps?: AddedStep[]
-  ) => DocumentRequest;
+  ) => Promise<DocumentRequest | undefined>;
+  // Each of these resolves to true once the server has saved it
   /** `record` is what the person acting filled in, for steps that record something (IT work, acceptance). */
   approveRequest: (
     requestId: string,
@@ -339,20 +300,17 @@ interface AppContextType {
     record?: Pick<ItRequestData, 'work'> | Pick<ItRequestData, 'acceptance'>,
     /** What an Accounting step of a Vendor Master Request recorded (review, maker, checker). */
     vendorRecord?: Partial<VendorMasterData>
-  ) => void;
+  ) => Promise<boolean>;
   /** `vendorRecord`: what the head's check recorded, kept with a Vendor request sent back. */
-  rejectRequest: (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => void;
+  rejectRequest: (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => Promise<boolean>;
   /** Turn the request down for good (ไม่อนุมัติ): it closes and cannot be sent again. */
-  declineRequest: (requestId: string, reason: string) => void;
-  /** Send the current step back to the earlier step with task `toTask` (head of accounting → maker). */
-  returnToStep: (requestId: string, toTask: StepTask, reason: string) => void;
+  declineRequest: (requestId: string, reason: string) => Promise<boolean>;
+  /** Send the head of accounting's step back to the staff who keyed it in. */
+  returnToStep: (requestId: string, reason: string) => Promise<boolean>;
   /** Hand the current step to another employee instead of deciding it (Ticket Request). */
-  forwardRequest: (requestId: string, toEmployeeId: string, reason: string) => void;
+  forwardRequest: (requestId: string, toEmployeeId: string, reason: string) => Promise<boolean>;
   /** Requester fixes a returned request and sends it back to the step that returned it. */
-  resubmitRequest: (
-    requestId: string,
-    input: ResubmitInput
-  ) => void;
+  resubmitRequest: (requestId: string, input: ResubmitInput) => Promise<boolean>;
   activeRequest: DocumentRequest | null;
   setActiveRequestId: (id: string | null) => void;
 
@@ -360,7 +318,8 @@ interface AppContextType {
   emailNotifications: ActionEmailNotification[];
   selectedNotification: ActionEmailNotification | null;
   setSelectedNotificationId: (id: string | null) => void;
-  executeEmailAction: (notificationId: string, action: 'approved' | 'rejected', comment?: string) => void;
+  markNotificationRead: (id: string) => void;
+  executeEmailAction: (notificationId: string, action: 'approved' | 'rejected', comment?: string) => Promise<boolean>;
 
   // Modals
   isNewRequestModalOpen: boolean;
@@ -378,8 +337,6 @@ interface AppContextType {
   showToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
 
   // Role-based visibility
-  /** Directors and admins: see everything and manage the system. */
-  isSystemAdmin: boolean;
   /** Opens the system-management menus: an ADMIN_EMAILS account or the ผู้ดูแลระบบ role. */
   isAdminLogin: boolean;
   /** Whether the current user may open the given screen. */
@@ -392,7 +349,7 @@ interface AppContextType {
   canForwardRequest: (request: DocumentRequest) => boolean;
   /** Whether the signed-in person may move this request on a work board. */
   canMoveWork: (request: DocumentRequest) => boolean;
-  setWorkStatus: (requestId: string, status: WorkStatus) => void;
+  setWorkStatus: (requestId: string, status: WorkStatus) => Promise<boolean>;
   /** Tasks departments added to their work boards by hand. */
   teamTasks: TeamTask[];
   canAddTeamTask: (deptId: DepartmentId) => boolean;
@@ -409,13 +366,14 @@ interface AppContextType {
   deleteTeamTask: (id: string) => void;
   /** Whether the signed-in person may write progress notes on this request (its handling team). */
   canUpdateProgress: (request: DocumentRequest) => boolean;
-  addRequestUpdate: (requestId: string, text: string) => void;
+  addRequestUpdate: (requestId: string, text: string) => Promise<boolean>;
   addTaskUpdate: (taskId: string, text: string, percent?: number) => void;
   /** Whoever wrote a progress note (or an admin) may change or delete it; system lines stay. */
   canChangeUpdate: (update: ProgressUpdate) => boolean;
   /** New text for a progress note, or null to delete it. */
-  changeProgressUpdate: (target: { kind: 'request' | 'task'; id: string }, updateId: string, text: string | null) => void;
-  canViewRequest: (request: DocumentRequest) => boolean;
+  changeProgressUpdate: (target: { kind: 'request' | 'task'; id: string }, updateId: string, text: string | null) => Promise<boolean>;
+  /** Whether the current user submitted it. */
+  isMyRequest: (request: DocumentRequest) => boolean;
   /** Requests submitted by the current user. */
   myRequests: DocumentRequest[];
   /** Requests whose current step is waiting on the current user. */
@@ -581,7 +539,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Empty data on a new server: the first admin sign-in fills it, once (a
   // marker row prevents re-seeding after data is cleaned up). Development gets sample
-  // employees and requests; production only gets the standard IT forms and their flows.
+  // employees; production only gets the standard IT forms and their flows.
   useEffect(() => {
     if (!isAdminLogin) return;
     seedCollectionsOnce(
@@ -590,8 +548,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             employees: USER_PERSONAS,
             menuPermissions: INITIAL_MENU_PERMISSIONS,
             workflows: INITIAL_WORKFLOWS,
-            requests: INITIAL_REQUESTS_RESOLVED,
-            notifications: INITIAL_NOTIFICATIONS,
           }
         : {
             menuPermissions: INITIAL_MENU_PERMISSIONS,
@@ -984,11 +940,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Create new request
-  const createNewRequest = (
+  // One decision, form or note at a time: a second click before the answer does nothing
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const oneAtATime = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+    if (savingRef.current) return undefined;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      return await work();
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const createNewRequest = async (
     newReq: Partial<DocumentRequest>,
     pickedApprovers: Record<string, string> = {},
     addedSteps: AddedStep[] = []
-  ): DocumentRequest => {
+  ): Promise<DocumentRequest | undefined> => {
     const matchedWf = workflows.find(w => w.id === (newReq.workflowId || 'wf-procure')) || workflows[0];
     const now = new Date();
     const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -1072,7 +1043,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     const doc: DocumentRequest = {
-      id: `req-${Date.now()}`,
+      id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       code: requestCode,
       title: itRequest
         ? itRequestTitle(itRequest)
@@ -1132,471 +1103,195 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       steps: auditSteps,
     };
 
-    setRequests(prev => [doc, ...prev]);
-
-    // Notify the next approver
-    const nextStepConfig = stepConfigs[1];
-    const nextApprover = auditSteps[1];
-    if (nextStepConfig && nextStepConfig.sendEmailNotification && nextApprover?.approverEmail) {
-      const emailNotif: ActionEmailNotification = {
-        id: `email-${Date.now()}`,
-        requestId: doc.id,
-        requestCode: doc.code,
-        requestTitle: doc.title,
-        recipientEmail: nextApprover.approverEmail,
-        recipientName: nextApprover.approverName,
-        senderName: `${currentUser.name} (${currentUser.departmentName})`,
-        stepTitle: nextStepConfig.title,
-        createdAt: dateStr,
-        read: false,
-        amount: doc.amount,
-      };
-      setEmailNotifications(prev => [emailNotif, ...prev]);
-    }
-
+    // The server checks it, numbers it, works out the approvers and alerts the first one
+    const saved = await oneAtATime(() => {
+      setRequests(prev => [doc, ...prev]);
+      return whenSaved<DocumentRequest>('requests', doc.id);
+    });
+    if (!saved) return undefined;
     showToast(
-      doc.itilCategory === 'incident'
-        ? `บันทึก ${doc.code} แล้ว — แจ้งผู้ดำเนินการลำดับถัดไปในระบบแล้ว`
-        : `สร้างคำร้อง ${doc.code} สำเร็จ — แจ้งเตือนผู้อนุมัติลำดับถัดไปในระบบแล้ว`,
+      saved.itilCategory === 'incident'
+        ? `บันทึก ${saved.code} แล้ว — แจ้งผู้ดำเนินการลำดับถัดไปในระบบแล้ว`
+        : `สร้างคำร้อง ${saved.code} สำเร็จ — แจ้งเตือนผู้อนุมัติลำดับถัดไปในระบบแล้ว`,
       'success'
     );
-    return doc;
+    return saved;
   };
 
-  // Mark the approval alerts already sent for this request as handled, so the bell clears
-  // no matter where the decision was made (request window or email preview)
-  const closeOpenNotifications = (requestId: string, action: 'approved' | 'rejected' | 'forwarded') => {
-    const openIds = emailNotifications.filter(n => n.requestId === requestId && !n.actionTaken).map(n => n.id);
-    if (openIds.length === 0) return;
-    setEmailNotifications(prev =>
-      prev.map(n => (openIds.includes(n.id) ? { ...n, read: true, actionTaken: action } : n))
-    );
-  };
-
-  // Approve a request
-  const approveRequest = (
+  // ---- What people do to a request ----
+  // The page says what was done; the server checks who may, and writes the result, the history and
+  // the alerts. True once it is saved; otherwise the message says why and what was typed stays.
+  const act = async (
     requestId: string,
-    comment: string = 'เห็นชอบอนุมัติตามระเบียบ',
-    record?: Pick<ItRequestData, 'work'> | Pick<ItRequestData, 'acceptance'>,
-    vendorRecord?: Partial<VendorMasterData>
+    body: RequestActionBody,
+    done: (saved: DocumentRequest) => string,
+    tone: 'success' | 'info' | 'warning' = 'success'
+  ): Promise<boolean> => {
+    try {
+      showToast(done(await requestAction(requestId, body)), tone);
+      return true;
+    } catch (error) {
+      handleWriteError(error);
+      return false;
+    }
+  };
+  const actOnce = async (...args: Parameters<typeof act>) => (await oneAtATime(() => act(...args))) ?? false;
+  const stepTitleNow = (r: DocumentRequest) => r.steps[r.currentStepIndex]?.stepTitle ?? '';
+
+  const approveRequest: AppContextType['approveRequest'] = async (
+    requestId,
+    comment = 'เห็นชอบอนุมัติตามระเบียบ',
+    record,
+    vendorRecord
   ) => {
-    const now = new Date();
-    const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    // Captured before the next step's alert is added below
-    closeOpenNotifications(requestId, 'approved');
-
-    setRequests(prev =>
-      prev.map(req => {
-        if (req.id !== requestId) return req;
-
-        const currentStep = req.currentStepIndex;
-        const totalSteps = req.steps.length;
-        // The next step that still needs someone: a "check once" step already signed is skipped
-        // (only when the request has the flow's steps: one made on an older flow keeps the plain rules)
-        const flowSteps = workflows.find(w => w.id === req.workflowId)?.steps;
-        const wfSteps = stepsMatchFlow(req.steps, flowSteps) ? flowSteps : undefined;
-        const next = nextStepIndex(req.steps, wfSteps, currentStep);
-
-        const updatedSteps = req.steps.map((st, idx) => {
-          if (idx === currentStep) {
-            return {
-              ...st,
-              status: 'approved' as const,
-              approverName: currentUser.name,
-              approverRole: currentUser.position,
-              approverEmail: currentUser.email,
-              timestamp: dateStr,
-              comment: comment || 'อนุมัติเรียบร้อย',
-              digitalSignatureHash: `DIGI-STAMP-${Date.now()}-APPROVED-${currentUser.id}`,
-            };
-          }
-          if (idx === next) {
-            return {
-              ...st,
-              status: 'pending' as const,
-            };
-          }
-          return st;
-        });
-
-        const isFinalStep = next >= totalSteps;
-        const newStatus = isFinalStep ? ('approved' as const) : ('in_review' as const);
-
-        // Alert the next approver, unless that step has email notification switched off
-        const nextStepConfig = flowSteps?.[next];
-        const notifyNext = nextStepConfig?.sendEmailNotification ?? true;
-        if (!isFinalStep && notifyNext && updatedSteps[next]?.approverEmail) {
-          const nextAudit = updatedSteps[next];
-          const newNotif: ActionEmailNotification = {
-            id: `email-${Date.now()}`,
-            requestId: req.id,
-            requestCode: req.code,
-            requestTitle: req.title,
-            recipientEmail: nextAudit.approverEmail,
-            recipientName: nextAudit.approverName,
-            senderName: `ระบบเอกสารภายในองค์กร DeskOS (ส่งต่อจาก ${currentUser.name})`,
-            stepTitle: nextAudit.stepTitle,
-            createdAt: dateStr,
-            read: false,
-            amount: req.amount,
-          };
-          setEmailNotifications(n => [newNotif, ...n]);
-        }
-
-        // What the person acting recorded (IT work, acceptance) is kept with the form's data
-        const itRequest = req.itRequest && record ? { ...req.itRequest, ...record } : req.itRequest;
-        const vendorMaster =
-          req.vendorMaster && vendorRecord ? { ...req.vendorMaster, ...vendorRecord } : req.vendorMaster;
-        // A Vendor Code reaches the requester only with the final approval
-        const vendorCode = isFinalStep && vendorMaster ? vendorCodeOf(vendorMaster) : '';
-
-        // Fully approved: tell the requester (unless they approved the last step themselves)
-        if (isFinalStep && req.requestorEmail && req.requestorEmail !== currentUser.email) {
-          const doneNotif: ActionEmailNotification = {
-            id: `email-done-${req.id}-${Date.now()}`,
-            kind: 'completed',
-            requestId: req.id,
-            requestCode: req.code,
-            requestTitle: req.title,
-            recipientEmail: req.requestorEmail,
-            recipientName: req.requestorName,
-            senderName: `ระบบเอกสารภายในองค์กร DeskOS (อนุมัติขั้นสุดท้ายโดย ${currentUser.name})`,
-            stepTitle: vendorCode ? `อนุมัติเรียบร้อย · Vendor Code: ${vendorCode}` : 'อนุมัติเรียบร้อย',
-            createdAt: dateStr,
-            read: false,
-            amount: req.amount,
-          };
-          setEmailNotifications(n => [doneNotif, ...n]);
-        }
-
-        return {
-          ...req,
-          ...(itRequest && record
-            ? { itRequest, details: itRequestDetails(itRequest), answers: itRequestAnswers(itRequest) }
-            : {}),
-          ...(vendorMaster && vendorRecord
-            ? {
-                vendorMaster,
-                details: vendorDetails(vendorMaster, isFinalStep),
-                answers: vendorAnswers(vendorMaster, isFinalStep),
-              }
-            : {}),
-          status: newStatus,
-          currentStepIndex: isFinalStep ? currentStep : next,
-          updatedAt: dateStr,
-          steps: updatedSteps,
-        };
-      })
+    const req = requests.find(r => r.id === requestId);
+    if (!req) return false;
+    const itRequest = req.itRequest && record ? { ...req.itRequest, ...record } : undefined;
+    const vendorMaster = req.vendorMaster && vendorRecord ? { ...req.vendorMaster, ...vendorRecord } : undefined;
+    // A Vendor Code reaches the requester only with the final approval
+    const isFinalStep = req.currentStepIndex === req.steps.length - 1;
+    const recorded = record ?? vendorRecord;
+    return actOnce(
+      requestId,
+      {
+        action: 'approve',
+        stepIndex: req.currentStepIndex,
+        comment,
+        ...(recorded && Object.keys(recorded).length ? { record: recorded } : {}),
+        ...(itRequest ? { texts: { details: itRequestDetails(itRequest), answers: itRequestAnswers(itRequest) } } : {}),
+        ...(vendorMaster
+          ? { texts: { details: vendorDetails(vendorMaster, isFinalStep), answers: vendorAnswers(vendorMaster, isFinalStep) } }
+          : {}),
+      },
+      () => (recorded ? 'บันทึกและส่งต่อเรียบร้อยแล้ว' : 'ประทับตราอนุมัติเอกสารเรียบร้อยแล้ว')
     );
-
-    showToast(record || vendorRecord ? 'บันทึกและส่งต่อเรียบร้อยแล้ว' : `ประทับตราอนุมัติเอกสารเรียบร้อยแล้ว`, 'success');
   };
 
   // Hand the current step to someone else (Ticket Request: Assign / ส่งต่อ). The step keeps its
   // title and place in the order; who it waits on changes, and the hand-over is kept in history.
-  const forwardRequest = (requestId: string, toEmployeeId: string, reason: string) => {
+  const forwardRequest: AppContextType['forwardRequest'] = async (requestId, toEmployeeId, reason) => {
     const req = requests.find(r => r.id === requestId);
-    const to = employees.find(e => e.id === toEmployeeId);
-    if (!req || !to) return;
-    const step = req.steps[req.currentStepIndex];
-    if (!step || step.status !== 'pending') return;
-    const now = new Date();
-    const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    closeOpenNotifications(requestId, 'forwarded');
-    const forward = {
-      fromName: currentUser.name,
-      fromEmail: currentUser.email,
-      toName: to.name,
-      toEmail: to.email,
-      reason,
-      at: dateStr,
-    };
-    setRequests(prev =>
-      prev.map(r => {
-        if (r.id !== requestId) return r;
-        const steps = r.steps.map((st, idx) => {
-          if (idx !== r.currentStepIndex) return st;
-          // A step open to a whole department now belongs to the one person it was given to
-          const { approverDepartmentId: _dept, ...rest } = st;
-          return {
-            ...rest,
-            approverName: to.name,
-            approverRole: to.position,
-            approverEmail: to.email,
-            forwards: [...(st.forwards ?? []), forward],
-          };
-        });
-        return { ...r, steps, updatedAt: dateStr };
-      })
+    if (!req) return false;
+    return actOnce(
+      requestId,
+      { action: 'forward', stepIndex: req.currentStepIndex, comment: reason, toEmployeeId },
+      saved => `ส่งต่อให้ ${saved.steps[saved.currentStepIndex]?.approverName ?? ''} แล้ว`
     );
-    const notif: ActionEmailNotification = {
-      id: `email-fwd-${Date.now()}`,
-      requestId: req.id,
-      requestCode: req.code,
-      requestTitle: req.title,
-      recipientEmail: to.email,
-      recipientName: to.name,
-      senderName: `ระบบเอกสารภายในองค์กร DeskOS (ส่งต่อจาก ${currentUser.name})`,
-      stepTitle: step.stepTitle,
-      createdAt: dateStr,
-      read: false,
-      amount: req.amount,
-    };
-    setEmailNotifications(n => [notif, ...n]);
-    showToast(`ส่งต่อให้ ${to.name} แล้ว`, 'success');
   };
 
-  // Reject / Return request
-  const rejectRequest = (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => {
-    const now = new Date();
-    const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    closeOpenNotifications(requestId, 'rejected');
-
-    setRequests(prev =>
-      prev.map(req => {
-        if (req.id !== requestId) return req;
-
-        const currentStep = req.currentStepIndex;
-        const updatedSteps = req.steps.map((st, idx) => {
-          if (idx === currentStep) {
-            return {
-              ...st,
-              status: 'rejected' as const,
-              approverName: currentUser.name,
-              approverRole: currentUser.position,
-              approverEmail: currentUser.email,
-              timestamp: dateStr,
-              comment: `ตีกลับ: ${reason}`,
-              digitalSignatureHash: `DIGI-REJECT-${Date.now()}`,
-            };
-          }
-          return st;
-        });
-
-        return {
-          ...req,
-          ...(req.vendorMaster && vendorRecord ? { vendorMaster: { ...req.vendorMaster, ...vendorRecord } } : {}),
-          status: 'returned' as const,
-          updatedAt: dateStr,
-          steps: updatedSteps,
-        };
-      })
+  // Send it back to the requester
+  const rejectRequest: AppContextType['rejectRequest'] = async (requestId, reason, vendorRecord) => {
+    const req = requests.find(r => r.id === requestId);
+    if (!req) return false;
+    return actOnce(
+      requestId,
+      {
+        action: 'return',
+        stepIndex: req.currentStepIndex,
+        comment: reason,
+        ...(req.vendorMaster && vendorRecord ? { record: vendorRecord } : {}),
+      },
+      () => 'ส่งคืน/ตีกลับเอกสารถึงผู้ยื่นคำร้องพร้อมระบุเหตุผลแล้ว',
+      'warning'
     );
-
-    showToast(`ส่งคืน/ตีกลับเอกสารถึงผู้ยื่นคำร้องพร้อมระบุเหตุผลแล้ว`, 'warning');
   };
 
-  // Back to an earlier approver (head of accounting → maker) instead of to the requester
-  const returnToStep = (requestId: string, toTask: StepTask, reason: string) => {
+  // Back to the accounting staff who keyed it in, instead of to the requester
+  const returnToStep: AppContextType['returnToStep'] = async (requestId, reason) => {
     const req = requests.find(r => r.id === requestId);
-    if (!req) return;
-    const to = req.steps.findIndex(s => s.task === toTask);
-    if (to < 0 || to >= req.currentStepIndex) return;
-    const now = new Date();
-    const p = (n: number) => String(n).padStart(2, '0');
-    const dateStr = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
-    closeOpenNotifications(requestId, 'rejected');
-    const steps = stepsForReturnToStep(req.steps, req.currentStepIndex, to, reason);
-    setRequests(prev =>
-      prev.map(r => (r.id === requestId ? { ...r, status: 'in_review' as const, currentStepIndex: to, updatedAt: dateStr, steps } : r))
+    if (!req) return false;
+    return actOnce(
+      requestId,
+      { action: 'return_to_step', stepIndex: req.currentStepIndex, comment: reason },
+      saved => `ส่งคำร้อง ${saved.code} กลับไปที่ขั้น "${stepTitleNow(saved)}" แล้ว`
     );
-    if (steps[to].approverEmail) {
-      setEmailNotifications(prev => [
-        {
-          id: `email-${Date.now()}`,
-          requestId: req.id,
-          requestCode: req.code,
-          requestTitle: req.title,
-          recipientEmail: steps[to].approverEmail,
-          recipientName: steps[to].approverName,
-          senderName: `${currentUser.name} (ส่งกลับให้แก้ไข)`,
-          stepTitle: steps[to].stepTitle,
-          createdAt: dateStr,
-          read: false,
-          amount: req.amount,
-        },
-        ...prev,
-      ]);
-    }
-    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${steps[to].stepTitle}" แล้ว`, 'success');
   };
 
   // Turn a request down for good: unlike rejectRequest it does not go back to the requester
-  const declineRequest = (requestId: string, reason: string) => {
-    const now = new Date();
-    const p = (n: number) => String(n).padStart(2, '0');
-    const dateStr = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
-    closeOpenNotifications(requestId, 'rejected');
-    setRequests(prev =>
-      prev.map(req =>
-        req.id !== requestId
-          ? req
-          : {
-              ...req,
-              status: 'rejected' as const,
-              updatedAt: dateStr,
-              steps: req.steps.map((st, idx) =>
-                idx === req.currentStepIndex
-                  ? {
-                      ...st,
-                      status: 'rejected' as const,
-                      approverName: currentUser.name,
-                      approverRole: currentUser.position,
-                      approverEmail: currentUser.email,
-                      timestamp: dateStr,
-                      comment: `ไม่อนุมัติ: ${reason}`,
-                      digitalSignatureHash: `DIGI-DECLINE-${Date.now()}`,
-                    }
-                  : st
-              ),
-            }
-      )
+  const declineRequest: AppContextType['declineRequest'] = async (requestId, reason) => {
+    const req = requests.find(r => r.id === requestId);
+    if (!req) return false;
+    return actOnce(
+      requestId,
+      { action: 'decline', stepIndex: req.currentStepIndex, comment: reason },
+      () => 'บันทึกผล "ไม่อนุมัติ" และปิดคำร้องแล้ว',
+      'warning'
     );
-    showToast('บันทึกผล "ไม่อนุมัติ" และปิดคำร้องแล้ว', 'warning');
   };
 
-  const resubmitRequest = (
-    requestId: string,
-    input: ResubmitInput
-  ) => {
-    const req = requests.find(r => r.id === requestId);
-    if (!req || req.status !== 'returned') return;
-    const returnedAt = req.steps.findIndex(s => s.status === 'rejected');
-    if (returnedAt < 0) return;
-
-    const now = new Date();
-    const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const resubmitNote = `ส่งใหม่ ${dateStr}${input.note ? `: ${input.note}` : ''}`;
-    const detailsChanged = input.details !== req.details;
-    // Back to the step that sent it, or to step 1 when the flow asks for it (stepFlow.ts)
-    const found = workflows.find(w => w.id === req.workflowId);
-    // A request made on an older version of the flow goes back to the step that sent it, as before
-    const wf = found && stepsMatchFlow(req.steps, found.steps) ? found : undefined;
-    const start = resubmitStartIndex(wf, returnedAt);
-    const resubmittedSteps = stepsForResubmit(req.steps, wf?.steps, start, returnedAt, idx =>
-      // A person the requester picked on the form is not looked up again
-      wf?.steps[idx]?.approverType === 'requester_picks' ? {} : approverFields(wf?.steps[idx], req.requestorId, employees)
-    ).map((s, idx) => (idx === 0 ? { ...s, comment: s.comment ? `${s.comment}\n${resubmitNote}` : resubmitNote } : s));
-    const startStep = resubmittedSteps[start];
-
-    setRequests(prev =>
-      prev.map(r => {
-        if (r.id !== requestId) return r;
-        // A memo is edited field by field; its number and date stay as first issued
-        const memo = r.memo && input.memo ? { ...r.memo, ...input.memo } : r.memo;
-        // On an IT & Request Form the details box edits the symptom; the rest stays as filled in
-        const itRequest = r.itRequest && { ...r.itRequest, symptom: input.details };
-        // On a P&O JRF it edits the description of the request
-        const poRequest = r.poRequest && { ...r.poRequest, description: input.details };
-        // On a quotation it edits the cover (ความคุ้มครอง)
-        const quotation = r.quotation && { ...r.quotation, coverage: input.details };
-        // A Vendor Master Request comes back from its own form, files included
-        const vendorMaster =
-          r.vendorMaster && (input.vendor ? vendorResubmitted(r.vendorMaster, input.vendor.fields) : r.vendorMaster);
-        return {
-          ...r,
-          ...(input.vendor ? { attachments: input.vendor.attachments } : {}),
-          title: itRequest
-            ? itRequestTitle(itRequest)
-            : quotation
-              ? quotationTitle(quotation)
-              : vendorMaster
-                ? vendorTitle(vendorMaster)
-                : input.title,
-          memo,
-          itRequest,
-          poRequest,
-          quotation,
-          vendorMaster,
-          details: memo
-            ? memoDetails(memo)
-            : itRequest
-              ? itRequestDetails(itRequest)
-              : poRequest
-                ? poDetails(poRequest)
-                : quotation
-                  ? quotationDetails(quotation)
-                  : vendorMaster
-                    ? vendorDetails(vendorMaster, false)
-                    : input.details,
-          // Answers of a built form are shown from `details`; drop the old copy once it is edited
-          answers: memo
-            ? memoAnswers(memo)
-            : itRequest
-              ? itRequestAnswers(itRequest)
-              : poRequest
-                ? poAnswers(poRequest)
-                : quotation
-                  ? quotationAnswers(quotation)
-                  : vendorMaster
-                    ? vendorAnswers(vendorMaster, false)
-                  : detailsChanged
-                  ? undefined
-                  : r.answers,
-          status: 'in_review' as const,
-          currentStepIndex: start,
-          updatedAt: dateStr,
-          steps: resubmittedSteps,
-        };
-      })
+  const resubmitRequest: AppContextType['resubmitRequest'] = async (requestId, input) => {
+    const r = requests.find(x => x.id === requestId);
+    if (!r) return false;
+    // A memo is edited field by field; its number and date stay as first issued
+    const memo = r.memo && { ...r.memo, ...input.memo };
+    // On an IT & Request Form the details box edits the symptom; the rest stays as filled in
+    const itRequest = r.itRequest && { ...r.itRequest, symptom: input.details };
+    // On a P&O JRF it edits the description of the request
+    const poRequest = r.poRequest && { ...r.poRequest, description: input.details };
+    // On a quotation it edits the cover (ความคุ้มครอง)
+    const quotation = r.quotation && { ...r.quotation, coverage: input.details };
+    // A Vendor Master Request comes back from its own form, files included
+    const vendorMaster = r.vendorMaster && (input.vendor ? vendorResubmitted(r.vendorMaster, input.vendor.fields) : r.vendorMaster);
+    const texts = memo
+      ? { title: input.title, details: memoDetails(memo), answers: memoAnswers(memo) }
+      : itRequest
+        ? { title: itRequestTitle(itRequest), details: itRequestDetails(itRequest), answers: itRequestAnswers(itRequest) }
+        : poRequest
+          ? { title: input.title, details: poDetails(poRequest), answers: poAnswers(poRequest) }
+          : quotation
+            ? { title: quotationTitle(quotation), details: quotationDetails(quotation), answers: quotationAnswers(quotation) }
+            : vendorMaster
+              ? { title: vendorTitle(vendorMaster), details: vendorDetails(vendorMaster, false), answers: vendorAnswers(vendorMaster, false) }
+              : // Answers of a built form are shown from `details`; drop the old copy once it is edited
+                { title: input.title, details: input.details, answers: input.details === r.details ? r.answers : undefined };
+    const form = memo
+      ? { memo }
+      : itRequest
+        ? { itRequest }
+        : poRequest
+          ? { poRequest }
+          : quotation
+            ? { quotation }
+            : vendorMaster
+              ? { vendorMaster }
+              : undefined;
+    return actOnce(
+      requestId,
+      {
+        action: 'resubmit',
+        comment: input.note,
+        texts,
+        ...(form ? { form } : {}),
+        ...(input.vendor ? { attachments: input.vendor.attachments } : {}),
+      },
+      saved => `ส่งคำร้อง ${saved.code} กลับไปที่ขั้น "${stepTitleNow(saved)}" แล้ว`
     );
-
-    if (startStep.approverEmail) {
-      setEmailNotifications(prev => [
-        {
-          id: `email-${Date.now()}`,
-          requestId: req.id,
-          requestCode: req.code,
-          requestTitle: input.title,
-          recipientEmail: startStep.approverEmail,
-          recipientName: startStep.approverName,
-          senderName: `${currentUser.name} (ส่งใหม่หลังแก้ไข)`,
-          stepTitle: startStep.stepTitle,
-          createdAt: dateStr,
-          read: false,
-          amount: req.amount,
-        },
-        ...prev,
-      ]);
-    }
-    showToast(`ส่งคำร้อง ${req.code} กลับไปที่ขั้น "${startStep.stepTitle}" แล้ว`, 'success');
   };
 
   // Approve or return straight from the approval email preview
-  const executeEmailAction = (notificationId: string, action: 'approved' | 'rejected', comment?: string) => {
+  const executeEmailAction: AppContextType['executeEmailAction'] = async (notificationId, action, comment) => {
     const notif = emailNotifications.find(n => n.id === notificationId);
-    if (!notif) return;
-
-    if (action === 'approved') {
-      // A step with its own panel (Compliance, SunSystems, IT work) is decided in the request window
-      const req = requests.find(r => r.id === notif.requestId);
-      if (!oneClickAllowed(req?.steps[req.currentStepIndex])) {
-        showToast('ขั้นนี้ต้องกรอกข้อมูลในหน้าคำร้อง กรุณาเปิดคำร้องเพื่อดำเนินการ', 'warning');
-        return;
-      }
-      approveRequest(notif.requestId, comment || 'อนุมัติผ่าน One-Click Email Action');
-    } else {
-      rejectRequest(notif.requestId, comment || 'ตีกลับเอกสารผ่าน One-Click Email Action');
+    if (!notif) return false;
+    if (action === 'rejected') return rejectRequest(notif.requestId, comment || 'ตีกลับเอกสารผ่าน One-Click Email Action');
+    // A step with its own panel (Compliance, SunSystems, IT work) is decided in the request window
+    const req = requests.find(r => r.id === notif.requestId);
+    if (!oneClickAllowed(req?.steps[req.currentStepIndex])) {
+      showToast('ขั้นนี้ต้องกรอกข้อมูลในหน้าคำร้อง กรุณาเปิดคำร้องเพื่อดำเนินการ', 'warning');
+      return false;
     }
-
-    setEmailNotifications(prev =>
-      prev.map(n => (n.id === notificationId ? { ...n, read: true, actionTaken: action } : n))
-    );
+    return approveRequest(notif.requestId, comment || 'อนุมัติผ่าน One-Click Email Action');
   };
+
+  const markNotificationRead = (id: string) =>
+    setEmailNotifications(prev => (prev.some(n => n.id === id && !n.read) ? prev.map(n => (n.id === id ? { ...n, read: true } : n)) : prev));
 
   const activeRequest = useMemo(() => {
     return requests.find(r => r.id === activeRequestId) || null;
   }, [requests, activeRequestId]);
 
   // ---- Role-based visibility ----
-  const isSystemAdmin = isAdminRole(currentUser);
   const canApprove = currentUser.role !== 'employee';
 
-  // Approvers are real employees from the directory, so a step belongs to whoever's email it carries
-  const isMine = (email: string) => isSystemAdmin || (!!email && email === currentUser.email);
   // Approving stamps the step with the approver's name, so only the person named on the step may
   // do it; ผู้บริหาร see every request but cannot act for others. Only a system admin (ADMIN_EMAILS
   // or the ผู้ดูแลระบบ role) may act in someone's place, and the step then records the admin.
@@ -1638,28 +1333,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Work board (หน่วยงาน page): the team that handles an open request moves it between columns
   const canMoveWork = (request: DocumentRequest): boolean => {
     if (!isOpenRequest(request)) return false;
-    if (isSystemAdmin || canActOnRequest(request)) return true;
+    if (isAdminLogin || canActOnRequest(request)) return true;
     return isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees));
   };
-  const setWorkStatus = (requestId: string, status: WorkStatus) => {
-    const now = new Date();
-    const p = (n: number) => String(n).padStart(2, '0');
-    const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
-    setRequests(prev =>
-      prev.map(r =>
-        r.id === requestId
-          ? {
-              ...r,
-              workStatus: status,
-              workStatusBy: currentUser.name,
-              workStatusAt: stamp,
-              progressUpdates: [...(r.progressUpdates ?? []), progressEntry(`ย้ายไป "${workLabel(status)}"`, { system: true })],
-            }
-          : r
-      )
-    );
-    showToast(`ย้ายไป "${workLabel(status)}" แล้ว`, 'success');
-  };
+  const setWorkStatus: AppContextType['setWorkStatus'] = (requestId, workStatus) =>
+    act(requestId, { action: 'work_status', workStatus }, () => `ย้ายไป "${workLabel(workStatus)}" แล้ว`);
 
   // Tasks added by hand to a department's board: its members (and admins) add and move them;
   // whoever added one (or an admin) deletes it
@@ -1717,20 +1395,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('เพิ่มงานแล้ว', 'success');
   };
   const canUpdateProgress = (request: DocumentRequest) =>
-    isSystemAdmin ||
+    isAdminLogin ||
     canActOnRequest(request) ||
     (isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees)));
-  const addRequestUpdate = (requestId: string, text: string) => {
-    if (!text.trim()) return;
-    setRequests(prev =>
-      prev.map(r =>
-        r.id === requestId
-          ? { ...r, progressUpdates: [...(r.progressUpdates ?? []), progressEntry(text.trim())], updatedAt: boardStamp() }
-          : r
-      )
-    );
-    showToast('บันทึกอัปเดตแล้ว', 'success');
-  };
+  const addRequestUpdate: AppContextType['addRequestUpdate'] = (requestId, text) =>
+    actOnce(requestId, { action: 'progress_add', text }, () => 'บันทึกอัปเดตแล้ว');
   const addTaskUpdate = (taskId: string, text: string, percent?: number) => {
     if (!text.trim() && percent === undefined) return;
     setTeamTasks(prev =>
@@ -1751,25 +1420,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const canChangeUpdate = (update: ProgressUpdate) =>
     !update.system && (isAdminLogin || update.byEmail === signedInEmail);
-  const changeProgressUpdate: AppContextType['changeProgressUpdate'] = (target, updateId, text) => {
+  const changeProgressUpdate: AppContextType['changeProgressUpdate'] = async (target, updateId, text) => {
+    const message = text === null ? 'ลบอัปเดตแล้ว' : 'แก้ไขอัปเดตแล้ว';
+    const tone = text === null ? 'info' : 'success';
+    if (target.kind === 'request') {
+      const body: RequestActionBody = text === null ? { action: 'progress_delete', updateId } : { action: 'progress_edit', updateId, text };
+      return actOnce(target.id, body, () => message, tone);
+    }
     const apply = (list: ProgressUpdate[] = []) =>
       text === null
         ? list.filter(u => u.id !== updateId)
         : list.map(u => (u.id === updateId ? { ...u, text: text.trim(), editedAt: boardStamp() } : u));
-    if (target.kind === 'request') {
-      setRequests(prev => prev.map(r => (r.id === target.id ? { ...r, progressUpdates: apply(r.progressUpdates) } : r)));
-    } else {
-      setTeamTasks(prev =>
-        prev.map(t => {
-          if (t.id !== target.id) return t;
-          const updates = apply(t.updates);
-          // A deleted note may have set the percentage: the latest one left that sets it counts
-          const progress = [...updates].reverse().find(u => u.percent !== undefined)?.percent;
-          return { ...t, updates, progress };
-        })
-      );
-    }
-    showToast(text === null ? 'ลบอัปเดตแล้ว' : 'แก้ไขอัปเดตแล้ว', text === null ? 'info' : 'success');
+    setTeamTasks(prev =>
+      prev.map(t => {
+        if (t.id !== target.id) return t;
+        const updates = apply(t.updates);
+        // A deleted note may have set the percentage: the latest one left that sets it counts
+        const progress = [...updates].reverse().find(u => u.percent !== undefined)?.percent;
+        return { ...t, updates, progress };
+      })
+    );
+    showToast(message, tone);
+    return true;
   };
 
   const deleteTeamTask = (id: string) => {
@@ -1777,21 +1449,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('ลบงานแล้ว', 'info');
   };
 
-  const canViewRequest = (request: DocumentRequest): boolean => {
-    if (isSystemAdmin) return true;
-    if (request.requestorId === currentUser.id) return true;
-    if (request.steps.some(step => step.status !== 'waiting' && isMine(step.approverEmail))) return true;
-    // Whoever handed a step on keeps seeing the request they passed along
-    if (request.steps.some(step => step.forwards?.some(f => isMine(f.fromEmail)))) return true;
-    // Members of the department that handles the request see it, whatever their role (also
-    // the team whose member holds it now: it is on their department's work board)
-    return (
-      request.departmentId === currentUser.departmentId ||
-      (isLinkedAccount && handledBy(request, currentUser.departmentId, departmentsByEmail(employees)))
-    );
-  };
-
-  const myRequests = requests.filter(r => r.requestorId === currentUser.id);
+  // By email too: an admin who is not in the directory has no lasting employee id
+  const isMyRequest = (request: DocumentRequest): boolean =>
+    request.requestorId === currentUser.id ||
+    (!!currentUser.email && request.requestorEmail?.toLowerCase() === currentUser.email.toLowerCase());
+  const myRequests = requests.filter(isMyRequest);
   const approvalQueue = requests.filter(canActOnRequest);
 
   // Approval alerts go to the person who can act on them (and admins, who may act for anyone)
@@ -1908,6 +1570,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         moveWorkflowStep,
         saveWorkflowChanges,
         requests,
+        saving,
         createNewRequest,
         approveRequest,
         rejectRequest,
@@ -1920,6 +1583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         emailNotifications,
         selectedNotification,
         setSelectedNotificationId,
+        markNotificationRead,
         executeEmailAction,
         isNewRequestModalOpen,
         setIsNewRequestModalOpen,
@@ -1932,10 +1596,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsPrintModalOpen,
         toast,
         showToast,
-        isSystemAdmin,
         isAdminLogin,
         canAccessTab: (tab: string) =>
-          tab === DASHBOARD_TAB ? isSystemAdmin : canUserAccessTab(isAdminLogin, tab),
+          tab === DASHBOARD_TAB ? isAdminLogin || isAdminRole(currentUser) : canUserAccessTab(isAdminLogin, tab),
         canApprove,
         canActOnRequest,
         canForwardRequest,
@@ -1952,7 +1615,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addTaskUpdate,
         canChangeUpdate,
         changeProgressUpdate,
-        canViewRequest,
+        isMyRequest,
         myRequests,
         approvalQueue,
         myNotifications,

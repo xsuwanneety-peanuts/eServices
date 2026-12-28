@@ -13,31 +13,34 @@ interface Props {
   updates: ProgressUpdate[];
   target: { kind: 'request' | 'task'; id: string };
   canWrite: boolean;
+  /** False on a finished request: what was written stays as it is. */
+  canChange?: boolean;
   /** Show lines the system wrote (รับงาน, moved to a column). */
   showSystem?: boolean;
 }
 
 const PERCENTS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-export const ProgressThread: React.FC<Props> = ({ updates, target, canWrite, showSystem = true }) => {
-  const { addRequestUpdate, addTaskUpdate, canChangeUpdate, changeProgressUpdate } = useApp();
+export const ProgressThread: React.FC<Props> = ({ updates, target, canWrite, canChange = true, showSystem = true }) => {
+  const { addRequestUpdate, addTaskUpdate, canChangeUpdate, changeProgressUpdate, saving } = useApp();
   const [text, setText] = useState('');
   const [percent, setPercent] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
 
   const shown = [...updates].reverse().filter(u => showSystem || !u.system);
   const ready = !!text.trim() || (target.kind === 'task' && percent !== '');
-  const save = () => {
+  const save = async () => {
     if (!ready) return;
-    if (target.kind === 'request') addRequestUpdate(target.id, text);
-    else addTaskUpdate(target.id, text, percent === '' ? undefined : Number(percent));
+    if (target.kind === 'request') {
+      // Not saved: what was typed stays in the box
+      if (!(await addRequestUpdate(target.id, text))) return;
+    } else addTaskUpdate(target.id, text, percent === '' ? undefined : Number(percent));
     setText('');
     setPercent('');
   };
-  const saveEdit = () => {
+  const saveEdit = async () => {
     if (!editing?.text.trim()) return;
-    changeProgressUpdate(target, editing.id, editing.text);
-    setEditing(null);
+    if (await changeProgressUpdate(target, editing.id, editing.text)) setEditing(null);
   };
 
   return (
@@ -57,7 +60,7 @@ export const ProgressThread: React.FC<Props> = ({ updates, target, canWrite, sho
               // Enter sends, Shift+Enter adds a line
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                save();
+                void save();
               }
             }}
             rows={2}
@@ -84,7 +87,7 @@ export const ProgressThread: React.FC<Props> = ({ updates, target, canWrite, sho
             <button
               type="button"
               onClick={save}
-              disabled={!ready}
+              disabled={!ready || saving}
               className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer disabled:opacity-40 disabled:cursor-default"
             >
               บันทึกอัปเดต
@@ -123,7 +126,7 @@ export const ProgressThread: React.FC<Props> = ({ updates, target, canWrite, sho
                       onKeyDown={e => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();
-                          saveEdit();
+                          void saveEdit();
                         }
                       }}
                       rows={2}
@@ -147,7 +150,7 @@ export const ProgressThread: React.FC<Props> = ({ updates, target, canWrite, sho
                 ) : (
                   <p className={`text-sm whitespace-pre-line break-words ${u.system ? 'text-slate-500' : 'text-slate-800'}`}>{u.text}</p>
                 )}
-                {canChangeUpdate(u) && editing?.id !== u.id && (
+                {canChange && canChangeUpdate(u) && editing?.id !== u.id && (
                   <span className="inline-flex gap-3 text-[11px] mt-0.5">
                     <button
                       type="button"

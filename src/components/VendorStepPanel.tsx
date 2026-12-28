@@ -54,9 +54,9 @@ const ErrorLine: React.FC<{ message: string }> = ({ message }) =>
   ) : null;
 
 const Panel: React.FC<{ icon: React.ReactNode; title: string; children: React.ReactNode }> = ({ icon, title, children }) => {
-  const { currentUser } = useApp();
+  const { currentUser, saving } = useApp();
   return (
-    <div className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-4 text-xs">
+    <div inert={saving} className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-4 text-xs inert:opacity-60">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-red-950 flex items-center gap-1.5">
           {icon}
@@ -430,8 +430,8 @@ const ApproveForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   const [error, setError] = useState('');
   const confirm = () => {
     if (!reason.trim()) return setError(mode === 'decline' ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติ' : 'กรุณาระบุรายการที่ต้องแก้ไข');
-    if (mode === 'decline') declineRequest(request.id, reason.trim());
-    else returnToStep(request.id, 'vendor_review', reason.trim());
+    if (mode === 'decline') void declineRequest(request.id, reason.trim());
+    else void returnToStep(request.id, reason.trim());
   };
   return (
     <Panel icon={<BadgeCheck className="w-4 h-4 text-red-600" />} title="07 ผลการพิจารณา (หัวหน้าบัญชี / Approved by)">

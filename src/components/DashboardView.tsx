@@ -40,7 +40,7 @@ export const DashboardView: React.FC = () => {
     setActiveRequestId,
     setIsPrintModalOpen,
     currentUser,
-    isSystemAdmin,
+    isMyRequest,
     canApprove,
     approvalQueue,
     isLinkedAccount,
@@ -96,13 +96,11 @@ export const DashboardView: React.FC = () => {
   // "อนุมัติแล้ว": fully approved, or approved by me at my step even while it moves on
   const isApprovedForMe = (req: DocumentRequest) => req.status === 'approved' || iApproved(req);
 
-  // Requesters see what they submitted and what they approved; directors/admins see everything
-  const scopedRequests = isSystemAdmin
-    ? requests
-    : requests.filter(r => r.requestorId === currentUser.id || iApproved(r));
+  // What this person submitted and what they approved; system admins see everything
+  const scopedRequests = isAdminLogin ? requests : requests.filter(r => isMyRequest(r) || iApproved(r));
   const pendingCount = scopedRequests.filter(r => isOpen(r) && !iApproved(r)).length;
   const approvedCount = scopedRequests.filter(isApprovedForMe).length;
-  const listTitle = isSystemAdmin ? 'คำร้องทั้งหมด' : 'คำร้องของฉัน';
+  const listTitle = isAdminLogin ? 'คำร้องทั้งหมด' : 'คำร้องของฉัน';
 
   // Filter requests
   const filteredRequests = useMemo(() => {
@@ -430,7 +428,7 @@ export const DashboardView: React.FC = () => {
                     </h3>
 
                     <p className="text-xs text-slate-400">
-                      {(isSystemAdmin || req.requestorId !== currentUser.id) && <>{req.requestorName} · </>}
+                      {(isAdminLogin || !isMyRequest(req)) && <>{req.requestorName} · </>}
                       {req.createdAt.split(' ')[0]}
                       {isPending && currentStep && (
                         <span className="text-amber-700"> · {currentStep.stepTitle}</span>
