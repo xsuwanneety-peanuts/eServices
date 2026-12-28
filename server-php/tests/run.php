@@ -1,6 +1,7 @@
 <?php
 // Tiny test runner, no Composer: php tests/run.php
 // Loads every tests/*_test.php; each file calls test('name', function () { ... }).
+//   php tests/run.php otp      only tests whose file name holds "otp"; -otp: only the others
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -20,7 +21,7 @@ $GLOBALS['temp_dirs'] = array();
 
 function test($name, $fn)
 {
-    $GLOBALS['tests'][] = array($name, $fn);
+    $GLOBALS['tests'][] = array($name, $fn, $GLOBALS['test_file']);
 }
 
 function eq($actual, $expected, $label = '')
@@ -82,11 +83,16 @@ foreach (glob($root . '/lib/*.php') as $file) {
     // bootstrap.php is for the web endpoints (reads config.php)
     if (basename($file) !== 'bootstrap.php') require_once $file;
 }
-foreach (glob(__DIR__ . '/*_test.php') as $file) require_once $file;
+foreach (glob(__DIR__ . '/*_test.php') as $file) {
+    $GLOBALS['test_file'] = basename($file);
+    require_once $file;
+}
 
+$only = isset($argv[1]) ? $argv[1] : '';
 $pass = 0;
 $fail = 0;
 foreach ($GLOBALS['tests'] as $t) {
+    if ($only !== '' && (strpos($t[2], ltrim($only, '-')) === false) === ($only[0] !== '-')) continue;
     try {
         call_user_func($t[1]);
         $pass++;

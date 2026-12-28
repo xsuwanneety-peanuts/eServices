@@ -77,6 +77,8 @@ function store_column_map()
             'name_key' => array('nameKey', 'text'),
             'name_key_en' => array('nameKeyEn', 'text'),
         ),
+        // What happened to each request, round by round (lib/requests_api.php): the server only adds to it
+        'request_history' => array('request_id' => array('requestId', 'text')),
         // Markers such as "starting data loaded" (Firestore's meta/{id} before)
         'meta' => array(),
     );
@@ -254,6 +256,18 @@ class MemoryStore
         return $out;
     }
 
+    /** Runs $fn; when it throws, everything it wrote is undone. Calls may be nested. */
+    public function atomic($fn)
+    {
+        $before = array($this->tables, $this->clocks, $this->numbers);
+        try {
+            return call_user_func($fn);
+        } catch (Throwable $e) {
+            list($this->tables, $this->clocks, $this->numbers) = $before;
+            throw $e;
+        }
+    }
+
     public function session_put($row)
     {
         $row = store_session_row($row);
@@ -315,6 +329,7 @@ class SqlServerStore
     private $conn;
     private $dbName;
     private $clock;
+    private $depth = 0;
 
     public function __construct($conn, $dbName, $clock)
     {
@@ -429,6 +444,12 @@ class SqlServerStore
         return array_map(array($this, 'decode'), $rows);
     }
 
+    /** Runs $fn in one transaction; when it throws, everything it wrote is undone. Calls may be nested. */
+    public function atomic($fn)
+    {
+        return $this->transaction($fn);
+    }
+
     public function session_put($row)
     {
         $row = store_session_row($row);
@@ -525,13 +546,17 @@ class SqlServerStore
 
     private function transaction($fn)
     {
+        if ($this->depth > 0) return call_user_func($fn);
         if (!sqlsrv_begin_transaction($this->conn)) throw new Exception('database error: ' . sqlsrv_error_text());
+        $this->depth++;
         try {
             $result = call_user_func($fn);
         } catch (Throwable $e) {
+            $this->depth--;
             sqlsrv_rollback($this->conn);
             throw $e;
         }
+        $this->depth--;
         if (!sqlsrv_commit($this->conn)) throw new Exception('database error: ' . sqlsrv_error_text());
         return $result;
     }
@@ -677,6 +702,12 @@ class SqliteStore
         $table = store_table($table);
         $rows = $this->select("SELECT id, data, sort_order, updated_at, deleted FROM $table WHERE $column = ? AND deleted = 0 ORDER BY id", array($value));
         return array_map(array($this, 'decode'), $rows);
+    }
+
+    /** Runs $fn in one transaction; when it throws, everything it wrote is undone. Calls may be nested. */
+    public function atomic($fn)
+    {
+        return $this->transaction($fn);
     }
 
     public function session_put($row)

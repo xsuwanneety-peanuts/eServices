@@ -98,6 +98,29 @@ function store_contract($kind, $make)
         eq($s->next_number('REQ', 2026), 1, 'another prefix has its own count');
     });
 
+    $t('atomic keeps all writes or none', function ($s) {
+        try {
+            $s->atomic(function () use ($s) {
+                $s->put('requests', array('id' => 'r1', 'data' => array('title' => 'x')));
+                $s->put('request_history', array('id' => 'h1', 'data' => array('requestId' => 'r1')));
+                $s->next_number('VMR', 2026);
+                throw new RuntimeException('stop');
+            });
+        } catch (RuntimeException $e) {
+        }
+        eq($s->get('requests', 'r1'), null);
+        eq($s->find('request_history', 'request_id', 'r1'), array());
+        eq($s->next_number('VMR', 2026), 1, 'the number was not used up');
+    });
+
+    $t('atomic nests and returns the value', function ($s) {
+        eq($s->atomic(function () use ($s) {
+            return $s->atomic(function () use ($s) {
+                return $s->next_number('VMR', 2026);
+            });
+        }), 1);
+    });
+
     $t('an unknown table is refused', function ($s) {
         try {
             $s->rows('users; DROP TABLE requests', 0);
@@ -200,7 +223,7 @@ if (extension_loaded('sqlsrv') && getenv('TEST_DB_SERVER')) {
 test('db: store_tables lists the 10 data tables', function () {
     eq(store_tables(), array(
         'requests', 'request_drafts', 'files', 'notifications', 'team_tasks',
-        'menu_permissions', 'workflows', 'employees', 'kb_articles', 'vendors', 'meta',
+        'menu_permissions', 'workflows', 'employees', 'kb_articles', 'vendors', 'request_history', 'meta',
     ));
 });
 

@@ -125,6 +125,17 @@ CREATE TABLE dbo.vendors (
     name_key_en NVARCHAR(400) NULL
 );
 GO
+-- What happened to each request, round by round (lib/requests_api.php): the server only adds to it
+IF OBJECT_ID('dbo.request_history') IS NULL
+CREATE TABLE dbo.request_history (
+    id NVARCHAR(100) NOT NULL PRIMARY KEY,
+    data NVARCHAR(MAX) NOT NULL CHECK (ISJSON(data) = 1),
+    sort_order FLOAT NULL,
+    updated_at BIGINT NOT NULL,
+    deleted BIT NOT NULL DEFAULT 0,
+    request_id NVARCHAR(100) NULL
+);
+GO
 -- Markers such as "starting data loaded" (Firestore's meta/{id} before)
 IF OBJECT_ID('dbo.meta') IS NULL
 CREATE TABLE dbo.meta (
@@ -170,12 +181,14 @@ GO
 INSERT INTO dbo.write_clock (table_name, last_ms)
 SELECT t.name, 0
 FROM (VALUES ('requests'), ('request_drafts'), ('files'), ('notifications'), ('team_tasks'),
-             ('menu_permissions'), ('workflows'), ('employees'), ('kb_articles'), ('vendors'), ('meta')) AS t(name)
+             ('menu_permissions'), ('workflows'), ('employees'), ('kb_articles'), ('vendors'), ('request_history'), ('meta')) AS t(name)
 WHERE NOT EXISTS (SELECT 1 FROM dbo.write_clock c WHERE c.table_name = t.name);
 GO
 
 -- Indexes: "changed since" polls, and the permission columns read per signed-in user.
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_requests_updated') CREATE INDEX ix_requests_updated ON dbo.requests (updated_at);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_request_history_updated') CREATE INDEX ix_request_history_updated ON dbo.request_history (updated_at);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_request_history_request') CREATE INDEX ix_request_history_request ON dbo.request_history (request_id);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_requests_requestor') CREATE INDEX ix_requests_requestor ON dbo.requests (requestor_email);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_requests_approver') CREATE INDEX ix_requests_approver ON dbo.requests (current_approver_email);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_request_drafts_updated') CREATE INDEX ix_request_drafts_updated ON dbo.request_drafts (updated_at);
