@@ -74,13 +74,21 @@ function data_can_write($table, $before, $after, $user)
     $delete = $after === null;
     switch ($table) {
         case 'requests':
+            // Written only by lib/requests_api.php; a finished one stays, whoever asks
+            return $delete && $admin && !in_array(rule_field($before, 'status'), array('approved', 'rejected'), true);
         case 'notifications':
-            return $delete ? $admin : true;
+            if ($delete) return $admin;
+            // Made and closed by the server; here one is only marked as read
+            if ($create || !data_can_read($table, $before, $user)) return false;
+            unset($before['read'], $after['read']);
+            return $before == $after;
         case 'employees':
         case 'meta':
             return $admin;
         case 'menu_permissions':
         case 'workflows':
+            // The layouts of the standard forms (Vendor, memo, …) belong to those forms
+            if (!$admin && !$delete && rule_field($after, 'template')) return false;
             if ($create) return $admin || rule_as_self($after, $user);
             if ($delete) return $admin || rule_owns($before, $user);
             return $admin || (rule_owns($before, $user) && rule_as_self($after, $user));

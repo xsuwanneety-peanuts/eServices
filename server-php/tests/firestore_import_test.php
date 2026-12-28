@@ -148,7 +148,7 @@ test('import: imported files download through the files API', function () {
     list($store, $config, $cookies) = da_world();
     $dir = temp_dir();
     firestore_import(json_decode(json_encode(fs_export()), true), $store, $dir, false);
-    $ctx = array('store' => $store, 'config' => $config, 'cookie' => $cookies['b'], 'nowMs' => DA_T0, 'files_dir' => $dir, 'csrf' => true, 'move' => 'rename');
+    $ctx = array('store' => $store, 'config' => $config, 'cookie' => $cookies['admin'], 'nowMs' => DA_T0, 'files_dir' => $dir, 'csrf' => true, 'move' => 'rename');
     $got = files_handle('GET', '/api/files/rqf-abc-1', array(), $ctx);
     eq($got[0], 200);
     eq($got[2], 'Hello world');

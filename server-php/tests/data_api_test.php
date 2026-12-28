@@ -62,11 +62,11 @@ test('data: changes returns rows since clock', function () {
 
 test('data: deletes reach other users', function () {
     $w = da_world();
-    da_call($w, 'admin', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'MEMO-2026-0001')));
+    da_call($w, 'a', 'PUT', '/api/data/teamTasks/t1', array('data' => array('id' => 't1', 'departmentId' => 'it', 'createdBy' => 'a@x.co')));
     list(, $first) = da_changes($w, 'b');
-    eq(da_call($w, 'admin', 'DELETE', '/api/data/requests/r1')[0], 200);
+    eq(da_call($w, 'admin', 'DELETE', '/api/data/teamTasks/t1')[0], 200);
     list(, $after) = da_changes($w, 'b', $first['clock']);
-    eq($after['changes']['requests'][0], array('id' => 'r1', 'deleted' => true, 'updatedAt' => $after['changes']['requests'][0]['updatedAt']));
+    eq($after['changes']['teamTasks'][0], array('id' => 't1', 'deleted' => true, 'updatedAt' => $after['changes']['teamTasks'][0]['updatedAt']));
 });
 
 test('data: drafts only for owner', function () {
@@ -93,12 +93,13 @@ test('data: put forbidden by rule is 403', function () {
 
 test('data: conflict returns 409', function () {
     $w = da_world();
-    list(, $put) = da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'MEMO-2026-0001', 'status' => 'pending')));
+    $task = array('id' => 't1', 'departmentId' => 'it', 'createdBy' => 'a@x.co');
+    list(, $put) = da_call($w, 'a', 'PUT', '/api/data/teamTasks/t1', array('data' => $task + array('title' => 'one')));
     $stamp = $put['row']['updatedAt'];
-    eq(da_call($w, 'b', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'MEMO-2026-0001', 'status' => 'approved'), 'expectedUpdatedAt' => $stamp))[0], 200);
-    list($status, $body) = da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'MEMO-2026-0001', 'status' => 'returned'), 'expectedUpdatedAt' => $stamp));
+    eq(da_call($w, 'admin', 'PUT', '/api/data/teamTasks/t1', array('data' => $task + array('title' => 'two'), 'expectedUpdatedAt' => $stamp))[0], 200);
+    list($status, $body) = da_call($w, 'a', 'PUT', '/api/data/teamTasks/t1', array('data' => $task + array('title' => 'three'), 'expectedUpdatedAt' => $stamp));
     eq($status, 409);
-    eq($body['current']['data']['status'], 'approved');
+    eq($body['current']['data']['title'], 'two');
 });
 
 test('data: unknown collection 404', function () {
@@ -108,29 +109,27 @@ test('data: unknown collection 404', function () {
 });
 
 test('data: id in the path wins over the body', function () {
-    $w = da_world();
-    list(, $body) = da_call($w, 'a', 'PUT', '/api/data/requests/r9', array('data' => array('id' => 'other', 'code' => 'MEMO-2026-0001')));
+    $w = rq_world();
+    list(, $body) = rq_put($w, 'a', 'r9', rq_vendor(array('id' => 'other')));
     eq($body['row']['id'], 'r9');
     eq($body['row']['data']['id'], 'r9');
 });
 
 test('data: new request gets server code', function () {
-    $w = da_world();
+    $w = rq_world();
     list($store) = $w;
     $store->next_number('VMR', 2027);
-    list(, $one) = da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002')));
-    list(, $two) = da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array('id' => 'r2', 'code' => 'VMR-2027-00002')));
+    list(, $one) = rq_put($w, 'a', 'r1', rq_vendor(array('code' => 'VMR-2027-00002')));
+    list(, $two) = rq_put($w, 'b', 'r2', rq_vendor(array('code' => 'VMR-2027-00002')));
     eq($one['row']['data']['code'], 'VMR-2027-00002');
     eq($two['row']['data']['code'], 'VMR-2027-00003', 'same guess, next number');
-    list(, $edit) = da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002', 'status' => 'approved')));
-    eq($edit['row']['data']['code'], 'VMR-2027-00002', 'an update keeps its code');
 });
 
 test('data: codes continue after import', function () {
-    $w = da_world();
+    $w = rq_world();
     list($store) = $w;
     for ($i = 0; $i < 7; $i++) $store->next_number('MEMO', 2027);
-    list(, $body) = da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'MEMO-2027-0001')));
+    list(, $body) = rq_put($w, 'a', 'r1', rq_memo(array('mate@x.co', 'dir@x.co'), array('code' => 'MEMO-2027-0001')));
     eq($body['row']['data']['code'], 'MEMO-2027-0008', 'digits kept (4)');
 });
 
@@ -154,32 +153,26 @@ test('data: put needs json and a data object', function () {
 test('data: writes need a json content type', function () {
     list($store, $config, $cookies) = da_world();
     $ctx = array('store' => $store, 'config' => $config, 'cookie' => $cookies['a'], 'nowMs' => DA_T0, 'content_type' => 'application/x-www-form-urlencoded');
-    $reply = data_handle('PUT', '/api/data/requests/r1', array(), json_encode(array('data' => array('id' => 'r1'))), $ctx);
+    $body = json_encode(array('data' => array('id' => 't1', 'departmentId' => 'it', 'createdBy' => 'a@x.co')));
+    $reply = data_handle('PUT', '/api/data/teamTasks/t1', array(), $body, $ctx);
     eq($reply[0], 415);
     $ctx['content_type'] = 'application/json; charset=utf-8';
-    eq(data_handle('PUT', '/api/data/requests/r1', array(), json_encode(array('data' => array('id' => 'r1'))), $ctx)[0], 200);
+    eq(data_handle('PUT', '/api/data/teamTasks/t1', array(), $body, $ctx)[0], 200);
 });
 
-test('data: a changed code is written into the form numbers too', function () {
-    $w = da_world();
+test('data: every standard form prints the number the server gave', function () {
+    $w = rq_world();
     list($store) = $w;
-    $store->next_number('VMR', 2027);
-    da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002')));
-    $guess = 'VMR-2027-00002';
-    list(, $two) = da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array(
-        'id' => 'r2', 'code' => $guess,
-        'vendorMaster' => array('docNo' => $guess, 'name' => 'x'),
-        'memo' => array('docNo' => $guess),
-        'poRequest' => array('refNo' => $guess),
-        'quotation' => array('docNo' => $guess),
-    )));
-    $d = $two['row']['data'];
-    eq($d['code'], 'VMR-2027-00003');
-    eq($d['vendorMaster']['docNo'], 'VMR-2027-00003');
-    eq($d['memo']['docNo'], 'VMR-2027-00003');
-    eq($d['poRequest']['refNo'], 'VMR-2027-00003');
-    eq($d['quotation']['docNo'], 'VMR-2027-00003');
-    eq($d['vendorMaster']['name'], 'x', 'other fields untouched');
+    $forms = array('memo' => array('memo', 'docNo'), 'po_request' => array('poRequest', 'refNo'), 'quotation' => array('quotation', 'docNo'), 'vendor_master' => array('vendorMaster', 'docNo'));
+    foreach ($forms as $template => $f) {
+        $store->put('menu_permissions', array('id' => "x-$template", 'data' => array('template' => $template, 'workflowId' => "wx-$template")));
+        $store->put('workflows', array('id' => "wx-$template", 'data' => array('steps' => array(array('title' => 'r', 'approverType' => 'requester'), array('title' => 'h', 'approverType' => 'reports_to')))));
+        list(, $body) = rq_put($w, 'a', "r-$template", array('code' => 'X-2027-00009', 'formId' => "x-$template", 'workflowId' => "wx-$template", $f[0] => array($f[1] => 'X-2027-00009', 'name' => 'x')));
+        $d = $body['row']['data'];
+        ok($d['code'] !== 'X-2027-00009', 'a new number');
+        eq($d[$f[0]][$f[1]], $d['code'], $template);
+        eq($d[$f[0]]['name'], 'x', 'other fields untouched');
+    }
 });
 
 // ---- found in the final review
@@ -191,32 +184,4 @@ test('data: a delete from the web needs no Content-Type (it has no body)', funct
     $ctx = array('store' => $store, 'config' => $config, 'cookie' => $cookies['a'], 'content_type' => '', 'nowMs' => DA_T0 + 2000);
     $reply = data_handle('DELETE', '/api/data/requestDrafts/d1', array(), '', $ctx);
     eq($reply[0], 200);
-});
-
-test('data: a later edit cannot change the code the server gave', function () {
-    $w = da_world();
-    list($store) = $w;
-    $store->next_number('VMR', 2027);
-    da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002')));
-    list(, $two) = da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array('id' => 'r2', 'code' => 'VMR-2027-00002')));
-    eq($two['row']['data']['code'], 'VMR-2027-00003');
-    list(, $edit) = da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array('id' => 'r2', 'code' => 'VMR-2027-00002', 'status' => 'pending')));
-    eq($edit['row']['data']['code'], 'VMR-2027-00003', 'stored code kept');
-});
-
-test('data: notifications carry the code the server gave, whichever arrives first', function () {
-    $w = da_world();
-    list($store) = $w;
-    $store->next_number('VMR', 2027);
-    da_call($w, 'a', 'PUT', '/api/data/requests/r1', array('data' => array('id' => 'r1', 'code' => 'VMR-2027-00002')));
-    // Notification first, then its request (which gets a new code)
-    da_call($w, 'b', 'PUT', '/api/data/notifications/n1', array('data' => array('id' => 'n1', 'requestId' => 'r2', 'requestCode' => 'VMR-2027-00002', 'recipientEmail' => 'a@x.co')));
-    da_call($w, 'b', 'PUT', '/api/data/requests/r2', array('data' => array('id' => 'r2', 'code' => 'VMR-2027-00002')));
-    $n1 = $store->get('notifications', 'n1');
-    eq($n1['data']['requestCode'], 'VMR-2027-00003', 'fixed when the request arrives');
-    // Request first, then its notification
-    list(, $three) = da_call($w, 'b', 'PUT', '/api/data/requests/r3', array('data' => array('id' => 'r3', 'code' => 'VMR-2027-00003')));
-    eq($three['row']['data']['code'], 'VMR-2027-00004');
-    list(, $n2) = da_call($w, 'b', 'PUT', '/api/data/notifications/n2', array('data' => array('id' => 'n2', 'requestId' => 'r3', 'requestCode' => 'VMR-2027-00003', 'recipientEmail' => 'a@x.co')));
-    eq($n2['row']['data']['requestCode'], 'VMR-2027-00004', 'taken from the stored request');
 });
