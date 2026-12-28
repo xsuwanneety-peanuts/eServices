@@ -8,6 +8,9 @@
 | `POST /api/auth/send-otp`, `verify-otp`, `logout` | เข้าสู่ระบบด้วย OTP ทางอีเมล (JMI Core Email) แล้วเปิด session |
 | `GET /api/me`, `POST /api/logout` | ผู้ใช้ที่ล็อกอินอยู่ / ออกจากระบบ |
 | `/api/data/*` | ข้อมูลของระบบ (คำร้อง พนักงาน flow ฯลฯ) ตามสิทธิ์ของแต่ละคน |
+| `POST /api/requests/{id}/actions` | อนุมัติ ตีกลับ ส่งต่อ ส่งใหม่ และบันทึกความคืบหน้าของคำร้อง (เซิร์ฟเวอร์ตรวจสิทธิ์และเขียนผลเอง) |
+| `GET /api/requests/{id}/history` | ประวัติทุกรอบของคำร้อง |
+| `GET /api/dashboard` | คำร้องที่ค้าง แยกตามแผนก (ผู้บริหารและผู้ดูแลระบบ) |
 | `/api/files` | ไฟล์แนบ (สูงสุด 5 MB) |
 | `POST /assist` | หน้า Knowledge › Assistance ถาม Claude (Haiku) ต้องล็อกอินแล้ว |
 | `POST /teams` | บอท Teams (@น้องบอท) ตอบจาก Knowledge Base ด้วย Claude |

@@ -85,8 +85,8 @@ if (is_string($path) && strpos($path, '/api/vendors/') === 0) {
     exit;
 }
 
-// What happens to a request: POST /api/requests/{id}/actions
-if (is_string($path) && strpos($path, '/api/requests/') === 0) {
+// What happens to a request: POST /api/requests/{id}/actions, GET /api/requests/{id}/history, GET /api/dashboard
+if (is_string($path) && (strpos($path, '/api/requests/') === 0 || $path === '/api/dashboard')) {
     try {
         send_reply(requests_handle($method, $path, $_GET, raw_body(), array(
             'store' => $store, 'config' => $config, 'cookie' => $req['cookie'], 'content_type' => $req['content_type'], 'nowMs' => now_ms(),

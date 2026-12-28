@@ -6,6 +6,8 @@
 //        attachments?, toEmployeeId?, workStatus?, text?, updateId?}
 //        -> {row}   400 not complete, 403 {error, reason}, 404 (also when not theirs to see),
 //                   409 {error, reason: stale|decided, current}
+//   GET  /api/requests/{id}/history  -> {rows}, oldest first; refused tries for admins only
+//   GET  /api/dashboard              -> {requests}: where open ones wait, for directors and admins
 // A new request comes in through PUT /api/data/requests/{id} (request_create).
 // Never logs data, emails or ids.
 
@@ -700,7 +702,67 @@ function request_act($store, $id, $body, $user, $nowMs)
     });
 }
 
-/** One /api/requests call. $ctx as in data_handle(). Returns a reply array. */
+/** Where every open request waits, for the dashboard: no requester, no approver, no content. */
+function request_dashboard($store)
+{
+    $deptByEmail = departments_by_email($store);
+    $out = array();
+    foreach ($store->rows('requests', 0) as $row) {
+        $r = $row['data'];
+        if ($row['deleted'] || !flow_is_open($r)) continue;
+        $steps = request_steps($r);
+        $at = (int) rule_field($r, 'currentStepIndex', 0);
+        $step = isset($steps[$at]) ? $steps[$at] : null;
+        $email = rule_email(rule_field($step, 'approverEmail'));
+        $dept = rule_field($step, 'approverDepartmentId');
+        $since = $at > 0 && isset($steps[$at - 1]) ? rule_field($steps[$at - 1], 'timestamp') : null;
+        $category = rule_field($r, 'ticketCategory');
+        $out[] = array(
+            'id' => $row['id'],
+            'code' => rule_field($r, 'code'),
+            'title' => rule_field($r, 'title'),
+            'status' => rule_field($r, 'status'),
+            'step' => (string) rule_field($step, 'stepTitle', ''),
+            'departmentId' => $dept ? $dept : (isset($deptByEmail[$email]) ? $deptByEmail[$email] : null),
+            'createdAt' => rule_field($r, 'createdAt'),
+            'stepSince' => $since ? $since : rule_field($r, 'createdAt'),
+            'ticketCategory' => $category ? $category : rule_field(rule_field($r, 'email'), 'category'),
+        );
+    }
+    return $out;
+}
+
+/**
+ * Brings requests stored before the access rules under them (tools/upgrade-requests.php; safe to run again):
+ * who each has reached, and its files tied to it. Until then only the requester and admins see one.
+ * 'skipped': attached files that are missing, on another request, or not uploaded by the requester.
+ */
+function requests_upgrade($store)
+{
+    return $store->atomic(function () use ($store) {
+        $count = array('requests' => 0, 'files' => 0, 'skipped' => 0);
+        foreach ($store->rows('requests', 0) as $row) {
+            if ($row['deleted']) continue;
+            foreach (request_file_ids($row['data']) as $id) {
+                $file = strlen($id) > 100 ? null : $store->get('files', $id);
+                $owner = $file === null ? null : (string) rule_field($file['data'], 'ownerId', '');
+                if ($owner === $row['id']) continue;
+                if ($owner !== '' || !request_link_files($store, array('attachments' => array(array('id' => $id))), $row['id'], array('email' => rule_field($row['data'], 'requestorEmail', '')))) {
+                    $count['skipped']++;
+                    continue;
+                }
+                $count['files']++;
+            }
+            if (isset($row['data']['access'])) continue;
+            $row['data']['access'] = request_access_after(null, $row['data']);
+            $store->put('requests', $row);
+            $count['requests']++;
+        }
+        return $count;
+    });
+}
+
+/** One /api/requests call (and GET /api/dashboard). $ctx as in data_handle(). Returns a reply array. */
 function requests_handle($method, $path, $query, $rawBody, $ctx)
 {
     $store = $ctx['store'];
@@ -709,10 +771,23 @@ function requests_handle($method, $path, $query, $rawBody, $ctx)
     if ($method !== 'GET' && !is_json_type(isset($ctx['content_type']) ? $ctx['content_type'] : '')) {
         return reply(415, array('error' => 'Content-Type must be application/json'));
     }
-    if (!preg_match('#^/api/requests/([^/]{1,100})/actions$#', $path, $m)) return reply(404, array('error' => 'Not found'));
-    if ($method !== 'POST') return reply(405, array('error' => 'Method not allowed'));
+    if ($path === '/api/dashboard') {
+        if ($method !== 'GET') return reply(405, array('error' => 'Method not allowed'));
+        if (empty($user['isAdmin']) && !in_array($user['role'], array('director', 'admin'), true)) return reply(403, array('error' => 'สำหรับผู้บริหารและผู้ดูแลระบบ'));
+        return reply(200, array('requests' => request_dashboard($store)));
+    }
+    if (!preg_match('#^/api/requests/([^/]{1,100})/(actions|history)$#', $path, $m)) return reply(404, array('error' => 'Not found'));
+    if ($method !== ($m[2] === 'actions' ? 'POST' : 'GET')) return reply(405, array('error' => 'Method not allowed'));
 
     $id = rawurldecode($m[1]);
+    if ($m[2] === 'history') {
+        $row = $store->get('requests', $id);
+        if ($row === null || !request_can_see($row['data'], $user, departments_by_email($store))) return reply(404, array('error' => 'ไม่พบคำร้อง'));
+        $rows = array_filter(request_history($store, $id), function ($h) use ($user) {
+            return $h['action'] !== 'refused' || !empty($user['isAdmin']);
+        });
+        return reply(200, array('rows' => array_values($rows)));
+    }
     $body = json_body($rawBody);
     $action = rule_field($body, 'action');
     $known = array_merge(request_decisions(), array('resubmit', 'work_status', 'progress_add', 'progress_edit', 'progress_delete'));
