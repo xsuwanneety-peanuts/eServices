@@ -318,6 +318,7 @@ interface AppContextType {
   emailNotifications: ActionEmailNotification[];
   selectedNotification: ActionEmailNotification | null;
   setSelectedNotificationId: (id: string | null) => void;
+  markNotificationRead: (id: string) => void;
   executeEmailAction: (notificationId: string, action: 'approved' | 'rejected', comment?: string) => Promise<boolean>;
 
   // Modals
@@ -336,8 +337,6 @@ interface AppContextType {
   showToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
 
   // Role-based visibility
-  /** Directors and admins: see everything and manage the system. */
-  isSystemAdmin: boolean;
   /** Opens the system-management menus: an ADMIN_EMAILS account or the ผู้ดูแลระบบ role. */
   isAdminLogin: boolean;
   /** Whether the current user may open the given screen. */
@@ -1283,12 +1282,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return approveRequest(notif.requestId, comment || 'อนุมัติผ่าน One-Click Email Action');
   };
 
+  const markNotificationRead = (id: string) =>
+    setEmailNotifications(prev => (prev.some(n => n.id === id && !n.read) ? prev.map(n => (n.id === id ? { ...n, read: true } : n)) : prev));
+
   const activeRequest = useMemo(() => {
     return requests.find(r => r.id === activeRequestId) || null;
   }, [requests, activeRequestId]);
 
   // ---- Role-based visibility ----
-  const isSystemAdmin = isAdminRole(currentUser);
   const canApprove = currentUser.role !== 'employee';
 
   // Approving stamps the step with the approver's name, so only the person named on the step may
@@ -1582,6 +1583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         emailNotifications,
         selectedNotification,
         setSelectedNotificationId,
+        markNotificationRead,
         executeEmailAction,
         isNewRequestModalOpen,
         setIsNewRequestModalOpen,
@@ -1594,10 +1596,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsPrintModalOpen,
         toast,
         showToast,
-        isSystemAdmin,
         isAdminLogin,
         canAccessTab: (tab: string) =>
-          tab === DASHBOARD_TAB ? isSystemAdmin : canUserAccessTab(isAdminLogin, tab),
+          tab === DASHBOARD_TAB ? isAdminLogin || isAdminRole(currentUser) : canUserAccessTab(isAdminLogin, tab),
         canApprove,
         canActOnRequest,
         canForwardRequest,

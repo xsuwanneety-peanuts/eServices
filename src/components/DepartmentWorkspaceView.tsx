@@ -161,6 +161,7 @@ export const DepartmentWorkspaceView: React.FC = () => {
     canEditTeamTask,
     saveTeamTask,
     currentUser,
+    isAdminLogin,
   } = useApp();
   const [tab, setTab] = useState<DeptTab>('board');
   const [channel, setChannel] = useState<Channel>('all');
@@ -601,6 +602,9 @@ export const DepartmentWorkspaceView: React.FC = () => {
             <p className="text-xs sm:text-sm text-slate-500">
               {dept.nameTh} · สมาชิก {members.filter(m => !m.disabled).length} คน
             </p>
+            {!isAdminLogin && currentUser.departmentId !== dept.id && (
+              <p className="mt-0.5 text-xs text-slate-500">แสดงเฉพาะคำร้องที่คุณเกี่ยวข้อง</p>
+            )}
           </div>
         </div>
         <div className="flex gap-1 border-b border-slate-200 overflow-x-auto overflow-y-hidden -mx-1 px-1">

@@ -23,7 +23,7 @@ export const WORK_TONE: Record<WorkStatus, string> = {
 
 export const workLabel = (status: WorkStatus) => WORK_COLUMNS.find(c => c.key === status)?.label ?? status;
 
-export const isOpenRequest = (r: DocumentRequest) => r.status === 'pending' || r.status === 'in_review';
+export const isOpenRequest = (r: Pick<DocumentRequest, 'status'>) => r.status === 'pending' || r.status === 'in_review';
 
 /** The board column of a request. */
 export const workColumn = (r: DocumentRequest): WorkStatus => (isOpenRequest(r) ? r.workStatus ?? 'todo' : 'done');
@@ -65,8 +65,10 @@ export const parseStamp = (stamp?: string): Date | null => {
   return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] ?? 0), +(m[5] ?? 0));
 };
 
+type Timed = Pick<DocumentRequest, 'createdAt' | 'status' | 'title' | 'ticketCategory' | 'email'>;
+
 /** Time limit in hours, from the title's category (เคลม 8, ต่ออายุ 24, …). */
-export const slaHoursFor = (r: DocumentRequest) => {
+export const slaHoursFor = (r: Timed) => {
   const key = r.ticketCategory ?? r.email?.category ?? categoryFromSubject(r.title);
   return EMAIL_TICKET_CATEGORIES.find(c => c.key === key)?.slaHours ?? 48;
 };
@@ -75,7 +77,7 @@ export const slaHoursFor = (r: DocumentRequest) => {
 export const ticketCategoryOf = (r: DocumentRequest) => r.ticketCategory ?? r.email?.category ?? categoryFromSubject(r.title);
 
 /** Hours since the request was made, and whether that is past its time limit (open requests only). */
-export const ageOf = (r: DocumentRequest, now = new Date()) => {
+export const ageOf = (r: Timed, now = new Date()) => {
   const made = parseStamp(r.createdAt);
   const hours = made ? (now.getTime() - made.getTime()) / 3_600_000 : 0;
   return { hours, overdue: isOpenRequest(r) && hours > slaHoursFor(r) };

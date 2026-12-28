@@ -45,6 +45,8 @@ export const EmailSimulatorModal: React.FC = () => {
 
   // Standard approval email, addressed to the approver recorded on the notification
   const isDoneEmail = currentEmail?.kind === 'completed';
+  // A refused try to change a result: to know about, nothing to decide
+  const isBlockedEmail = currentEmail?.kind === 'blocked';
   const renderedEmail =
     currentEmail && matchedRequest
       ? isDoneEmail
@@ -55,7 +57,18 @@ export const EmailSimulatorModal: React.FC = () => {
 คำร้อง ${matchedRequest.code} "${matchedRequest.title}" ของคุณได้รับการอนุมัติครบทุกขั้นตอนแล้ว เมื่อ ${currentEmail.createdAt}
 ดูรายละเอียดและดาวน์โหลดเอกสารได้ในระบบ DeskOS`,
           }
-        : renderStepEmail(currentEmail.stepTitle, currentEmail.recipientName, matchedRequest)
+        : isBlockedEmail
+          ? {
+              subject: `[แจ้งเพื่อทราบ] ${matchedRequest.code}: ${matchedRequest.title}`,
+              body: `เรียน คุณ${currentEmail.recipientName}
+
+${currentEmail.stepTitle}
+ผู้ทำรายการ: ${currentEmail.senderName}
+เมื่อ: ${currentEmail.createdAt}
+
+ผลเดิมของคำร้องไม่เปลี่ยนแปลง ผู้ดูแลระบบดูรายละเอียดได้จาก "ประวัติทุกรอบ" ในหน้าคำร้อง`,
+            }
+          : renderStepEmail(currentEmail.stepTitle, currentEmail.recipientName, matchedRequest)
       : null;
 
   const handleApprove = async () => {
@@ -139,7 +152,11 @@ export const EmailSimulatorModal: React.FC = () => {
                     <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                       ถึง: {email.recipientName}
                     </p>
-                    {email.kind === 'completed' ? (
+                    {email.kind === 'blocked' ? (
+                      <span className="inline-block mt-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                        แจ้งเพื่อทราบ: ปฏิเสธการบันทึกผล
+                      </span>
+                    ) : email.kind === 'completed' ? (
                       <span className="inline-block mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
                         แจ้งผล: อนุมัติเรียบร้อย
                       </span>
@@ -211,7 +228,7 @@ export const EmailSimulatorModal: React.FC = () => {
                       <span className="text-slate-500 block text-[11px]">{matchedRequest.requestorDepartment}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">{isDoneEmail ? 'สถานะ:' : 'ขั้นตอนปัจจุบัน:'}</span>
+                      <span className="text-slate-400 block">{isDoneEmail || isBlockedEmail ? 'สถานะ:' : 'ขั้นตอนปัจจุบัน:'}</span>
                       <span className="font-semibold text-amber-600">{currentEmail.stepTitle}</span>
                     </div>
                     {matchedRequest.amount && (
@@ -280,7 +297,13 @@ export const EmailSimulatorModal: React.FC = () => {
                       </button>
                     </div>
 
-                    {isDoneEmail ? (
+                    {isBlockedEmail ? (
+                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-center">
+                        <ShieldCheck className="w-8 h-8 text-amber-600 mx-auto mb-1" />
+                        <p className="text-xs font-bold text-amber-900">ระบบปฏิเสธรายการนี้แล้ว ผลเดิมไม่เปลี่ยน</p>
+                        <p className="text-[11px] text-amber-800 mt-0.5">แจ้งเพื่อทราบ ไม่ต้องดำเนินการใดเพิ่ม</p>
+                      </div>
+                    ) : isDoneEmail ? (
                       <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
                         <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto mb-1" />
                         <p className="text-xs font-bold text-emerald-800">คำร้องนี้อนุมัติครบทุกขั้นตอนแล้ว</p>

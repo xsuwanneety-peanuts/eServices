@@ -76,6 +76,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
     emailNotifications,
     showToast,
     setSelectedNotificationId,
+    markNotificationRead,
     activeTab,
     setActiveTab,
     departments,
@@ -117,9 +118,13 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
 
   // Bell badge: approvals waiting on me + unseen progress on my own requests
   // "Fully approved" emails to a requester are not approvals; the bell shows them as progress instead
-  const pendingApprovalNotifs = myNotifications.filter(n => n.kind !== 'completed' && !n.actionTaken);
-  const bellCount = pendingApprovalNotifs.filter(n => !n.read).length + unseenStatusUpdateCount;
-  const hasAnyNotification = pendingApprovalNotifs.length > 0 || myStatusUpdates.length > 0;
+  const pendingApprovalNotifs = myNotifications.filter(n => n.kind !== 'completed' && n.kind !== 'blocked' && !n.actionTaken);
+  // A try to change a result that was refused: for the head of accounting to know, until opened
+  const blockedNotifs = myNotifications.filter(
+    n => n.kind === 'blocked' && !n.read && n.recipientEmail.toLowerCase() === currentUser.email.toLowerCase()
+  );
+  const bellCount = pendingApprovalNotifs.filter(n => !n.read).length + blockedNotifs.length + unseenStatusUpdateCount;
+  const hasAnyNotification = pendingApprovalNotifs.length > 0 || blockedNotifs.length > 0 || myStatusUpdates.length > 0;
 
   // Progress updates count as seen once the bell dropdown is closed
   const wasNotifOpen = useRef(false);
@@ -466,6 +471,33 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                               
                             </div>
                           </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {blockedNotifs.length > 0 && (
+                    <div>
+                      <div className="px-4 pt-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">แจ้งเพื่อทราบ</div>
+                      <div className="divide-y divide-slate-100">
+                        {blockedNotifs.map(item => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              markNotificationRead(item.id);
+                              setActiveRequestId(item.requestId);
+                              setOpenMenu(null);
+                            }}
+                            className="block w-full text-left p-3 hover:bg-amber-50 cursor-pointer transition-colors"
+                          >
+                            <span className="flex items-center justify-between text-[11px]">
+                              <span className="font-bold text-red-700">{item.requestCode}</span>
+                              <span className="text-slate-400">{item.createdAt}</span>
+                            </span>
+                            <span className="block text-xs font-semibold text-slate-800 mt-0.5">{item.stepTitle}</span>
+                            <span className="block text-[11px] text-slate-500 mt-0.5 break-words">โดย {item.senderName}</span>
+                          </button>
                         ))}
                       </div>
                     </div>

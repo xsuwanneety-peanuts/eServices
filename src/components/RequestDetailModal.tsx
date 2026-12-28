@@ -9,6 +9,7 @@ import { VENDOR_FORM } from '../utils/vendorMaster';
 import { RequestDetails } from './RequestDetails';
 import { isIncidentRequest } from '../utils/incident';
 import { ForwardPanel } from './ForwardPanel';
+import { RequestHistory } from './RequestHistory';
 import {
   X,
   CheckCircle2,
@@ -371,6 +372,7 @@ export const RequestDetailModal: React.FC = () => {
                 );
               })}
             </div>
+            <RequestHistory key={activeRequest.id} request={activeRequest} />
           </div>
 
           {/* Progress notes from the team handling it, written here like comments */}
