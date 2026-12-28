@@ -222,16 +222,20 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
           : undefined,
     };
     if (returned) {
-      resubmitRequest(returned.id, {
+      setSending(true);
+      const sent = await resubmitRequest(returned.id, {
         title: vendorTitle(data),
         details: data.purpose,
         note: note.trim(),
         vendor: { fields: data, attachments: sentFiles },
       });
-      onClose();
+      setSending(false);
+      // Refused: the form stays open with what was filled in
+      if (sent) onClose();
       return;
     }
-    createNewRequest({
+    setSending(true);
+    const sent = await createNewRequest({
       category: form.menuName,
       departmentId: form.ownerDepartmentId,
       workflowId: workflow.id,
@@ -246,6 +250,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
         date: '',
       },
     });
+    setSending(false);
+    if (!sent) return;
     draft.sent();
     onClose();
   };

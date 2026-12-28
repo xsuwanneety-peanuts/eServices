@@ -31,6 +31,8 @@ export const RequestDetailModal: React.FC = () => {
     canActOnRequest,
     canForwardRequest,
     resubmitRequest,
+    saving,
+    isMyRequest,
     menuPermissions,
     showToast,
     canUpdateProgress,
@@ -70,7 +72,7 @@ export const RequestDetailModal: React.FC = () => {
   const canDecide = canActOnRequest(activeRequest);
   const canForward = canForwardRequest(activeRequest);
   // The requester can fix a returned request and send it again
-  const canResubmit = isReturned && activeRequest.requestorId === currentUser.id;
+  const canResubmit = isReturned && isMyRequest(activeRequest);
   const returnedStep = activeRequest.steps.find(s => s.status === 'rejected');
   const vendorForm = activeRequest.vendorMaster
     ? (menuPermissions.find(f => f.id === activeRequest.formId) ?? VENDOR_FORM)
@@ -102,7 +104,7 @@ export const RequestDetailModal: React.FC = () => {
     setIsEditing(true);
   };
 
-  const handleResubmit = () => {
+  const handleResubmit = async () => {
     if (!editTitle.trim()) {
       showToast('กรุณากรอกหัวเรื่อง', 'warning');
       return;
@@ -114,26 +116,26 @@ export const RequestDetailModal: React.FC = () => {
       showToast('กรุณากรอก เรียน สรุปความเป็นมา และสรุปสาระสำคัญ ให้ครบ', 'warning');
       return;
     }
-    resubmitRequest(activeRequest.id, {
+    const sent = await resubmitRequest(activeRequest.id, {
       title: editTitle.trim(),
       details: editDetails.trim(),
       note: editNote.trim(),
       memo,
     });
-    setIsEditing(false);
+    if (sent) setIsEditing(false);
   };
 
-  const handleApprove = () => {
-    approveRequest(activeRequest.id, decisionComment.trim() || 'เห็นชอบอนุมัติ');
-    setDecisionComment('');
+  // What was typed stays until the server has saved the decision
+  const handleApprove = async () => {
+    if (await approveRequest(activeRequest.id, decisionComment.trim() || 'เห็นชอบอนุมัติ')) setDecisionComment('');
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
     if (!decisionComment.trim()) {
       showToast('กรุณาเขียนความเห็นว่าต้องแก้ไขอะไร ก่อนตีกลับ', 'warning');
       return;
     }
-    rejectRequest(activeRequest.id, decisionComment.trim());
+    if (!(await rejectRequest(activeRequest.id, decisionComment.trim()))) return;
     setDecisionComment('');
     setIsRejecting(false);
   };
@@ -377,6 +379,7 @@ export const RequestDetailModal: React.FC = () => {
               updates={activeRequest.progressUpdates ?? []}
               target={{ kind: 'request', id: activeRequest.id }}
               canWrite={canUpdateProgress(activeRequest)}
+              canChange={isPending}
               showSystem={false}
             />
           )}
@@ -392,7 +395,7 @@ export const RequestDetailModal: React.FC = () => {
             <ForwardPanel request={activeRequest} onCancel={() => setIsForwarding(false)} />
           )}
           {isPending && canDecide && !isForwarding && !(isItTaskStep && !isRejecting) && (
-            <div className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-3">
+            <div inert={saving} className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-3 inert:opacity-60">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-red-950 flex items-center gap-1.5">
                   <Stamp className="w-4 h-4 text-red-600" />
@@ -463,7 +466,7 @@ export const RequestDetailModal: React.FC = () => {
 
           {/* Returned to the requester: fix and send again */}
         {canResubmit && (
-          <div className="p-4 rounded-xl border-2 border-rose-200 bg-rose-50/40 space-y-3 text-xs">
+          <div inert={saving} className="p-4 rounded-xl border-2 border-rose-200 bg-rose-50/40 space-y-3 text-xs inert:opacity-60">
             <div>
               <p className="font-bold text-rose-900">คำร้องนี้ถูกตีกลับ</p>
               {returnedStep && (

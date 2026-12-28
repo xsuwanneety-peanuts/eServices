@@ -36,7 +36,7 @@ const ErrorLine: React.FC<{ message: string }> = ({ message }) =>
 
 /** Part 2 (and the hand-over details of part 3): IT records the diagnosis and the work done. */
 const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest, currentUser } = useApp();
+  const { approveRequest, currentUser, saving } = useApp();
   const [urgency, setUrgency] = useState<ItWorkRecord['urgency']>('can_wait');
   const [waitDays, setWaitDays] = useState('1');
   const [impacts, setImpacts] = useState<string[]>([]);
@@ -89,7 +89,7 @@ const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
   );
 
   return (
-    <div className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-4 text-xs">
+    <div inert={saving} className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-4 text-xs inert:opacity-60">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-red-950 flex items-center gap-1.5">
           <Wrench className="w-4 h-4 text-red-600" />
@@ -280,7 +280,7 @@ const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
 
 /** The sign-off of part 3: the requester accepts the work and rates the service. */
 const ItAcceptanceForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
-  const { approveRequest, currentUser } = useApp();
+  const { approveRequest, currentUser, saving } = useApp();
   const [ratings, setRatings] = useState<Partial<ItAcceptance['ratings']>>({});
   const [remark, setRemark] = useState('');
   const [error, setError] = useState('');
@@ -294,7 +294,7 @@ const ItAcceptanceForm: React.FC<{ request: DocumentRequest }> = ({ request }) =
   };
 
   return (
-    <div className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-4 text-xs">
+    <div inert={saving} className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-4 text-xs inert:opacity-60">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-red-950 flex items-center gap-1.5">
           <ClipboardCheck className="w-4 h-4 text-red-600" />

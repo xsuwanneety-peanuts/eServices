@@ -23,6 +23,7 @@ export const EmailSimulatorModal: React.FC = () => {
     selectedNotification,
     setSelectedNotificationId,
     executeEmailAction,
+    saving,
     requests,
     setActiveRequestId,
     showToast,
@@ -57,19 +58,18 @@ export const EmailSimulatorModal: React.FC = () => {
         : renderStepEmail(currentEmail.stepTitle, currentEmail.recipientName, matchedRequest)
       : null;
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
     if (!currentEmail) return;
-    executeEmailAction(currentEmail.id, 'approved', quickComment);
-    setShowRejectInput(false);
+    if (await executeEmailAction(currentEmail.id, 'approved', quickComment)) setShowRejectInput(false);
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
     if (!currentEmail) return;
     if (!rejectReason.trim()) {
       showToast('กรุณาระบุเหตุผลการตีกลับ', 'warning');
       return;
     }
-    executeEmailAction(currentEmail.id, 'rejected', rejectReason);
+    if (!(await executeEmailAction(currentEmail.id, 'rejected', rejectReason))) return;
     setShowRejectInput(false);
     setRejectReason('');
   };
@@ -263,7 +263,7 @@ export const EmailSimulatorModal: React.FC = () => {
                   )}
 
                   {/* Approve / return buttons */}
-                  <div className="pt-4 border-t border-slate-200">
+                  <div inert={saving} className="pt-4 border-t border-slate-200 inert:opacity-60">
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-700 flex items-center gap-1">
                         <Sparkles className="w-3.5 h-3.5 text-amber-500" />
