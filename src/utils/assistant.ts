@@ -1,3 +1,4 @@
+import { devActAsHeader } from './devActAs';
 import { KnowledgeArticle } from '../types';
 import { AssistantNote, buildContext } from './assistantPrompt';
 import { rankArticles } from './relevance';
@@ -41,7 +42,7 @@ interface Sources {
 class AssistError extends Error {}
 
 const askServer = async <T>(body: Record<string, unknown>): Promise<T> => {
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const headers: Record<string, string> = { ...devActAsHeader(), 'content-type': 'application/json' };
   const res = await fetch(ASSIST_URL, {
     method: 'POST',
     credentials: 'same-origin',

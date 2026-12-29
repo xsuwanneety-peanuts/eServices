@@ -400,7 +400,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Admins are the accounts in ADMIN_EMAILS, plus employees given the ผู้ดูแลระบบ role (below)
   const { user, isAdminLogin: isBuiltInAdmin } = useAuth();
-  const signedInEmail = (user.email ?? '').toLowerCase();
+  const accountEmail = (user.email ?? '').toLowerCase();
 
   // Write failures (e.g. editing admin-only data) are reported, and the next read from the
   // server puts the shared data back the way it was
@@ -423,18 +423,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [employees, setEmployees, employeesLoaded] = useDataCollection<UserPersona>('employees', handleWriteError);
 
   // Each account is one employee: the directory entry with the same email as the sign-in
-  const directoryEntry = employees.find(e => e.email.toLowerCase() === signedInEmail);
+  const directoryEntry = employees.find(e => e.email.toLowerCase() === accountEmail);
   // A switched-off employee is kept in the directory but treated as not being in it (admins
   // are never locked out this way)
   const isDisabledAccount = !!directoryEntry?.disabled && !isBuiltInAdmin;
   // Local development only (see devActAs.ts): a real admin may test as another employee
   const devActAsAllowed = DEV_ACT_AS && (isBuiltInAdmin || directoryEntry?.role === 'system_admin');
-  const [devActAsId, setDevActAsIdState] = useState<string>(readDevActAs);
+  const [devActAsId] = useState<string>(readDevActAs);
+  // Loaded afresh: the server answers as that person from the first call on
   const setDevActAsId = (id: string) => {
     writeDevActAs(id);
-    setDevActAsIdState(id);
+    window.location.reload();
   };
   const devActingAs = devActAsAllowed && devActAsId ? employees.find(e => e.id === devActAsId && !e.disabled) : undefined;
+  /** Who writes, for the server too. */
+  const signedInEmail = devActingAs ? devActingAs.email.toLowerCase() : accountEmail;
   const linkedEmployee = devActingAs ?? (isDisabledAccount ? undefined : directoryEntry);
   const isLinkedAccount = !!linkedEmployee;
   // The server gives the role the same rights (lib/session.php)
