@@ -84,6 +84,7 @@ import { oneClickAllowed } from '../utils/stepFlow';
 import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
+import { showSuccess } from '../components/ConfirmDialog';
 import { seedCollectionsOnce, useDataCollection, whenSaved } from '../utils/dataCollection';
 import { requestAction, type RequestActionBody } from '../utils/requestActions';
 import { useAuth } from '../components/AuthGate';
@@ -235,7 +236,7 @@ interface AppContextType {
     title: string,
     state: unknown,
     draftId?: string
-  ) => string;
+  ) => Promise<boolean>;
   deleteRequestDraft: (id: string) => void;
   /** Form builder: null = closed; `form: null` = a new form for that department. */
   formBuilder: { deptId: DepartmentId; form: MenuItemPermission | null } | null;
@@ -361,7 +362,9 @@ interface AppContextType {
       assigneeEmails?: string[];
       assigneeEmail?: string;
     },
-    existingId?: string
+    existingId?: string,
+    /** Saved with the form's button: answered with the success pop-up. */
+    fromForm?: boolean
   ) => void;
   deleteTeamTask: (id: string) => void;
   /** Whether the signed-in person may write progress notes on this request (its handling team). */
@@ -479,12 +482,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [draftRows, setDraftRows] = useDataCollection<RequestDraft>('requestDrafts', handleWriteError);
   const requestDrafts = useMemo(() => [...draftRows].sort((a, b) => b.savedAtMs - a.savedAtMs), [draftRows]);
 
-  const saveRequestDraft = (
+  /** True once the server has it. */
+  const saveRequestDraft = async (
     form: Pick<MenuItemPermission, 'id' | 'menuName'>,
     title: string,
     state: unknown,
     draftId?: string
-  ) => {
+  ): Promise<boolean> => {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const draft: RequestDraft = {
@@ -498,7 +502,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdBy: signedInEmail,
     };
     setDraftRows(prev => (prev.some(d => d.id === draft.id) ? prev.map(d => (d.id === draft.id ? draft : d)) : [draft, ...prev]));
-    return draft.id;
+    return !!(await whenSaved('requestDrafts', draft.id));
   };
   const deleteRequestDraft = (id: string) => setDraftRows(prev => prev.filter(d => d.id !== id));
 
@@ -746,7 +750,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setKbArticles(prev => (existing ? prev.map(a => (a.id === article.id ? article : a)) : [article, ...prev]));
     deleteKbFiles(removed).catch(handleWriteError);
-    showToast(existing ? 'บันทึกบทความแล้ว' : 'เพิ่มบทความแล้ว', 'success');
+    if (!(await whenSaved('kbArticles', article.id))) return null;
+    showSuccess({ title: existing ? 'บันทึกบทความสำเร็จ' : 'เพิ่มบทความสำเร็จ', message: article.title });
     return article.id;
   };
 
@@ -836,7 +841,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setWorkflows(prev =>
       prev.some(w => w.id === workflowId) ? prev.map(w => (w.id === workflowId ? workflow : w)) : [...prev, workflow]
     );
-    showToast(existing ? `บันทึกแบบฟอร์ม "${input.name}" แล้ว` : `สร้างแบบฟอร์ม "${input.name}" แล้ว`, 'success');
+    void Promise.all([whenSaved('menuPermissions', formId), whenSaved('workflows', workflowId)]).then(saved => {
+      if (saved.every(Boolean)) showSuccess({ title: existing ? 'บันทึกแบบฟอร์มสำเร็จ' : 'สร้างแบบฟอร์มสำเร็จ', message: input.name });
+    });
   };
 
   const deleteCustomForm = (formId: string) => {
@@ -1109,11 +1116,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return whenSaved<DocumentRequest>('requests', doc.id);
     });
     if (!saved) return undefined;
-    showToast(
+    showSuccess(
       saved.itilCategory === 'incident'
-        ? `บันทึก ${saved.code} แล้ว — แจ้งผู้ดำเนินการลำดับถัดไปในระบบแล้ว`
-        : `สร้างคำร้อง ${saved.code} สำเร็จ — แจ้งเตือนผู้อนุมัติลำดับถัดไปในระบบแล้ว`,
-      'success'
+        ? { title: 'บันทึกสำเร็จ', code: saved.code, message: 'แจ้งผู้ดำเนินการลำดับถัดไปในระบบแล้ว' }
+        : { title: 'ส่งคำร้องสำเร็จ', code: saved.code, message: 'แจ้งเตือนผู้อนุมัติลำดับถัดไปในระบบแล้ว' }
     );
     return saved;
   };
@@ -1124,11 +1130,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const act = async (
     requestId: string,
     body: RequestActionBody,
-    done: (saved: DocumentRequest) => string,
+    /** A line in the corner, or (an object) the success pop-up. */
+    done: (saved: DocumentRequest) => string | Parameters<typeof showSuccess>[0],
     tone: 'success' | 'info' | 'warning' = 'success'
   ): Promise<boolean> => {
     try {
-      showToast(done(await requestAction(requestId, body)), tone);
+      const told = done(await requestAction(requestId, body));
+      if (typeof told === 'string') showToast(told, tone);
+      else showSuccess(told);
       return true;
     } catch (error) {
       handleWriteError(error);
@@ -1264,7 +1273,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...(form ? { form } : {}),
         ...(input.vendor ? { attachments: input.vendor.attachments } : {}),
       },
-      saved => `ส่งคำร้อง ${saved.code} กลับไปที่ขั้น "${stepTitleNow(saved)}" แล้ว`
+      saved => ({ title: 'ส่งคำร้องอีกครั้งสำเร็จ', code: saved.code, message: `กลับไปที่ขั้น "${stepTitleNow(saved)}" แล้ว` })
     );
   };
 
@@ -1344,7 +1353,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const canAddTeamTask = (deptId: DepartmentId) => isAdminLogin || (isLinkedAccount && currentUser.departmentId === deptId);
   const canEditTeamTask = (task: TeamTask) => canAddTeamTask(task.departmentId);
   const canDeleteTeamTask = (task: TeamTask) => isAdminLogin || task.createdBy === signedInEmail;
-  const saveTeamTask: AppContextType['saveTeamTask'] = (input, existingId) => {
+  const saveTeamTask: AppContextType['saveTeamTask'] = (input, existingId, fromForm = false) => {
+    // Moving a card between columns only says so in the corner
+    const tell = (id: string, title: string) => {
+      if (!fromForm) return showToast('บันทึกงานแล้ว', 'success');
+      void whenSaved('teamTasks', id).then(saved => saved && showSuccess({ title, message: input.title.trim() }));
+    };
     const now = new Date();
     const p = (n: number) => String(n).padStart(2, '0');
     const stamp = `${p(now.getDate())}.${p(now.getMonth() + 1)}.${now.getFullYear()} ${p(now.getHours())}:${p(now.getMinutes())}`;
@@ -1380,7 +1394,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : t
         )
       );
-      showToast('บันทึกงานแล้ว', 'success');
+      tell(existingId, 'บันทึก Task สำเร็จ');
       return;
     }
     const task: TeamTask = {
@@ -1392,7 +1406,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updates: [progressEntry('สร้างงาน', { system: true })],
     };
     setTeamTasks(prev => [task, ...prev]);
-    showToast('เพิ่มงานแล้ว', 'success');
+    tell(task.id, 'เพิ่ม Task สำเร็จ');
   };
   const canUpdateProgress = (request: DocumentRequest) =>
     isAdminLogin ||

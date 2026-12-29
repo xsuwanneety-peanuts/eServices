@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { DocumentRequest, MenuItemPermission, VendorAction, VendorPurchaseCategory } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
@@ -154,9 +153,9 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const register = useVendorMatches(asked, fields.action === 'create');
   const alreadyThere = exactCodes(register.matches).length > 0;
 
-  const saveDraft = () => {
-    draft.save(fields.nameTh || fields.nameEn ? vendorTitle(fields) : '', { fields, files });
-    onClose();
+  const saveDraft = async () => {
+    const saved = await draft.save(fields.nameTh || fields.nameEn ? vendorTitle(fields) : '', { fields, files });
+    if (saved) onClose();
   };
 
   // Who the form goes to after it is sent, in order
@@ -265,7 +264,6 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
 
   return (
     <div
-      {...closeOnBackdrop(onClose)}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -293,7 +291,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs" inert={sending}>
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-5 text-xs" inert={sending}>
           {returned && (
             <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 space-y-2">
               <p>

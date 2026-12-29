@@ -56,7 +56,8 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task: givenTask, 
     if (!title.trim()) return setError('กรุณาใส่ Task');
     saveTeamTask(
       { departmentId, project, title, note, noteContent, assigneeEmails: assignees, workStatus, dueDate },
-      task?.id
+      task?.id,
+      true
     );
     onClose();
   };
@@ -75,8 +76,8 @@ export const TeamTaskModal: React.FC<Props> = ({ departmentId, task: givenTask, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" {...closeOnBackdrop(onClose)}>
-      <form onSubmit={submit} className="w-full max-w-2xl bg-white rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" {...closeOnBackdrop(editing ? () => {} : onClose)}>
+      <form onSubmit={submit} className="w-full max-w-2xl bg-white rounded-2xl shadow-xl max-h-[90vh] relative overflow-y-auto overscroll-contain">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <h2 className="text-base font-bold text-slate-900">{!task ? 'เพิ่ม Task' : editing ? 'แก้ไข Task' : 'Task'}</h2>
           <button type="button" onClick={onClose} aria-label="ปิด" className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">

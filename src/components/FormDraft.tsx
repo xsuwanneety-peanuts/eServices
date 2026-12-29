@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { MenuItemPermission } from '../types';
+import { showSuccess } from './ConfirmDialog';
 import { FilePen, Save } from 'lucide-react';
 
 /**
@@ -10,7 +11,7 @@ import { FilePen, Save } from 'lucide-react';
  * Each form passes its own fields as `state` and reads them back from `restored`.
  */
 export const useFormDraft = <S extends object>(form: MenuItemPermission) => {
-  const { resumingDraft, saveRequestDraft, deleteRequestDraft, showToast } = useApp();
+  const { resumingDraft, saveRequestDraft, deleteRequestDraft } = useApp();
   // Read once when the form opens: the draft it was opened from, if any
   const [draft] = useState(() => (resumingDraft?.formId === form.id ? resumingDraft : null));
   const [restored] = useState<Partial<S> | undefined>(() => {
@@ -22,10 +23,21 @@ export const useFormDraft = <S extends object>(form: MenuItemPermission) => {
     }
   });
 
-  /** Keep what is filled in without sending it to anyone. */
-  const save = (title: string, state: S) => {
-    saveRequestDraft(form, title, state, draft?.id);
-    showToast('บันทึกฉบับร่างแล้ว ยังไม่ส่งถึงผู้อนุมัติ ดูได้ที่ "ฉบับร่าง" ในหน้าแรก', 'success');
+  // A second click before the server answers does nothing (it would keep the draft twice)
+  const busy = useRef(false);
+
+  /** Keep what is filled in without sending it to anyone. True once saved; if refused, the form stays open. */
+  const save = async (title: string, state: S): Promise<boolean> => {
+    if (busy.current) return false;
+    busy.current = true;
+    const saved = await saveRequestDraft(form, title, state, draft?.id);
+    busy.current = false;
+    if (saved)
+      showSuccess({
+        title: 'บันทึกฉบับร่างสำเร็จ',
+        message: 'ยังไม่ส่งถึงผู้อนุมัติ\nเปิดทำต่อได้ที่ "ฉบับร่าง" ในหน้าแรก',
+      });
+    return saved;
   };
   /** Call after the request is sent: the draft is no longer needed. */
   const sent = () => {

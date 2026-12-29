@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { MenuItemPermission } from '../types';
 import { nextRequestCodeFor } from '../utils/forms';
@@ -39,9 +38,9 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
   const [description, setDescription] = useState(saved?.description ?? '');
   const [handlers, setHandlers] = useState<HandlerDraft[]>(saved?.handlers ?? [newHandler()]);
   const [error, setError] = useState('');
-  const saveDraft = () => {
-    draft.save(title, { title, clientName, attentionTo, expectedDate, to, description, handlers });
-    onClose();
+  const saveDraft = async () => {
+    const saved = await draft.save(title, { title, clientName, attentionTo, expectedDate, to, description, handlers });
+    if (saved) onClose();
   };
 
   const nextRef = nextRequestCodeFor(
@@ -94,7 +93,6 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
 
   return (
     <div
-      {...closeOnBackdrop(onClose)}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -128,7 +126,7 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-4 text-xs">
           <div>
             <label htmlFor="po-title" className={labelClass}>
               หัวเรื่อง (ใช้ในระบบ) <span className="text-rose-600">*</span>

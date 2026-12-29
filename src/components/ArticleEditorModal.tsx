@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { DepartmentId, FileTextStatus, KbAttachment, KbVisibility, KnowledgeArticle } from '../types';
 import { MAX_FILES_PER_ARTICLE, MAX_FILE_BYTES, formatFileSize } from '../utils/kbFiles';
@@ -143,7 +142,6 @@ export const ArticleEditorModal: React.FC<{
 
   return (
     <div
-      {...closeOnBackdrop(onClose)}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -164,7 +162,7 @@ export const ArticleEditorModal: React.FC<{
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-4 text-xs">
           <div>
             <label htmlFor="kb-title" className="block font-semibold text-slate-700 mb-1">
               หัวข้อ
