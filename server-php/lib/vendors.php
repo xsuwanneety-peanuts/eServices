@@ -2,7 +2,8 @@
 // The vendor register: Accounting's suppliers and customers, to warn when a Vendor Master Request asks
 // for one that is already there. It holds ID card numbers, so it is not a synced collection
 // (lib/data_api.php): the web only asks POST /api/vendors/check and gets the matches, without
-// tax ids or addresses. Never logs names or numbers.
+// tax ids or addresses, and POST /api/vendors/entry for the one the requester picks among them.
+// Never logs names or numbers.
 
 /** 13 digits, or '' when the value is not a tax id / ID card number. */
 function vendor_tax_id($value)
@@ -131,15 +132,59 @@ function vendors_match($store, $query)
     return array_merge($out['exact'], $out['possible']);
 }
 
-/** POST /api/vendors/check {taxId, branch, nameTh, nameEn} -> {matches}. A POST, so no number lands in a URL or a log. */
+/** array(Thai, English) of a register item: an approved request keeps them as "Thai / English". */
+function vendor_names($v)
+{
+    $name = $v['name'];
+    $en = isset($v['nameEn']) ? $v['nameEn'] : '';
+    if ($en !== '' && mb_substr($name, -mb_strlen(" / $en")) === " / $en") $name = mb_substr($name, 0, -mb_strlen(" / $en"));
+    return preg_match('/\p{Thai}/u', $name) ? array($name, $en) : array('', $en !== '' ? $en : $name);
+}
+
+/**
+ * The supplier (or, asked as such, the customer) with this code as the form's fields, when the query already finds it (its number or its
+ * name was typed); null otherwise. A person's ID card number and address, and an address nobody can
+ * tell is a company's, only for who typed that number.
+ */
+function vendors_entry($store, $query)
+{
+    $code = isset($query['code']) && is_string($query['code']) ? $query['code'] : '';
+    $source = isset($query['source']) && $query['source'] === 'customer' ? 'customer' : 'supplier';
+    $found = array_filter(vendors_match($store, $query), function ($m) use ($code, $source) {
+        return $m['source'] === $source && $m['code'] === $code;
+    });
+    $row = $found ? $store->get('vendors', vendor_id($source, $code)) : null;
+    if ($row === null) return null;
+    $v = $row['data'];
+    // A company's tax id starts with 0, a person's ID card number does not
+    $type = $v['taxId'] === '' ? '' : ($v['taxId'][0] === '0' ? 'juristic' : 'individual');
+    $open = $type === 'juristic' || ($v['taxId'] !== '' && $v['taxId'] === vendor_tax_id(isset($query['taxId']) ? $query['taxId'] : ''));
+    list($th, $en) = vendor_names($v);
+    return array(
+        'code' => $v['code'], 'type' => $type, 'nameTh' => $th, 'nameEn' => $en,
+        'taxId' => $open ? $v['taxId'] : '',
+        'branch' => $v['branch'] === '00000' ? 'สำนักงานใหญ่' : $v['branch'],
+        'address' => $open ? $v['address'] : '',
+        'paymentTerm' => $v['paymentTerm'],
+    );
+}
+
+/**
+ * POST /api/vendors/check {taxId, branch, nameTh, nameEn} -> {matches}
+ * POST /api/vendors/entry {source, code, and the same} -> {vendor}
+ * POSTs, so no number lands in a URL or a log.
+ */
 function vendors_handle($method, $path, $rawBody, $ctx)
 {
     $user = current_user(array('store' => $ctx['store'], 'config' => $ctx['config'], 'cookie' => $ctx['cookie'], 'nowMs' => $ctx['nowMs']));
     if ($user === null) return reply(401, array('error' => 'กรุณาเข้าสู่ระบบ'));
-    if ($path !== '/api/vendors/check') return reply(404, array('error' => 'Not found'));
+    if ($path !== '/api/vendors/check' && $path !== '/api/vendors/entry') return reply(404, array('error' => 'Not found'));
     if ($method !== 'POST') return reply(405, array('error' => 'Method not allowed'));
     if (!is_json_type(isset($ctx['content_type']) ? $ctx['content_type'] : '')) return reply(415, array('error' => 'Content-Type must be application/json'));
-    return reply(200, array('matches' => vendors_match($ctx['store'], json_body($rawBody))));
+    $query = json_body($rawBody);
+    if ($path === '/api/vendors/check') return reply(200, array('matches' => vendors_match($ctx['store'], $query)));
+    $vendor = vendors_entry($ctx['store'], $query);
+    return $vendor === null ? reply(404, array('error' => 'ไม่พบผู้ขายรายนี้ในทะเบียน')) : reply(200, array('vendor' => $vendor));
 }
 
 /** A Vendor Master Request was approved: its Vendor Code joins the register, or is brought up to date. */

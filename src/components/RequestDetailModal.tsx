@@ -141,7 +141,9 @@ export const RequestDetailModal: React.FC = () => {
     setIsRejecting(false);
   };
   // The IT work and acceptance steps, and Accounting's Vendor Master steps, approve through their own form above
-  const isItTaskStep = (!!activeRequest.itRequest || !!activeRequest.vendorMaster) && !!currentStep?.task;
+  // The requester's head has nothing to fill in: the plain approve / return box, as on every other form
+  const isItTaskStep =
+    (!!activeRequest.itRequest || !!activeRequest.vendorMaster) && !!currentStep?.task && currentStep.task !== 'vendor_head_check';
 
   if (isFixingVendor && canResubmit && vendorForm)
     return <VendorMasterModal form={vendorForm} returned={activeRequest} onClose={() => setIsFixingVendor(false)} />;
@@ -441,7 +443,7 @@ export const RequestDetailModal: React.FC = () => {
                 ) : (
                   <button
                     onClick={handleApprove}
-                    className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>ประทับตราอนุมัติ (Digital Approve)</span>

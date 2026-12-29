@@ -1,5 +1,7 @@
 // Calls to the DeskOS PHP server (same address as the page, so the session cookie goes along).
 
+import { devActAsHeader } from './devActAs';
+
 const UNAVAILABLE = 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง';
 
 /** A refused call: status and the server's message (and its body, e.g. a 409's current row). */
@@ -23,7 +25,7 @@ export const serverJson = async <T,>(method: string, path: string, body?: unknow
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      headers: { ...devActAsHeader(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -55,7 +57,7 @@ export const uploadToServer = async (file: File, ownerKind: 'request' | 'article
   form.append('ownerId', ownerId);
   let res: Response;
   try {
-    res = await fetch('/api/files', { method: 'POST', credentials: 'same-origin', headers: { 'X-DeskOS': '1' }, body: form });
+    res = await fetch('/api/files', { method: 'POST', credentials: 'same-origin', headers: { ...devActAsHeader(), 'X-DeskOS': '1' }, body: form });
   } catch {
     throw new ServerError(0, UNAVAILABLE);
   }
@@ -67,7 +69,7 @@ export const uploadToServer = async (file: File, ownerKind: 'request' | 'article
 
 /** Downloads a stored file and saves it. */
 export const downloadFromServer = async (id: string, name: string) => {
-  const res = await fetch(`/api/files/${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+  const res = await fetch(`/api/files/${encodeURIComponent(id)}`, { credentials: 'same-origin', headers: devActAsHeader() });
   if (!res.ok) throw new ServerError(res.status, 'ไม่พบไฟล์');
   saveBlob(await res.blob(), name);
 };

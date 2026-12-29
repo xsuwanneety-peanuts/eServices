@@ -351,7 +351,7 @@ ${currentEmail.stepTitle}
                         {/* Approve Button */}
                         <button
                           onClick={handleApprove}
-                          className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer"
+                          className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           <span>อนุมัติทันที (1-Click Approve)</span>

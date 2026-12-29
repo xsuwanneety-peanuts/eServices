@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
-import { type VendorMatch, type VendorQuery, checkVendor } from '../utils/vendorRegister';
+import { type VendorMatch, type VendorQuery, checkVendor, usable } from '../utils/vendorRegister';
 
 export type VendorCheckState = { matches: VendorMatch[]; state: 'idle' | 'checking' | 'done' | 'failed' };
 
@@ -52,16 +52,18 @@ export const useVendorMatches = (
 
 const SOURCE = { supplier: 'Supplier', customer: 'Customer' };
 
-/** What the register found. `onUseCode`: the requester switches to "เปลี่ยนแปลง" with that supplier code. */
+/** What the register found. `onUse`: the requester changes that vendor instead, with its data filled in. */
 export const VendorDuplicateNotice: React.FC<{
   check: VendorCheckState;
-  onUseCode?: (code: string) => void;
+  onUse?: (match: VendorMatch) => void;
+  /** That data is on its way. */
+  busy?: boolean;
   /** Say so too when nothing was found (reviewers). */
   showClear?: boolean;
   /** A change or suspend request: another entry (the same company as a customer) is no alarm. */
   neutral?: boolean;
   children?: React.ReactNode;
-}> = ({ check, onUseCode, showClear, neutral, children }) => {
+}> = ({ check, onUse, busy, showClear, neutral, children }) => {
   const { matches, state } = check;
   if (state === 'failed')
     return (
@@ -90,7 +92,7 @@ export const VendorDuplicateNotice: React.FC<{
         {neutral
           ? 'รหัสอื่นในทะเบียนที่เลขหรือชื่อตรงกัน'
           : exact
-            ? 'มีผู้ค้ารายนี้ในทะเบียนแล้ว'
+            ? 'มีผู้ค้ารายนี้ในระบบแล้ว'
             : 'อาจซ้ำกับผู้ค้าในทะเบียน กรุณาตรวจสอบ'}
       </p>
       <ul className="space-y-1.5">
@@ -108,13 +110,14 @@ export const VendorDuplicateNotice: React.FC<{
                   : 'ชื่อตรงกัน'}
               )
             </span>
-            {onUseCode && m.source === 'supplier' && (
+            {onUse && usable(m, matches) && (
               <button
                 type="button"
-                onClick={() => onUseCode(m.code)}
-                className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer"
+                onClick={() => onUse(m)}
+                disabled={busy}
+                className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-60"
               >
-                ใช้ "เปลี่ยนแปลง" กับรหัสนี้
+                {busy ? 'กำลังดึงข้อมูล...' : 'ใช้ข้อมูลเดิม (เปลี่ยนแปลง)'}
               </button>
             )}
           </li>

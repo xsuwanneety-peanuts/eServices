@@ -19,6 +19,7 @@ import {
   vendorDocumentBoxes,
   vendorHeadCheckItems,
   vendorKind,
+  vendorNeedsPurpose,
   vendorSigners,
 } from '../utils/vendorMaster';
 import companyLogo from '../assets/company-logo.png';
@@ -135,6 +136,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
     const declined = request.status === 'rejected';
     const docs = new Set(v.documents);
     const kind = vendorKind(v);
+    const needsPurpose = vendorNeedsPurpose(v.action);
     const isPerson = kind.type === 'individual';
 
     return (
@@ -166,10 +168,11 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
           <div className={GRID}>
             <Cell label="ฝ่ายงาน / Department" value={v.department} />
             <Cell label="ผู้ร้องขอ / Requested by" value={v.requestedBy} />
-            <Cell label="Vendor Code เดิม (ถ้ามี)" value={v.oldVendorCode} />
-            <Cell label="วันที่ต้องการใช้งาน" value={thaiIsoDate(v.neededBy)} />
-            <Cell label="วัตถุประสงค์ / เหตุผลที่ขอ" value={v.purpose} />
-            <Cell label="ประเภทสินค้า / บริการ" value={v.goodsServices} />
+            {/* What the form no longer asks shows only on an older request that has it */}
+            {(v.action !== 'create' || v.oldVendorCode) && <Cell label="Vendor Code เดิม" value={v.oldVendorCode} />}
+            {v.neededBy && <Cell label="วันที่ต้องการใช้งาน" value={thaiIsoDate(v.neededBy)} />}
+            {(needsPurpose || v.purpose) && <Cell label="วัตถุประสงค์ / เหตุผลที่ขอ" value={v.purpose} />}
+            {v.goodsServices && <Cell label="ประเภทสินค้า / บริการ" value={v.goodsServices} />}
           </div>
           <p className="mt-1.5">
             กรณีเปลี่ยนแปลง ระบุข้อมูลเดิมและข้อมูลใหม่:{' '}
@@ -194,7 +197,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
                 <span className="ml-2">VAT:</span>
                 <Box on={v.vatRegistered}>จดทะเบียน</Box>
                 <Box on={!v.vatRegistered}>ไม่จดทะเบียน</Box>
-                {kind.subtype !== 'foreign' && <Box on={!!v.limitedCompany}>บริษัทจำกัด</Box>}
+                {kind.subtype !== 'foreign' && v.limitedCompany !== undefined && <Box on={v.limitedCompany}>บริษัทจำกัด</Box>}
               </>
             )}
           </p>
@@ -204,7 +207,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
               <Cell label="เลขบัตรประชาชน" value={v.taxId} />
               <Cell label="ที่อยู่ตามบัตรประชาชน" value={v.address} />
               <Cell label="ผู้ติดต่อ / โทรศัพท์" value={v.contact} />
-              <Cell label="เลขที่ใบแจ้งหนี้ / ใบเสนอราคา" value={v.quotationRef} full />
+              {v.quotationRef && <Cell label="เลขที่ใบแจ้งหนี้ / ใบเสนอราคา" value={v.quotationRef} full />}
             </div>
           ) : (
             <div className={GRID}>
@@ -215,7 +218,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
               <Cell label="ที่อยู่ตามเอกสารภาษี" value={v.address} />
               <Cell label="ชื่อผู้ติดต่อ / โทรศัพท์ / Email" value={v.contact} />
               <Cell label="Payment Term / เงื่อนไขชำระเงิน" value={v.paymentTerm} />
-              <Cell label="เลขที่ใบแจ้งหนี้ / ใบเสนอราคา" value={v.quotationRef} />
+              {v.quotationRef && <Cell label="เลขที่ใบแจ้งหนี้ / ใบเสนอราคา" value={v.quotationRef} />}
             </div>
           )}
 

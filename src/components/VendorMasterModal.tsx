@@ -15,6 +15,7 @@ import {
   vendorFieldsForEdit,
   vendorFilesForEdit,
   vendorKind,
+  vendorNeedsPurpose,
   vendorRequestError,
   vendorTitle,
 } from '../utils/vendorMaster';
@@ -22,7 +23,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Lock, Send, X } from '
 import { DraftNotice, SaveDraftButton, useFormDraft } from './FormDraft';
 import { FilePicker, PickedFile } from './FilePicker';
 import { VendorDuplicateNotice, useVendorMatches } from './VendorDuplicateNotice';
-import { duplicateError, exactCodes, reasonFor } from '../utils/vendorRegister';
+import { type VendorMatch, duplicateError, exactCodes, reasonFor, taxIdDigits, vendorEntry, withEntry } from '../utils/vendorRegister';
 
 /** What the requester types: everything of sections 01–04 except who they are and the date. */
 type Fields = VendorRequestFields;
@@ -36,7 +37,6 @@ const EMPTY: Fields = {
   changeDetail: '',
   vendorType: 'juristic',
   vendorSubtype: undefined,
-  limitedCompany: false,
   purchaseCategory: undefined,
   vatRegistered: true,
   nameTh: '',
@@ -90,10 +90,11 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const draft = useFormDraft<Saved>(form);
   // A draft saved before 2026-12-25 may say 'foreign': it is นิติบุคคล · ต่างประเทศ now
   const [fields, setFields] = useState<Fields>(() => {
-    if (returned?.vendorMaster) return { ...EMPTY, ...vendorFieldsForEdit(returned.vendorMaster) };
+    // The old บริษัทจำกัด tick is left out: VAT decides about บอจ.5 now
+    if (returned?.vendorMaster) return { ...EMPTY, ...vendorFieldsForEdit(returned.vendorMaster), limitedCompany: undefined };
     const restored = { ...EMPTY, ...draft.restored?.fields };
     const kind = vendorKind(restored);
-    return { ...restored, vendorType: kind.type, vendorSubtype: kind.subtype };
+    return { ...restored, vendorType: kind.type, vendorSubtype: kind.subtype, limitedCompany: undefined };
   });
   // Every file belongs to one slot of section 04: its label is the document's name (or อื่น ๆ)
   const [files, setFiles] = useState<PickedFile[]>(() =>
@@ -135,12 +136,12 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   });
   const needsOldCode = fields.action !== 'create';
   const isChange = fields.action === 'change';
+  const needsPurpose = vendorNeedsPurpose(fields.action);
   const kind = vendorKind(fields);
   const isPerson = kind.type === 'individual';
   const isForeign = kind.subtype === 'foreign';
   // Section 04 for this type; a file in a slot of another type is not sent
-  const isLimited = kind.type === 'juristic' && !isForeign && !!fields.limitedCompany;
-  const docSlots = vendorDocumentsFor(kind, fields.vatRegistered, isLimited);
+  const docSlots = vendorDocumentsFor(kind, fields.vatRegistered);
   const shownSlots = [...docSlots.map(d => d.name), OTHER_SLOT];
   // A slot hidden by a change of type unmounts mid-upload and never reports done: only shown slots count
   const uploading = busySlots.some(slot => shownSlots.includes(slot));
@@ -152,6 +153,30 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const asked = { taxId: fields.taxId, nameTh: fields.nameTh, ...(isPerson ? { branch: '', nameEn: '' } : { branch: fields.branch, nameEn: fields.nameEn }) };
   const register = useVendorMatches(asked, fields.action === 'create');
   const alreadyThere = exactCodes(register.matches).length > 0;
+  const taxCount = taxIdDigits(fields.taxId).length;
+
+  // "ใช้ข้อมูลเดิม": the request becomes a change of that vendor, filled in from the register
+  const [taking, setTaking] = useState(false);
+  const [takeError, setTakeError] = useState('');
+  const [takenCode, setTakenCode] = useState('');
+  const top = useRef<HTMLDivElement>(null);
+  const takeEntry = async (match: VendorMatch) => {
+    setTaking(true);
+    setTakeError('');
+    try {
+      const entry = await vendorEntry(match, asked);
+      if (closed.current) return;
+      setFields(prev => withEntry(prev, entry));
+      setTakenCode(entry.code);
+      setError('');
+      // The switch is in section 01, above what is on screen now
+      top.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      if (!closed.current) setTakeError('ดึงข้อมูลเดิมไม่สำเร็จ กรุณาลองอีกครั้ง');
+    } finally {
+      if (!closed.current) setTaking(false);
+    }
+  };
 
   const saveDraft = async () => {
     const saved = await draft.save(fields.nameTh || fields.nameEn ? vendorTitle(fields) : '', { fields, files });
@@ -177,7 +202,10 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
     const attached = shownSlots.filter(slot => filesOf(slot).length > 0);
     const problem = vendorRequestError(fields, attached);
     if (problem) return setError(problem);
-    if (filesOf(OTHER_SLOT).length && !t('otherDocument')) return setError('กรุณาระบุชื่อเอกสารในช่อง "อื่น ๆ"');
+    if (filesOf(OTHER_SLOT).length && !t('otherDocument')) {
+      document.getElementById('vmr-otherDocument')?.focus();
+      return setError('แนบไฟล์ในช่อง "อื่น ๆ" ไว้ กรุณาระบุชื่อเอกสารในช่องนั้น');
+    }
 
     // The register being down must not stop the work: Accounting still checks for duplicates
     let matches = register.matches;
@@ -203,14 +231,18 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
       taxId: trimmed.taxId.replace(/[-\s]/g, ''),
       vendorType: kind.type,
       vendorSubtype: kind.subtype,
-      limitedCompany: isLimited,
       purchaseCategory: fields.action === 'create' ? fields.purchaseCategory : undefined,
       // A person has no VAT, branch, English name or payment term on this form
       ...(isPerson ? { vatRegistered: false, nameEn: '', branch: '', paymentTerm: '' } : {}),
       // Only a foreign vendor keeps SWIFT / IBAN
       swiftCode: isForeign ? trimmed.swiftCode?.replace(/\s/g, '').toUpperCase() ?? '' : '',
       iban: isForeign ? trimmed.iban?.replace(/\s/g, '').toUpperCase() ?? '' : '',
+      // What this kind of request is not asked is left out, also when typed before switching to it
       oldVendorCode: needsOldCode ? trimmed.oldVendorCode : '',
+      purpose: needsPurpose ? trimmed.purpose : '',
+      neededBy: '',
+      goodsServices: '',
+      quotationRef: '',
       changeDetail: isChange ? trimmed.changeDetail : '',
       // A document counts as supplied when its slot has a file
       documents: docSlots.map(d => d.name).filter(doc => files.some(f => f.label === doc)),
@@ -255,6 +287,54 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
     onClose();
   };
 
+  /** Under the tax id: this vendor is already in the register. */
+  const duplicateNotice = fields.action === 'create' && (
+    <div className="sm:col-span-2 empty:hidden">
+      <VendorDuplicateNotice check={register} onUse={takeEntry} busy={taking}>
+        {takeError && <p className="font-semibold">{takeError}</p>}
+        {alreadyThere && (
+          <div>
+            <label htmlFor="vmr-duplicate" className={labelClass}>
+              ถ้ายังต้องสร้างใหม่ ระบุเหตุผล <Required />
+            </label>
+            <textarea
+              id="vmr-duplicate"
+              rows={2}
+              placeholder="เช่น เคยเป็น Customer ต้องเปิดรหัส Supplier เพิ่ม"
+              value={reasonFor(fields.duplicate, register.matches)}
+              onChange={e => set('duplicate', { codes: exactCodes(register.matches), reason: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+        )}
+      </VendorDuplicateNotice>
+    </div>
+  );
+  /** The tax id / ID card number of a Thai vendor: 13 digits, no more can be typed. */
+  const taxIdInput = (
+    <>
+      <input
+        {...text('taxId')}
+        inputMode="numeric"
+        placeholder="13 หลัก"
+        onChange={e => set('taxId', taxIdDigits(e.target.value))}
+        // A whole number pasted replaces what is there: in a full box it would otherwise do nothing
+        onPaste={e => {
+          const pasted = taxIdDigits(e.clipboardData.getData('text'));
+          if (pasted.length < 13) return;
+          e.preventDefault();
+          set('taxId', pasted);
+        }}
+        aria-describedby="vmr-taxId-count"
+      />
+      {taxCount > 0 && taxCount < 13 && (
+        <p id="vmr-taxId-count" className="mt-1 text-amber-700">
+          กรอกแล้ว {taxCount} จาก 13 หลัก
+        </p>
+      )}
+    </>
+  );
+
   const radio = <T extends string>(name: string, value: T, current: T, label: string, onPick: (v: T) => void) => (
     <label key={value} className="inline-flex items-center gap-1.5 text-sm text-slate-800 cursor-pointer">
       <input type="radio" name={name} checked={current === value} onChange={() => onPick(value)} className="w-4 h-4 accent-red-600" />
@@ -291,7 +371,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
           </button>
         </div>
 
-        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-5 text-xs" inert={sending}>
+        <div ref={top} className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-5 text-xs" inert={sending}>
           {returned && (
             <div className="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 space-y-2">
               <p>
@@ -322,6 +402,15 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                 )}
               </fieldset>
             )}
+            {isChange && takenCode && takenCode === fields.oldVendorCode && (
+              <p role="status" className="flex items-start gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  ดึงข้อมูลเดิมของ <strong>{takenCode}</strong> จากทะเบียนมาแล้ว ตรวจและแก้เฉพาะส่วนที่ต้องการเปลี่ยน
+                  (ทะเบียนไม่มีข้อมูลธนาคารและผู้ติดต่อ)
+                </span>
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <span className={labelClass}>ฝ่ายงาน / Department</span>
@@ -339,39 +428,31 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                   </span>
                 </p>
               </div>
-              <div>
-                <label htmlFor="vmr-oldVendorCode" className={labelClass}>
-                  Vendor Code เดิม {needsOldCode ? <Required /> : '(ถ้ามี)'}
-                </label>
-                <input {...text('oldVendorCode')} />
-              </div>
-              <div>
-                <label htmlFor="vmr-neededBy" className={labelClass}>
-                  วันที่ต้องการใช้งาน
-                </label>
-                <input type="date" {...text('neededBy')} />
-              </div>
-              <div>
-                <label htmlFor="vmr-purpose" className={labelClass}>
-                  วัตถุประสงค์ / เหตุผลที่ขอ <Required />
-                </label>
-                <textarea rows={2} {...text('purpose')} />
-              </div>
-              <div>
-                <label htmlFor="vmr-goodsServices" className={labelClass}>
-                  ประเภทสินค้า / บริการ
-                </label>
-                <textarea rows={2} {...text('goodsServices')} />
-              </div>
+              {needsOldCode && (
+                <div>
+                  <label htmlFor="vmr-oldVendorCode" className={labelClass}>
+                    Vendor Code เดิม <Required />
+                  </label>
+                  <input {...text('oldVendorCode')} />
+                </div>
+              )}
+              {needsPurpose && (
+                <div>
+                  <label htmlFor="vmr-purpose" className={labelClass}>
+                    วัตถุประสงค์ / เหตุผลที่ขอ <Required />
+                  </label>
+                  <textarea rows={2} {...text('purpose')} />
+                </div>
+              )}
+              {isChange && (
+                <div>
+                  <label htmlFor="vmr-changeDetail" className={labelClass}>
+                    กรณีเปลี่ยนแปลง ระบุข้อมูลเดิมและข้อมูลใหม่ <Required />
+                  </label>
+                  <textarea rows={2} placeholder="เช่น เลขที่บัญชีเดิม ... → ใหม่ ..." {...text('changeDetail')} />
+                </div>
+              )}
             </div>
-            {isChange && (
-              <div>
-                <label htmlFor="vmr-changeDetail" className={labelClass}>
-                  กรณีเปลี่ยนแปลง ระบุข้อมูลเดิมและข้อมูลใหม่ <Required />
-                </label>
-                <textarea rows={3} placeholder="เช่น เลขที่บัญชีเดิม ... → ใหม่ ..." {...text('changeDetail')} />
-              </div>
-            )}
           </Section>
 
           <Section no="02" en="VENDOR INFORMATION" th="ข้อมูลผู้ขาย">
@@ -411,8 +492,9 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                 <label htmlFor="vmr-taxId" className={labelClass}>
                   เลขบัตรประชาชน <Required />
                 </label>
-                <input inputMode="numeric" placeholder="13 หลัก" {...text('taxId')} />
+                {taxIdInput}
               </div>
+              {duplicateNotice}
               <div>
                 <label htmlFor="vmr-address" className={labelClass}>
                   ที่อยู่ตามบัตรประชาชน
@@ -425,12 +507,6 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                 </label>
                 <textarea rows={2} {...text('contact')} />
               </div>
-              <div>
-                <label htmlFor="vmr-quotationRef" className={labelClass}>
-                  เลขที่ใบแจ้งหนี้ / ใบเสนอราคา
-                </label>
-                <input {...text('quotationRef')} />
-              </div>
               </div>
             ) : (
               <>
@@ -438,16 +514,11 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                   <span className="font-semibold text-slate-700">VAT:</span>
                   {radio('vmr-vat', 'yes', fields.vatRegistered ? 'yes' : 'no', 'จดทะเบียน', () => set('vatRegistered', true))}
                   {radio('vmr-vat', 'no', fields.vatRegistered ? 'yes' : 'no', 'ไม่จดทะเบียน', () => set('vatRegistered', false))}
-                  {!isForeign && (
-                    <label className="inline-flex items-center gap-1.5 text-sm text-slate-800 cursor-pointer ml-2">
-                      <input
-                        type="checkbox"
-                        checked={!!fields.limitedCompany}
-                        onChange={e => set('limitedCompany', e.target.checked)}
-                        className="w-4 h-4 accent-red-600"
-                      />
-                      เป็นบริษัทจำกัด (ต้องแนบ บอจ.5)
-                    </label>
+                  {fields.action === 'create' && fields.vatRegistered && !isForeign && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-red-700">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      ต้องแนบเอกสาร บอจ.5
+                    </span>
                   )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -467,7 +538,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                 <label htmlFor="vmr-taxId" className={labelClass}>
                   เลขประจำตัวผู้เสียภาษี {!isForeign && <Required />}
                 </label>
-                <input inputMode={isForeign ? 'text' : 'numeric'} placeholder={isForeign ? 'ถ้ามี' : '13 หลัก'} {...text('taxId')} />
+                {isForeign ? <input placeholder="ถ้ามี" {...text('taxId')} /> : taxIdInput}
               </div>
               <div>
                 <label htmlFor="vmr-branch" className={labelClass}>
@@ -475,6 +546,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                 </label>
                 <input {...text('branch')} />
               </div>
+              {duplicateNotice}
               <div>
                 <label htmlFor="vmr-address" className={labelClass}>
                   ที่อยู่ตามเอกสารภาษี
@@ -493,39 +565,10 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                 </label>
                 <input placeholder="เช่น 30 วัน" {...text('paymentTerm')} />
               </div>
-              <div>
-                <label htmlFor="vmr-quotationRef" className={labelClass}>
-                  เลขที่ใบแจ้งหนี้ / ใบเสนอราคา
-                </label>
-                <input {...text('quotationRef')} />
-              </div>
                 </div>
               </>
             )}
           </Section>
-
-          {fields.action === 'create' && (
-            <VendorDuplicateNotice
-              check={register}
-              onUseCode={code => setFields(prev => ({ ...prev, action: 'change', oldVendorCode: code }))}
-            >
-              {alreadyThere && (
-                <div>
-                  <label htmlFor="vmr-duplicate" className={labelClass}>
-                    ถ้ายังต้องสร้างใหม่ ระบุเหตุผล <Required />
-                  </label>
-                  <textarea
-                    id="vmr-duplicate"
-                    rows={2}
-                    placeholder="เช่น เคยเป็น Customer ต้องเปิดรหัส Supplier เพิ่ม"
-                    value={reasonFor(fields.duplicate, register.matches)}
-                    onChange={e => set('duplicate', { codes: exactCodes(register.matches), reason: e.target.value })}
-                    className={inputClass}
-                  />
-                </div>
-              )}
-            </VendorDuplicateNotice>
-          )}
 
           <Section no="03" en="BANK INFORMATION" th="ข้อมูลบัญชีธนาคาร">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -628,15 +671,15 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
               ))}
             </div>
           </div>
-
-          {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-rose-700 font-semibold">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              {error}
-            </p>
-          )}
         </div>
 
+        {/* Above the buttons, outside the scrolling part: why it was not sent is always in view */}
+        {error && (
+          <p role="alert" className="px-5 py-2.5 border-t border-rose-200 bg-rose-50 flex items-center gap-1.5 text-sm text-rose-700 font-semibold">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {error}
+          </p>
+        )}
         <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
           <button
             type="button"

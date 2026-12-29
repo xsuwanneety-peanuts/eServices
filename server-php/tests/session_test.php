@@ -54,6 +54,21 @@ function s_token($reply)
     return substr(s_cookie($reply), strlen('deskos_session='));
 }
 
+// ---- nobody is anyone else
+
+test('session: nothing in the server lets a sign-in act as somebody else', function () {
+    // The local Dev router (outside this repository) does; what is deployed must not know about it
+    $root = dirname(__DIR__);
+    foreach (array_merge(glob("$root/*.php"), glob("$root/lib/*.php"), glob("$root/tools/*.php")) as $file) {
+        eq(preg_match('/act[-_ ]?as\b/i', file_get_contents($file)), 0, basename($file));
+    }
+    $_SERVER['HTTP_X_DESKOS_ACT_AS'] = 'e1';
+    $store = s_store();
+    $cookie = s_cookie(s_sign_in('boss@jmi.co.th', $store, s_config()));
+    eq(current_user(array('store' => $store, 'config' => s_config(), 'cookie' => $cookie, 'nowMs' => T_S_NOW))['email'], 'boss@jmi.co.th');
+    unset($_SERVER['HTTP_X_DESKOS_ACT_AS']);
+});
+
 // ---- who may sign in
 
 test('session: APP_SECRET missing is a server error', function () {

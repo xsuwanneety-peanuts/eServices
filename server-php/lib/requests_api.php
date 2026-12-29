@@ -426,7 +426,8 @@ function request_apply_record($request, $task, $action, $body)
     $sent = rule_field($body, 'record');
     $where = flow_record_field($task, $action);
     if ($sent === null || $sent === array()) {
-        if ($where !== null && $action === 'approve') throw new RequestRefused(400, 'ขั้นนี้ต้องกรอกข้อมูลในหน้าคำร้อง');
+        // The requester's head reads the request and decides (until 2026-12-29 each item was ticked)
+        if ($where !== null && $action === 'approve' && $task !== 'vendor_head_check') throw new RequestRefused(400, 'ขั้นนี้ต้องกรอกข้อมูลในหน้าคำร้อง');
         return array($request, null);
     }
     if ($where === null || !is_array($sent) || array_keys($sent) !== array($where[1]) || !is_array($sent[$where[1]]) || empty($request[$where[0]])) {

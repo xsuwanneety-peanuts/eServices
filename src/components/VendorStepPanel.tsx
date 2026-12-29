@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { VendorDuplicateNotice, useVendorMatches } from './VendorDuplicateNotice';
 import { otherMatches } from '../utils/vendorRegister';
-import { DocumentRequest, VendorCheckResult, VendorHeadResult, VendorMasterData, VendorReview, VendorSetup } from '../types';
+import { DocumentRequest, VendorCheckResult, VendorMasterData, VendorReview, VendorSetup } from '../types';
 import {
   VENDOR_CHECKS,
   VENDOR_CHECK_RESULTS,
@@ -14,9 +14,6 @@ import {
   thaiIsoDate,
   vendorCodeOf,
   vendorDutyConflict,
-  vendorHeadCheckError,
-  vendorHeadCheckItems,
-  vendorHeadReturnReason,
   vendorSummaryLines,
 } from '../utils/vendorMaster';
 import {
@@ -35,7 +32,7 @@ const inputClass =
   'w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-sm text-slate-800 focus:outline-hidden focus:border-red-500';
 const labelClass = 'block font-semibold text-slate-700 mb-1';
 const primaryButton =
-  'w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer';
+  'w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer';
 const returnButton =
   'w-full sm:w-auto py-2.5 px-4 rounded-xl bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-semibold text-xs border border-slate-300 cursor-pointer inline-flex items-center justify-center gap-1.5';
 
@@ -82,89 +79,6 @@ const VendorSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
         </p>
       ))}
     </div>
-  );
-};
-
-/** Slide 11: the requester's head ticks each item ครบ / ไม่ครบ; any ไม่ครบ means send it back. */
-const HeadCheckForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
-  const { approveRequest, rejectRequest } = useApp();
-  const items = vendorHeadCheckItems(request.vendorMaster!);
-  const saved = request.vendorMaster!.headCheck;
-  const [results, setResults] = useState<Record<string, VendorHeadResult>>(() => ({
-    ...(saved?.results ?? {}),
-    ...Object.fromEntries(items.filter(i => i.fixed).map(i => [i.key, 'na' as const])),
-  }));
-  const [remark, setRemark] = useState(saved?.remark ?? '');
-  const [error, setError] = useState('');
-  const problem = vendorHeadCheckError(items, results);
-  const handleApprove = () => {
-    if (problem) return setError(problem);
-    approveRequest(request.id, 'ตรวจข้อมูลและเอกสารครบ ส่งต่อ Compliance', undefined, {
-      headCheck: { results, remark: remark.trim() },
-    });
-  };
-  // The head sends it back from here, so the ticks and the remark go with it (not the generic box)
-  const handleReturn = () => {
-    const reason = vendorHeadReturnReason(items, results, remark);
-    if (!reason) return setError('กรุณาเลือกข้อที่ไม่ครบ หรือระบุหมายเหตุ / รายการที่ต้องแก้ไข');
-    rejectRequest(request.id, reason, { headCheck: { results, remark: remark.trim() } });
-  };
-  const choice = (key: string, value: VendorHeadResult, label: string) => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={results[key] === value}
-      onClick={() => {
-        setResults(prev => ({ ...prev, [key]: value }));
-        setError('');
-      }}
-      className={`px-2.5 h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-        results[key] === value
-          ? value === 'incomplete'
-            ? 'bg-rose-600 border-rose-600 text-white'
-            : 'bg-red-600 border-red-600 text-white'
-          : 'bg-white border-slate-300 text-slate-600 hover:border-red-400'
-      }`}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <Panel icon={<ClipboardCheck className="w-4 h-4 text-red-600" />} title="05 ผู้อนุมัติตรวจ (หัวหน้าแผนก)">
-      <VendorSummary request={request} />
-      <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
-        {items.map(item => (
-          <div key={item.key} className="p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span className="text-slate-800">{item.label}</span>
-            {item.fixed ? (
-              <span className="text-slate-500 font-semibold">ไม่เกี่ยวข้อง</span>
-            ) : (
-              <div className="flex gap-1.5 shrink-0" role="radiogroup" aria-label={item.label}>
-                {choice(item.key, 'complete', 'ครบ')}
-                {choice(item.key, 'incomplete', 'ไม่ครบ')}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-      <div>
-        <label htmlFor="vh-remark" className={labelClass}>
-          หมายเหตุ / รายการที่ต้องแก้ไข
-        </label>
-        <textarea id="vh-remark" rows={2} value={remark} onChange={e => setRemark(e.target.value)} className={inputClass} />
-      </div>
-      <ErrorLine message={error} />
-      <div className="flex flex-col sm:flex-row items-center gap-3">
-        <button type="button" onClick={handleApprove} disabled={items.some(i => !i.fixed && results[i.key] === 'incomplete')} className={primaryButton}>
-          <CheckCircle2 className="w-4 h-4" />
-          อนุมัติ (ส่งต่อ Compliance)
-        </button>
-        <button type="button" onClick={handleReturn} className={returnButton}>
-          <Undo2 className="w-3.5 h-3.5" />
-          ส่งกลับแก้ไข (แจ้งผู้ขอ)
-        </button>
-      </div>
-    </Panel>
   );
 };
 
@@ -570,12 +484,12 @@ const CheckerForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> 
 };
 
 /** The register's answer for this request, above every reviewer's panel. */
-const RegisterCheck: React.FC<{ data: VendorMasterData }> = ({ data }) => {
+const RegisterCheck: React.FC<{ data: VendorMasterData; onlyFound?: boolean }> = ({ data, onlyFound }) => {
   const check = useVendorMatches(data);
   const own = data.action === 'create' ? '' : data.oldVendorCode;
   return (
-    <div className="mb-3">
-      <VendorDuplicateNotice check={{ ...check, matches: otherMatches(check.matches, own) }} showClear={data.action === 'create'} neutral={data.action !== 'create'}>
+    <div className="mb-3 empty:hidden">
+      <VendorDuplicateNotice check={{ ...check, matches: otherMatches(check.matches, own) }} showClear={data.action === 'create' && !onlyFound} neutral={data.action !== 'create'}>
         {data.duplicate?.reason && (
           <p>
             เหตุผลที่ผู้ขอยังขอสร้างใหม่: <strong>{data.duplicate.reason}</strong>
@@ -586,11 +500,17 @@ const RegisterCheck: React.FC<{ data: VendorMasterData }> = ({ data }) => {
   );
 };
 
-/** What Accounting fills in at its steps of a Vendor Master Request, in place of the plain approve button. */
+/**
+ * What Compliance and Accounting fill in at their steps of a Vendor Master Request, in place of the plain
+ * approve button. The requester's head uses that button, and sees here only a vendor already there.
+ */
 export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) =>
   request.vendorMaster ? (
     <div>
-      <RegisterCheck data={request.vendorMaster} />
+      <RegisterCheck
+        data={request.vendorMaster}
+        onlyFound={request.steps[request.currentStepIndex]?.task === 'vendor_head_check'}
+      />
       <StepForm request={request} onReturn={onReturn} />
     </div>
   ) : null;
@@ -615,7 +535,6 @@ const StepForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = (
       </div>
     );
   }
-  if (task === 'vendor_head_check') return <HeadCheckForm request={request} />;
   if (task === 'vendor_compliance') return <ComplianceForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_review') return <ReviewForm request={request} onReturn={onReturn} />;
   if (task === 'vendor_approve') return <ApproveForm request={request} />;

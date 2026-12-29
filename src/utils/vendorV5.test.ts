@@ -7,9 +7,7 @@ import {
   vendorComplianceError,
   type VendorRequestFields,
   vendorDocumentsFor,
-  vendorHeadCheckError,
   vendorHeadCheckItems,
-  vendorHeadReturnReason,
   vendorFieldsForEdit,
   vendorFilesForEdit,
   vendorResubmitted,
@@ -27,7 +25,6 @@ const company: VendorRequestFields = {
   changeDetail: '',
   vendorType: 'juristic',
   vendorSubtype: 'partner',
-  limitedCompany: false,
   vatRegistered: false,
   nameTh: 'บริษัท ก',
   nameEn: '',
@@ -54,19 +51,36 @@ describe('purchase category (item 2)', () => {
     expect(vendorRequestError(company, companyDocs)).toBe('');
   });
 
+  it('only suspending or reopening a vendor needs a purpose', () => {
+    expect(vendorRequestError({ ...company, purpose: '' }, companyDocs)).toBe('');
+    const old = { ...company, purpose: '', oldVendorCode: 'V1', changeDetail: 'บัญชีใหม่' };
+    expect(vendorRequestError({ ...old, action: 'change' }, [])).toBe('');
+    for (const action of ['suspend', 'reactivate'] as const) {
+      expect(vendorRequestError({ ...old, action }, [])).toBe('กรุณากรอก "วัตถุประสงค์ / เหตุผลที่ขอ"');
+    }
+  });
+
   it('is not asked for a change', () => {
     const change = { ...company, action: 'change' as const, purchaseCategory: undefined, oldVendorCode: 'V1', changeDetail: 'บัญชีใหม่' };
     expect(vendorRequestError(change, [])).toBe('');
   });
 });
 
-describe('limited company and document notes (item 7)', () => {
+describe('บอจ.5 and document notes (item 7)', () => {
   const kind = { type: 'juristic' as const, subtype: 'partner' as const };
 
-  it('บอจ.5 is required only for a limited company', () => {
-    expect(vendorDocumentsFor(kind, false, false).find(d => d.name === 'บอจ.5')?.required).toBe(false);
-    expect(vendorDocumentsFor(kind, false, true).find(d => d.name === 'บอจ.5')?.required).toBe(true);
-    expect(vendorRequestError({ ...company, limitedCompany: true }, companyDocs)).toBe('กรุณาแนบ "บอจ.5"');
+  const boj5 = (vat: boolean, limited?: boolean) => vendorDocumentsFor(kind, vat, limited).find(d => d.name === 'บอจ.5')?.required;
+
+  it('บอจ.5 is required when registered for VAT, and only then', () => {
+    expect([boj5(true), boj5(false)]).toEqual([true, false]);
+    const vat = { ...company, vatRegistered: true };
+    expect(vendorRequestError(vat, [...companyDocs, 'ภ.พ.20 (ถ้าจด VAT)'])).toBe('กรุณาแนบ "บอจ.5"');
+    expect(vendorRequestError(vat, [...companyDocs, 'ภ.พ.20 (ถ้าจด VAT)', 'บอจ.5'])).toBe('');
+    expect(vendorRequestError(company, companyDocs)).toBe('');
+  });
+
+  it('a request sent with the old บริษัทจำกัด tick keeps what it was asked for', () => {
+    expect([boj5(true, false), boj5(false, true)]).toEqual([false, true]);
   });
 
   it('notes the age of the certificate and the kind of บอจ.', () => {
@@ -82,7 +96,7 @@ describe('head of department check (item 3)', () => {
 
   it('lists a person\'s data and documents', () => {
     expect(vendorHeadCheckItems(asData(person, [])).map(i => i.label)).toEqual([
-      'ข้อมูลคำขอ (ประเภท / เหตุผล)',
+      'ข้อมูลคำขอ (ประเภท)',
       'ชื่อ-นามสกุล',
       'เลขบัตรประจำตัวประชาชน',
       'ที่อยู่ตามบัตรประชาชน',
@@ -109,17 +123,7 @@ describe('head of department check (item 3)', () => {
     expect(labels).not.toContain('เอกสาร: บอจ.5');
   });
 
-  it('every item needs an answer, and ไม่ครบ blocks approval', () => {
-    const items = vendorHeadCheckItems(asData(person, []));
-    const all = Object.fromEntries(items.map(i => [i.key, 'complete' as const]));
-    expect(vendorHeadCheckError(items, {})).toBe('กรุณาเลือก ครบ / ไม่ครบ ให้ทุกข้อ');
-    expect(vendorHeadCheckError(items, all)).toBe('');
-    expect(vendorHeadCheckError(items, { ...all, [items[1].key]: 'incomplete' })).toBe(
-      'มีข้อที่ไม่ครบ กรุณาส่งกลับแก้ไขพร้อมหมายเหตุ'
-    );
-  });
-
-  it('the head step has its own panel', () => {
+  it('the head step goes to who the requester reports to', () => {
     expect(VENDOR_WORKFLOW.steps[1].task).toBe('vendor_head_check');
     expect(VENDOR_WORKFLOW.steps[1].approverType).toBe('reports_to');
   });
@@ -171,17 +175,6 @@ describe('no self-approval (item 9)', () => {
 
 describe('head check send-back and empty data (review fixes)', () => {
   const asData = (f: VendorRequestFields, documents: string[]) => ({ ...f, documents }) as unknown as VendorMasterData;
-
-  it('the send-back reason lists the ไม่ครบ items and the remark', () => {
-    const items = [
-      { key: 'a', label: 'ข้อมูลบัญชีธนาคาร' },
-      { key: 'b', label: 'เอกสาร: บอจ.5' },
-    ];
-    expect(vendorHeadReturnReason(items, { a: 'complete', b: 'incomplete' }, 'ขาด บอจ.5')).toBe(
-      'ไม่ครบ: เอกสาร: บอจ.5 · ขาด บอจ.5'
-    );
-    expect(vendorHeadReturnReason(items, { a: 'complete', b: 'complete' }, ' ')).toBe('');
-  });
 
   it('on a suspend request, data the requester left blank is ไม่เกี่ยวข้อง', () => {
     const suspend = { ...company, action: 'suspend' as const, bankName: '', bankAccountName: '', bankAccountNo: '', paymentTerm: '' };
