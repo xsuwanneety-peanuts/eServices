@@ -283,6 +283,34 @@ test('requests: a stored one is never edited directly, not even by an admin', fu
     eq(rq_row($w, 'r1')['status'], 'in_review');
 });
 
+test('requests: sent again after its answer was lost gives the stored one, not a second', function () {
+    $w = rq_world();
+    list($status, $first) = rq_put($w, 'a', 'r1', rq_vendor());
+    eq($status, 200);
+    list($status, $again) = rq_put($w, 'a', 'r1', rq_vendor(array('title' => 'typed over')));
+    eq(array($status, $again['row']), array(200, $first['row']), 'the same row');
+    eq(count(rq_notes($w, 'r1')), 1, 'one alert');
+    eq(count($w[0]->find('request_history', 'request_id', 'r1')), 1, 'one line of history');
+    // The next request takes the next number: the second try used none
+    list(, $next) = rq_put($w, 'a', 'r2', rq_vendor());
+    eq((int) substr($next['row']['data']['code'], -5), (int) substr($first['row']['data']['code'], -5) + 1);
+    // Someone else's id, even an admin's try, stays refused and shows nothing
+    foreach (array('b', 'admin') as $who) {
+        list($status, $body) = rq_put($w, $who, 'r1', rq_vendor());
+        eq(array($status, isset($body['row'])), array(403, false), $who);
+    }
+});
+
+test('requests: two tries that arrive together make one', function () {
+    $w = rq_world();
+    rq_put($w, 'a', 'r1', rq_vendor());
+    // The second was already past "is it there yet?" when the first was stored
+    $user = array('email' => 'a@x.co', 'isAdmin' => false, 'departmentId' => 'it');
+    $made = request_create($w[0], 'r1', rq_vendor(), $user, DA_T0 + 5);
+    eq(isset($made['error']) ? $made['error'] : $made['row']['data']['code'], rq_row($w, 'r1')['code']);
+    eq(count(rq_notes($w, 'r1')), 1);
+});
+
 test('requests: a finished one is not deleted; an open one only by an admin', function () {
     $w = rq_world();
     rq_put($w, 'a', 'r1', rq_vendor());

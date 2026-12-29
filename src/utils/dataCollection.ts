@@ -172,6 +172,13 @@ export const whenSaved = async <T,>(name: string, id: string): Promise<T | undef
   return cache.rows.get(id)?.item as T | undefined;
 };
 
+/** Before sending a new item again: the item, if an earlier try did reach the server and only its answer was lost. */
+export const reachedServer = async <T,>(name: string, id: string): Promise<T | undefined> => {
+  await pollNow();
+  const row = cacheFor(name).rows.get(id);
+  return row?.updatedAt === undefined ? undefined : (row.item as T);
+};
+
 /** Shows the new list right away and writes what changed in it; `onWriteError` hears about each refused write. */
 export const writeItems = <T extends WithId>(name: string, updater: Updater<T>, onWriteError: (error: unknown) => void) => {
   const cache = cacheFor(name);

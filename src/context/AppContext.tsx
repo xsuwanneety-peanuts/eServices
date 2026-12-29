@@ -85,7 +85,7 @@ import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
 import { showSuccess } from '../components/ConfirmDialog';
-import { seedCollectionsOnce, useDataCollection, whenSaved } from '../utils/dataCollection';
+import { reachedServer, seedCollectionsOnce, useDataCollection, whenSaved } from '../utils/dataCollection';
 import { requestAction, type RequestActionBody } from '../utils/requestActions';
 import { useAuth } from '../components/AuthGate';
 import { SEED_SAMPLE_DATA } from '../lib/env';
@@ -468,12 +468,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeArticleId, setActiveArticleId] = useState<string | null>(null);
   const [fillingFormId, setFillingFormIdState] = useState<string | null>(null);
   const [resumingDraft, setResumingDraft] = useState<RequestDraft | null>(null);
+  // The id of the request the open form is sending. Kept until it is saved, so pressing ส่ง again after
+  // the connection dropped is the same request to the server, not a second one
+  const sendingId = useRef<string | null>(null);
   // Opening a form from the menu starts blank; closing a form forgets the draft it came from
   const setFillingFormId = (id: string | null) => {
+    sendingId.current = null;
     setResumingDraft(null);
     setFillingFormIdState(id);
   };
   const openDraft = (draft: RequestDraft) => {
+    sendingId.current = null;
     setResumingDraft(draft);
     setFillingFormIdState(draft.formId);
   };
@@ -1049,8 +1054,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
 
+    const triedId = sendingId.current;
+    const requestId = triedId ?? `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    sendingId.current = requestId;
     const doc: DocumentRequest = {
-      id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: requestId,
       code: requestCode,
       title: itRequest
         ? itRequestTitle(itRequest)
@@ -1111,13 +1119,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     // The server checks it, numbers it, works out the approvers and alerts the first one
-    const saved = await oneAtATime(() => {
+    let sentBefore = false;
+    const saved = await oneAtATime(async () => {
+      const there = triedId ? await reachedServer<DocumentRequest>('requests', triedId) : undefined;
+      if (there) {
+        sentBefore = true;
+        return there;
+      }
       setRequests(prev => [doc, ...prev]);
       return whenSaved<DocumentRequest>('requests', doc.id);
     });
     if (!saved) return undefined;
+    if (sendingId.current === requestId) sendingId.current = null;
     showSuccess(
-      saved.itilCategory === 'incident'
+      sentBefore
+        ? {
+            title: 'คำร้องนี้ส่งไปแล้ว',
+            code: saved.code,
+            message: 'ระบบได้รับตั้งแต่ครั้งก่อน จึงไม่สร้างใบใหม่\nถ้าแก้ข้อมูลหลังจากนั้น กรุณาเปิดคำร้องตรวจอีกครั้ง',
+          }
+        : saved.itilCategory === 'incident'
         ? { title: 'บันทึกสำเร็จ', code: saved.code, message: 'แจ้งผู้ดำเนินการลำดับถัดไปในระบบแล้ว' }
         : { title: 'ส่งคำร้องสำเร็จ', code: saved.code, message: 'แจ้งเตือนผู้อนุมัติลำดับถัดไปในระบบแล้ว' }
     );

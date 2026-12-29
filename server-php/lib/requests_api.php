@@ -289,6 +289,12 @@ function request_create($store, $id, $sent, $user, $nowMs)
 {
     try {
         return array('row' => $store->atomic(function () use ($store, $id, $sent, $user, $nowMs) {
+            // The same person sending it again (the first answer never reached them): one request, not two
+            $stored = $store->get('requests', $id);
+            if ($stored !== null) {
+                if (rule_email(rule_field($stored['data'], 'requestorEmail')) !== rule_email($user['email'])) throw new RequestRefused(403, 'ระบบอัปเดตแล้ว กรุณารีเฟรชหน้า');
+                return $stored;
+            }
             // A deleted request's history and files must not pass to a new one
             if ($store->find('request_history', 'request_id', $id)) throw new RequestRefused(400, 'กรุณาส่งคำร้องอีกครั้ง');
             $guess = rule_field($sent, 'code');

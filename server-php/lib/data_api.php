@@ -120,7 +120,8 @@ function data_handle($method, $path, $query, $rawBody, $ctx)
         if ($table === 'requests') {
             // Only a new one, and the server builds it (lib/requests_api.php). Decisions and edits go to
             // /api/requests/{id}/actions; a tab opened before that existed still sends them here.
-            if ($current !== null) return reply(403, array('error' => 'ระบบอัปเดตแล้ว กรุณารีเฟรชหน้า'));
+            // Without a version it is a new one: sent again when the first answer was lost, it gives the stored row
+            if ($current !== null && isset($body['expectedUpdatedAt'])) return reply(403, array('error' => 'ระบบอัปเดตแล้ว กรุณารีเฟรชหน้า'));
             $made = request_create($store, $id, $after, $user, $ctx['nowMs']);
             if (isset($made['error'])) return reply($made['status'], array('error' => $made['error']));
             return reply(200, array('row' => data_row_out($made['row'], $user, $table)));
