@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { itemsOf, pollNow, resetServerData, rowVersion, whenSaved, writeItems } from './dataCollection';
+import { itemsOf, pollNow, reachedServer, resetServerData, rowVersion, whenSaved, writeItems } from './dataCollection';
 import { requestAction } from './requestActions';
 import { ServerError, serverJson } from './serverApi';
 
@@ -57,6 +57,20 @@ describe('whenSaved', () => {
     expect(await whenSaved('requests', 'r1')).toBeUndefined();
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
     expect(ids()).toEqual([]);
+  });
+});
+
+describe('reachedServer', () => {
+  it('finds a new item the server stored although its answer was lost', async () => {
+    server.mockRejectedValueOnce(new ServerError(0, 'offline'));
+    writeItems('requests', () => [{ id: 'r1' }], vi.fn());
+    expect(await whenSaved('requests', 'r1')).toBeUndefined();
+    server.mockResolvedValue(changes('A', 11, [row('r1', 11, { code: 'VMR-2026-00007' })]));
+    expect((await reachedServer<{ code: string }>('requests', 'r1'))?.code).toBe('VMR-2026-00007');
+  });
+
+  it('gives undefined when the server never had it', async () => {
+    expect(await reachedServer('requests', 'r1')).toBeUndefined();
   });
 });
 
