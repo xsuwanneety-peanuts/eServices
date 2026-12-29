@@ -212,15 +212,15 @@ export const PoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
             label={poApproverTitle}
             inputClass={inputClass}
           />
-
-          {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-rose-700 font-semibold">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              {error}
-            </p>
-          )}
         </div>
 
+        {/* Above the buttons, outside the scrolling part: why it was not sent is always in view */}
+        {error && (
+          <p role="alert" className="px-5 py-2.5 border-t border-rose-200 bg-rose-50 flex items-center gap-1.5 text-sm text-rose-700 font-semibold">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {error}
+          </p>
+        )}
         <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
           <button
             type="button"

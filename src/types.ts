@@ -73,7 +73,7 @@ export type StepApproverType =
  * A step where the person acting records something instead of only approving:
  * - it_work: IT records the diagnosis, the work done and what is handed over
  * - acceptance: the requester accepts the finished work and rates the service
- * - vendor_head_check: the requester's head ticks each item ครบ / ไม่ครบ (slide 11)
+ * - vendor_head_check: the requester's head reads it and decides (ticked each item until 2026-12-29)
  * - vendor_compliance: Compliance records whether the vendor is related to the company
  * - vendor_review: accounting staff check a Vendor Master Request, key it into SunSystems and issue the Vendor Code
  * - vendor_approve: the head of accounting decides it
@@ -494,7 +494,7 @@ export interface VendorMasterData {
   vendorType: VendorType;
   /** Unset on requests made before 2026-12-25. */
   vendorSubtype?: VendorSubtype;
-  /** นิติบุคคล (not foreign): a บริษัทจำกัด must attach บอจ.5. */
+  /** Only on requests sent before 2026-12-29: the tick that asked for บอจ.5 (VAT decides it now). */
   limitedCompany?: boolean;
   /** Set on "สร้างใหม่" from 2026-12-25. */
   purchaseCategory?: VendorPurchaseCategory;

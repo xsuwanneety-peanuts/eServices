@@ -261,7 +261,7 @@ const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
         <button
           type="button"
           onClick={handleSave}
-          className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
         >
           <CheckCircle2 className="w-4 h-4" />
           บันทึกผลและส่งมอบงาน
@@ -347,7 +347,7 @@ const ItAcceptanceForm: React.FC<{ request: DocumentRequest }> = ({ request }) =
       <button
         type="button"
         onClick={handleAccept}
-        className="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+        className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
       >
         <CheckCircle2 className="w-4 h-4" />
         รับมอบงาน

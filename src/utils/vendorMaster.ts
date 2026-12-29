@@ -55,6 +55,8 @@ export const VENDOR_SUBTYPES: { value: VendorSubtype; label: string; type: Vendo
   { value: 'partner', label: 'คู่ค้าทั่วไป', type: 'juristic' },
   { value: 'foreign', label: 'ต่างประเทศ', type: 'juristic' },
 ];
+/** Only these say why: a new vendor and a change (which has ข้อมูลเดิมและข้อมูลใหม่) are not asked. */
+export const vendorNeedsPurpose = (action: VendorAction): boolean => action === 'suspend' || action === 'reactivate';
 export type VendorKind = { type: VendorKindType; subtype?: VendorSubtype };
 export const VENDOR_PURCHASE_CATEGORIES: { value: VendorPurchaseCategory; label: string }[] = [
   { value: 'goods', label: 'สินค้า / บริการ' },
@@ -85,11 +87,14 @@ const DOC_COMPANY = 'หนังสือรับรองบริษัท';
 const DOC_PP20 = 'ภ.พ.20 (ถ้าจด VAT)';
 const DOC_BOJ5 = 'บอจ.5';
 
-/** Section 04 for a type: the documents to attach, and which are required for a new vendor. */
+/**
+ * Section 04 for a type: the documents to attach, and which are required for a new vendor. บอจ.5 goes
+ * with VAT; `limitedCompany` is the tick that decided it on requests sent before 2026-12-29.
+ */
 export const vendorDocumentsFor = (
   kind: VendorKind,
   vatRegistered: boolean,
-  limitedCompany = false
+  limitedCompany?: boolean
 ): { name: string; required: boolean; hint?: string }[] =>
   kind.type === 'individual'
     ? [DOC_ID_CARD, DOC_INVOICE, DOC_BANK].map(name => ({ name, required: true }))
@@ -102,7 +107,7 @@ export const vendorDocumentsFor = (
       : [
           { name: DOC_COMPANY, required: true, hint: 'อายุไม่เกิน 6 เดือน' },
           { name: DOC_PP20, required: vatRegistered },
-          { name: DOC_BOJ5, required: limitedCompany, hint: 'แบบบริษัทจำกัด' },
+          { name: DOC_BOJ5, required: limitedCompany ?? vatRegistered, hint: 'แบบบริษัทจำกัด' },
           { name: DOC_INVOICE, required: true },
           { name: DOC_BANK, required: true },
         ];
@@ -128,7 +133,8 @@ export const vendorSummaryLines = (data: VendorMasterData): { label: string; val
       ];
 
 /**
- * What the requester's head checks (slide 11), by type: the data, then each document of the type.
+ * What the requester's head ticked (slide 11) on requests decided before 2026-12-29, by type: the data,
+ * then each document of the type.
  * A document the request does not need (not required, or not a new vendor, and no file) is fixed ไม่เกี่ยวข้อง.
  */
 export const vendorHeadCheckItems = (data: VendorMasterData): { key: string; label: string; fixed?: 'na' }[] => {
@@ -166,35 +172,14 @@ export const vendorHeadCheckItems = (data: VendorMasterData): { key: string; lab
   };
   const blank = (label: string) => data.action !== 'create' && label in valueOf && !valueOf[label].trim();
   return [
-    { key: 'request', label: 'ข้อมูลคำขอ (ประเภท / เหตุผล)' },
+    { key: 'request', label: vendorNeedsPurpose(data.action) ? 'ข้อมูลคำขอ (ประเภท / เหตุผล)' : 'ข้อมูลคำขอ (ประเภท)' },
     ...fields.map(label => ({ key: label, label, ...(blank(label) ? { fixed: 'na' as const } : {}) })),
     ...docs,
   ];
 };
 
-/** The reason sent to the requester when the head sends it back: the ไม่ครบ items, then the remark. */
-export const vendorHeadReturnReason = (
-  items: { key: string; label: string }[],
-  results: Record<string, VendorHeadResult>,
-  remark: string
-): string => {
-  const missing = items.filter(i => results[i.key] === 'incomplete').map(i => i.label);
-  return [missing.length ? `ไม่ครบ: ${missing.join(', ')}` : '', remark.trim()].filter(Boolean).join(' · ');
-};
-
 export const headResultLabel = (r?: VendorHeadResult) =>
   r === 'complete' ? 'ครบ' : r === 'incomplete' ? 'ไม่ครบ' : r === 'na' ? 'ไม่เกี่ยวข้อง' : '';
-
-/** Why the head may not approve yet ('' when every item is answered and none is ไม่ครบ). */
-export const vendorHeadCheckError = (
-  items: { key: string; fixed?: 'na' }[],
-  results: Record<string, VendorHeadResult>
-): string => {
-  const open = items.filter(i => !i.fixed);
-  if (open.some(i => !results[i.key])) return 'กรุณาเลือก ครบ / ไม่ครบ ให้ทุกข้อ';
-  if (open.some(i => results[i.key] === 'incomplete')) return 'มีข้อที่ไม่ครบ กรุณาส่งกลับแก้ไขพร้อมหมายเหตุ';
-  return '';
-};
 
 /** A Thai ID card number: 13 digits (dashes and spaces allowed) whose last digit checks the others. */
 export const validThaiId = (id: string): boolean => {
@@ -246,7 +231,7 @@ export const vendorRequestError = (fields: VendorRequestFields, attached: string
   if (fields.action !== 'create' && !t(fields.oldVendorCode)) return 'กรุณากรอก "Vendor Code เดิม"';
   if (isChange && !t(fields.changeDetail)) return 'กรุณาระบุข้อมูลเดิมและข้อมูลใหม่ที่ต้องการเปลี่ยน';
   if (fields.action === 'create' && !fields.purchaseCategory) return 'กรุณาเลือกประเภทของคำขอ';
-  if (!t(fields.purpose)) return 'กรุณากรอก "วัตถุประสงค์ / เหตุผลที่ขอ"';
+  if (vendorNeedsPurpose(fields.action) && !t(fields.purpose)) return 'กรุณากรอก "วัตถุประสงค์ / เหตุผลที่ขอ"';
   if (!kind.subtype || !VENDOR_SUBTYPES.some(s => s.value === kind.subtype && s.type === kind.type))
     return 'กรุณาเลือกประเภทผู้ขาย';
   if (kind.type === 'individual') {

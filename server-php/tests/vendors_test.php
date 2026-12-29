@@ -17,10 +17,10 @@ function ven_codes($matches)
     }, $matches);
 }
 
-function ven_call($world, $who, $body, $method = 'POST', $type = 'application/json')
+function ven_call($world, $who, $body, $method = 'POST', $type = 'application/json', $path = '/api/vendors/check')
 {
     list($store, $config, $cookies) = $world;
-    $reply = vendors_handle($method, '/api/vendors/check', json_encode($body), array('store' => $store, 'config' => $config, 'cookie' => $who === null ? '' : $cookies[$who], 'content_type' => $type, 'nowMs' => DA_T0 + 1000));
+    $reply = vendors_handle($method, $path, json_encode($body), array('store' => $store, 'config' => $config, 'cookie' => $who === null ? '' : $cookies[$who], 'content_type' => $type, 'nowMs' => DA_T0 + 1000));
     return array($reply[0], json_decode($reply[2], true), $reply[2]);
 }
 
@@ -77,6 +77,48 @@ test('vendors: the check needs a sign-in and JSON, and never returns a tax id or
     eq(array_keys($body['matches'][0]), array('source', 'code', 'name', 'branch', 'status', 'level', 'by'));
     ok(strpos($raw, '0105559999991') === false, 'no tax id');
     eq(ven_call($w, 'a', array('taxId' => array('x'), 'nameTh' => 5))[1]['matches'], array(), 'odd input finds nothing');
+});
+
+test('vendors: one entry to fill the form with, only for who already named it', function () {
+    $w = da_world();
+    $person = array('source' => 'supplier', 'code' => 'C01P0003', 'name' => 'นางสาวตัวอย่าง สมมติ', 'taxId' => '1101700000001', 'address' => 'บ้านเลขที่ 1', 'paymentTerm' => '7 DAYS');
+    $english = array('source' => 'supplier', 'code' => 'C01E0004', 'name' => 'Sample Foreign Ltd.', 'branch' => '00012');
+    vendors_import($w[0], array_merge(ven_items(), array($person, $english)));
+    $get = function ($who, $body) use ($w) {
+        return ven_call($w, $who, $body, 'POST', 'application/json', '/api/vendors/entry');
+    };
+    $company = array('code' => 'C01A0001', 'taxId' => '0105559999991', 'branch' => '00000');
+    eq($get(null, $company)[0], 401);
+    list($status, $body) = $get('a', $company);
+    eq($status, 200);
+    eq($body['vendor'], array('code' => 'C01A0001', 'type' => 'juristic', 'nameTh' => 'บจก. ทดสอบ โซลูชั่น', 'nameEn' => '', 'taxId' => '0105559999991', 'branch' => 'สำนักงานใหญ่', 'address' => 'กรุงเทพ', 'paymentTerm' => '30 DAYS'));
+    // A code alone gives nothing: the number or the name has to be known
+    eq($get('a', array('code' => 'C01A0001'))[0], 404);
+    eq($get('a', array('code' => 'C01A0001', 'taxId' => '1101700000001'))[0], 404);
+    eq($get('a', array('code' => array('x'), 'taxId' => 5))[0], 404);
+    // A customer only when asked as one: the two lists may use the same code
+    $customer = array('code' => 'D01A0001', 'taxId' => '0105559999991');
+    eq($get('a', $customer)[0], 404);
+    list($status, $body) = $get('a', $customer + array('source' => 'customer'));
+    eq(array($status, $body['vendor']['code'], $body['vendor']['nameTh'], $body['vendor']['paymentTerm']), array(200, 'D01A0001', 'บริษัท ทดสอบ โซลูชั่น จำกัด', ''));
+    eq($get('a', array('code' => 'D01A0001', 'source' => 'customer'))[0], 404, 'still needs the number or the name');
+    // A person's ID card number and address only for who typed that number
+    list(, $body, $raw) = $get('a', array('code' => 'C01P0003', 'nameTh' => 'ตัวอย่าง สมมติ'));
+    eq(array($body['vendor']['type'], $body['vendor']['taxId'], $body['vendor']['address']), array('individual', '', ''));
+    ok(strpos($raw, '1101700000001') === false, 'no ID card number');
+    list(, $body) = $get('a', array('code' => 'C01P0003', 'taxId' => '1-1017-00000-00-1'));
+    eq(array($body['vendor']['taxId'], $body['vendor']['address']), array('1101700000001', 'บ้านเลขที่ 1'));
+    // Without a number nobody can tell a person's address from a company's
+    list(, $body) = $get('a', array('code' => 'C01B0002', 'nameTh' => 'สมมติ ตัวอย่าง'));
+    eq(array($body['vendor']['type'], $body['vendor']['address']), array('', ''));
+    list(, $body) = $get('a', array('code' => 'C01E0004', 'nameEn' => 'Sample Foreign'));
+    eq(array($body['vendor']['nameTh'], $body['vendor']['nameEn'], $body['vendor']['branch']), array('', 'Sample Foreign Ltd.', '00012'));
+});
+
+test('vendors: a name kept as Thai / English comes back as two', function () {
+    eq(vendor_names(array('name' => 'บริษัท ก จำกัด / A Co., Ltd.', 'nameEn' => 'A Co., Ltd.')), array('บริษัท ก จำกัด', 'A Co., Ltd.'));
+    eq(vendor_names(array('name' => 'บริษัท ก จำกัด', 'nameEn' => '')), array('บริษัท ก จำกัด', ''));
+    eq(vendor_names(array('name' => 'A Co., Ltd.', 'nameEn' => 'A Co., Ltd.')), array('', 'A Co., Ltd.'));
 });
 
 test('vendors: the register is not part of the synced data', function () {

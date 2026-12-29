@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type VendorMatch, duplicateError, exactCodes, otherMatches, reasonFor } from './vendorRegister';
+import type { VendorRequestFields } from './vendorMaster';
+import { type VendorEntry, type VendorMatch, duplicateError, exactCodes, otherMatches, reasonFor, taxIdDigits, usable, withEntry } from './vendorRegister';
 
 const match = (code: string, level: VendorMatch['level'], source: VendorMatch['source'] = 'supplier'): VendorMatch => ({
   source,
@@ -22,6 +23,55 @@ describe('duplicateError', () => {
     expect(duplicateError('create', [match('C1', 'possible')], '')).toBe('');
     expect(duplicateError('change', [match('C1', 'exact')], '')).toBe('');
     expect(duplicateError('create', [], '')).toBe('');
+  });
+});
+
+describe('taxIdDigits', () => {
+  it('keeps digits only, 13 at most', () => {
+    expect(taxIdDigits('0-1055-59999-99-1')).toBe('0105559999991');
+    expect(taxIdDigits('01055599999912345')).toBe('0105559999991');
+    expect(taxIdDigits('01055ก x')).toBe('01055');
+    expect(taxIdDigits('๐๑๐๕๕๕๙๙๙๙๙๙๑')).toBe('0105559999991');
+  });
+});
+
+describe('withEntry', () => {
+  const typed = {
+    action: 'create', vendorType: 'juristic', vendorSubtype: 'partner', purchaseCategory: 'goods', oldVendorCode: '',
+    nameTh: 'typed', nameEn: 'Typed', taxId: '0105559999991', branch: '1', address: 'typed address', paymentTerm: '', bankName: 'typed bank',
+  } as VendorRequestFields;
+  const entry: VendorEntry = {
+    code: 'C1', type: 'juristic', nameTh: 'บริษัท ก', nameEn: '', taxId: '0105559999991', branch: 'สำนักงานใหญ่', address: '', paymentTerm: '30 DAYS',
+  };
+
+  it('switches to a change of that code, filled in from the register', () => {
+    expect(withEntry(typed, entry)).toMatchObject({
+      action: 'change', oldVendorCode: 'C1', nameTh: 'บริษัท ก', branch: 'สำนักงานใหญ่', paymentTerm: '30 DAYS', vendorSubtype: 'partner',
+    });
+  });
+
+  it('keeps what was typed where the register has nothing', () => {
+    expect(withEntry(typed, entry)).toMatchObject({ nameEn: 'Typed', address: 'typed address', bankName: 'typed bank' });
+  });
+
+  it('a person listed as such changes the type, and the subtype is picked again', () => {
+    const person = withEntry(typed, { ...entry, type: 'individual' });
+    expect([person.vendorType, person.vendorSubtype]).toEqual(['individual', undefined]);
+    expect(withEntry(typed, { ...entry, type: '' }).vendorType).toBe('juristic');
+  });
+});
+
+describe('usable', () => {
+  const s = match('C1', 'exact');
+  const c = match('D1', 'exact', 'customer');
+
+  it('a customer can be used when there is no supplier for the same number', () => {
+    expect(usable(c, [c])).toBe(true);
+    expect(usable(c, [c, match('C9', 'possible')])).toBe(true);
+  });
+
+  it('with both, only the supplier', () => {
+    expect([usable(s, [s, c]), usable(c, [s, c])]).toEqual([true, false]);
   });
 });
 

@@ -105,6 +105,19 @@ test('actions: sent back by Accounting and sent again: head first, Compliance sk
     eq($h[3]['record']['review']['setup']['vendorCode'], 'C01N0009', 'round 1 still readable');
 });
 
+test('actions: the head only reads and decides; the steps after still record theirs', function () {
+    $w = rq_vendor_at(1);
+    eq(rq_act($w, 'head', 'r1', 'return')[0], 400, 'a return needs its reason');
+    list($status, $body) = rq_act($w, 'head', 'r1', 'approve', array('comment' => 'เห็นชอบ'));
+    eq($status, 200, json_encode($body, JSON_UNESCAPED_UNICODE));
+    $d = rq_row($w, 'r1');
+    eq(array($d['currentStepIndex'], $d['steps'][1]['status'], isset($d['vendorMaster']['headCheck'])), array(2, 'approved', false));
+    eq(rq_act($w, 'comp', 'r1', 'approve')[0], 400, 'Compliance has to answer');
+    // A page opened before this still sends its ticks
+    $w = rq_vendor_at(1);
+    eq(rq_act($w, 'head', 'r1', 'approve', rq_record(1))[0], 200);
+});
+
 test('actions: the head of accounting sends it back to the one who keyed it in, not the team', function () {
     $w = rq_vendor_at(4);
     eq(rq_act($w, 'acc', 'r1', 'return_to_step', array('comment' => 'รหัสผิด'))[0], 200);

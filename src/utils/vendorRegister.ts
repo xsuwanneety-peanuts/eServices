@@ -1,8 +1,9 @@
 import type { VendorAction, VendorMasterData } from '../types';
 import { serverJson } from './serverApi';
+import type { VendorKindType, VendorRequestFields } from './vendorMaster';
 
 // The vendor register lives on the server (server-php/lib/vendors.php). The web only asks whether one
-// vendor is already there; the reply has no tax id and no address.
+// vendor is already there (the reply has no tax id and no address), and for the entry the requester picks.
 
 export interface VendorMatch {
   source: 'supplier' | 'customer';
@@ -33,6 +34,46 @@ export const checkVendor = async ({ taxId, branch, nameTh, nameEn }: VendorQuery
     clearTimeout(timer);
   }
 };
+
+/** One vendor of the register, as the form's fields ('' where it has nothing, or may not say). */
+export interface VendorEntry {
+  code: string;
+  type: VendorKindType | '';
+  nameTh: string;
+  nameEn: string;
+  taxId: string;
+  branch: string;
+  address: string;
+  paymentTerm: string;
+}
+
+/** The entry behind a match, for who typed its number or name. */
+export const vendorEntry = async ({ source, code }: Pick<VendorMatch, 'source' | 'code'>, { taxId, branch, nameTh, nameEn }: VendorQuery): Promise<VendorEntry> =>
+  (await serverJson<{ vendor: VendorEntry }>('POST', '/api/vendors/entry', { source, code, taxId, branch, nameTh, nameEn })).vendor;
+
+/** Whether the form offers this one's data: a customer only when no supplier was found the same way. */
+export const usable = (match: VendorMatch, all: VendorMatch[]): boolean =>
+  match.source === 'supplier' || !all.some(m => m.source === 'supplier' && m.by === match.by);
+
+/** The form turned into a change of that vendor: the register's data, and what was typed where it has none. */
+export const withEntry = (typed: VendorRequestFields, entry: VendorEntry): VendorRequestFields => {
+  const { code, type, ...data } = entry;
+  const known = Object.fromEntries(Object.entries(data).filter(([, value]) => value));
+  return {
+    ...typed,
+    ...known,
+    action: 'change',
+    oldVendorCode: code,
+    ...(type && type !== typed.vendorType ? { vendorType: type, vendorSubtype: undefined } : {}),
+  };
+};
+
+/** A Thai tax id or ID card number while it is typed or pasted: digits only (๐-๙ too), 13 at most. */
+export const taxIdDigits = (value: string): string =>
+  value
+    .replace(/[๐-๙]/g, d => String(d.charCodeAt(0) - 0x0e50))
+    .replace(/\D/g, '')
+    .slice(0, 13);
 
 export const exactCodes = (matches: VendorMatch[]): string[] => matches.filter(m => m.level === 'exact').map(m => m.code);
 
