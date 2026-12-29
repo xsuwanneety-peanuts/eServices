@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { MenuItemPermission } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
@@ -24,9 +23,9 @@ export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () 
   const [summary, setSummary] = useState(saved?.summary ?? '');
   const [picked, setPicked] = useState<Record<string, string>>(saved?.picked ?? {});
   const [error, setError] = useState('');
-  const saveDraft = () => {
-    draft.save(subject, { to, subject, background, summary, picked });
-    onClose();
+  const saveDraft = async () => {
+    const saved = await draft.save(subject, { to, subject, background, summary, picked });
+    if (saved) onClose();
   };
 
   // Anyone but the author can be asked to sign, except people who are switched off
@@ -72,7 +71,6 @@ export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () 
 
   return (
     <div
-      {...closeOnBackdrop(onClose)}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -101,7 +99,7 @@ export const MemoRequestModal: React.FC<{ form: MenuItemPermission; onClose: () 
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-4 text-xs">
           {/* Header block of the memo */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">

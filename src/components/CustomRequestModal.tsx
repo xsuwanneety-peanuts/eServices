@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { MenuItemPermission } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
@@ -47,9 +46,9 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
   const [error, setError] = useState('');
   // Files still being saved: sending waits for them
   const [uploading, setUploading] = useState(0);
-  const saveDraft = () => {
-    draft.save(title, { title, values, files, handlers });
-    onClose();
+  const saveDraft = async () => {
+    const saved = await draft.save(title, { title, values, files, handlers });
+    if (saved) onClose();
   };
   /** A field's answer as text: what was typed, or the names of the files picked. */
   const answerOf = (fieldId: string, type: string) =>
@@ -129,7 +128,6 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
 
   return (
     <div
-      {...closeOnBackdrop(onClose)}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -166,7 +164,7 @@ export const CustomRequestModal: React.FC<{ form: MenuItemPermission; onClose: (
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-4 text-xs">
           {form.description && (
             <p className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 leading-relaxed whitespace-pre-line">
               {form.description}

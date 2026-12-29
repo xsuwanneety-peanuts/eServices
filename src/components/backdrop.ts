@@ -5,6 +5,9 @@ import type React from 'react';
  * closes the pop-up. A press that starts inside the box and ends on the background, such as
  * selecting text and letting go outside, does not close it.
  *
+ * Only for pop-ups that are read (details, print, email). A form being filled in does not use it:
+ * a stray click would lose what was typed, so a form closes only with X or its cancel button.
+ *
  *   <div className="fixed inset-0 …" {...closeOnBackdrop(onClose)}>
  */
 export const closeOnBackdrop = (close: () => void) => ({

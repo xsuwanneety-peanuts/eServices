@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { MenuItemPermission, QuotationData } from '../types';
 import { nextRequestCodeFor } from '../utils/forms';
@@ -84,15 +83,15 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
     .filter(e => e.id !== currentUser.id && !e.disabled)
     .sort((a, b) => a.name.localeCompare(b.name, 'th'));
 
-  const saveDraft = () => {
-    draft.save(fields.insured ? quotationTitle(fields) : '', {
+  const saveDraft = async () => {
+    const saved = await draft.save(fields.insured ? quotationTitle(fields) : '', {
       fields,
       standardExclusions,
       otherExclusions,
       files,
       signerId,
     });
-    onClose();
+    if (saved) onClose();
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -158,7 +157,6 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
 
   return (
     <div
-      {...closeOnBackdrop(onClose)}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -189,7 +187,7 @@ export const QuotationRequestModal: React.FC<{ form: MenuItemPermission; onClose
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-6 text-xs">
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-6 text-xs">
           <Section n={1} title="ข้อมูลเอกสาร">
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.4fr_1fr] gap-3">
               <div>

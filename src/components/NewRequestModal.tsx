@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import {
   X,
@@ -474,7 +473,7 @@ export const NewRequestModal: React.FC = () => {
   };
 
   return (
-    <div {...closeOnBackdrop(() => setIsNewRequestModalOpen(false))}
+    <div
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Header */}
@@ -499,7 +498,7 @@ export const NewRequestModal: React.FC = () => {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} inert={saving} className="p-6 overflow-y-auto space-y-4.5 text-xs sm:text-sm">
+        <form onSubmit={handleSubmit} inert={saving} className="relative p-6 overflow-y-auto overscroll-contain space-y-4.5 text-xs sm:text-sm">
           {/* Section 1: ประเภทคำขอ (5 IT Forms replacing ITIL) */}
           <div>
             <div className="flex items-center justify-between mb-2">

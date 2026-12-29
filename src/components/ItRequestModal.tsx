@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { MenuItemPermission } from '../types';
 import { resolveStepApprover } from '../utils/approvers';
@@ -25,10 +24,10 @@ export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
   const [symptom, setSymptom] = useState(saved?.symptom ?? '');
   const [error, setError] = useState('');
   // This form has no title box: the draft is listed by the items ticked, or the symptom
-  const saveDraft = () => {
+  const saveDraft = async () => {
     const ticked = IT_ITEM_TYPES.filter(type => items[type]?.checked).join(', ');
-    draft.save(ticked || symptom.trim().slice(0, 80), { phone, location, items, symptom });
-    onClose();
+    const saved = await draft.save(ticked || symptom.trim().slice(0, 80), { phone, location, items, symptom });
+    if (saved) onClose();
   };
 
   const setItem = (type: string, patch: Partial<ItemDraft>) =>
@@ -84,7 +83,6 @@ export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
 
   return (
     <div
-      {...closeOnBackdrop(onClose)}
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
@@ -113,7 +111,7 @@ export const ItRequestModal: React.FC<{ form: MenuItemPermission; onClose: () =>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <span className={labelClass}>ชื่อผู้ร้องขอ</span>
