@@ -300,7 +300,9 @@ interface AppContextType {
     comment?: string,
     record?: Pick<ItRequestData, 'work'> | Pick<ItRequestData, 'acceptance'>,
     /** What an Accounting step of a Vendor Master Request recorded (review, maker, checker). */
-    vendorRecord?: Partial<VendorMasterData>
+    vendorRecord?: Partial<VendorMasterData>,
+    /** Shows in the form why its Vendor Code cannot be used, in place of the line in the corner. */
+    onCodeTaken?: (message: string) => void
   ) => Promise<boolean>;
   /** `vendorRecord`: what the head's check recorded, kept with a Vendor request sent back. */
   rejectRequest: (requestId: string, reason: string, vendorRecord?: Partial<VendorMasterData>) => Promise<boolean>;
@@ -1156,7 +1158,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     body: RequestActionBody,
     /** A line in the corner, or (an object) the success pop-up. */
     done: (saved: DocumentRequest) => string | Parameters<typeof showSuccess>[0],
-    tone: 'success' | 'info' | 'warning' = 'success'
+    tone: 'success' | 'info' | 'warning' = 'success',
+    onCodeTaken?: (message: string) => void
   ): Promise<boolean> => {
     try {
       const told = done(await requestAction(requestId, body));
@@ -1164,7 +1167,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       else showSuccess(told);
       return true;
     } catch (error) {
-      handleWriteError(error);
+      if (onCodeTaken && error instanceof ServerError && error.body.reason === 'code_taken') onCodeTaken(error.message);
+      else handleWriteError(error);
       return false;
     }
   };
@@ -1175,7 +1179,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     requestId,
     comment = 'เห็นชอบอนุมัติตามระเบียบ',
     record,
-    vendorRecord
+    vendorRecord,
+    onCodeTaken
   ) => {
     const req = requests.find(r => r.id === requestId);
     if (!req) return false;
@@ -1196,7 +1201,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? { texts: { details: vendorDetails(vendorMaster, isFinalStep), answers: vendorAnswers(vendorMaster, isFinalStep) } }
           : {}),
       },
-      () => (recorded ? 'บันทึกและส่งต่อเรียบร้อยแล้ว' : 'ประทับตราอนุมัติเอกสารเรียบร้อยแล้ว')
+      () => (recorded ? 'บันทึกและส่งต่อเรียบร้อยแล้ว' : 'ประทับตราอนุมัติเอกสารเรียบร้อยแล้ว'),
+      'success',
+      onCodeTaken
     );
   };
 

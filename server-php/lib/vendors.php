@@ -187,26 +187,39 @@ function vendors_handle($method, $path, $rawBody, $ctx)
     return $vendor === null ? reply(404, array('error' => 'ไม่พบผู้ขายรายนี้ในทะเบียน')) : reply(200, array('vendor' => $vendor));
 }
 
+/** The Vendor Code Accounting gave in this Vendor Master Request; '' when there is none yet. */
+function vendor_code_given($vm)
+{
+    $setup = isset($vm['review']['setup']) && is_array($vm['review']['setup']) ? $vm['review']['setup'] : array();
+    $code = !empty($vm['maker']['vendorCode']) ? $vm['maker']['vendorCode'] : (isset($setup['vendorCode']) ? $setup['vendorCode'] : '');
+    return is_string($code) ? trim($code) : '';
+}
+
+/** Who has this code in the register, the supplier before the customer; null when it is free. */
+function vendor_with_code($store, $code)
+{
+    foreach (array('supplier', 'customer') as $source) {
+        $row = $store->get('vendors', vendor_id($source, $code));
+        if ($row !== null) return $row['data'];
+    }
+    return null;
+}
+
 /** A Vendor Master Request was approved: its Vendor Code joins the register, or is brought up to date. */
 function vendors_on_approved($store, $request)
 {
     $vm = isset($request['vendorMaster']) && is_array($request['vendorMaster']) ? $request['vendorMaster'] : array();
     $setup = isset($vm['review']['setup']) && is_array($vm['review']['setup']) ? $vm['review']['setup'] : array();
-    $code = !empty($vm['maker']['vendorCode']) ? $vm['maker']['vendorCode'] : (isset($setup['vendorCode']) ? $setup['vendorCode'] : '');
-    $code = is_string($code) ? trim($code) : '';
+    $code = vendor_code_given($vm);
     if ($code === '') return;
     $get = function ($from, $k) {
         return isset($from[$k]) && is_string($from[$k]) ? trim($from[$k]) : '';
     };
     $th = $get($vm, 'nameTh');
     $en = $get($vm, 'nameEn');
-    $source = 'supplier';
-    $current = $store->get('vendors', vendor_id('supplier', $code));
-    if ($current === null && ($customer = $store->get('vendors', vendor_id('customer', $code))) !== null) {
-        $source = 'customer';
-        $current = $customer;
-    }
-    $old = $current !== null ? $current['data'] : array();
+    $current = vendor_with_code($store, $code);
+    $source = $current !== null ? $current['source'] : 'supplier';
+    $old = $current !== null ? $current : array();
     $new = array(
         // With only an English name the Thai one already there stays
         'name' => $th !== '' && $en !== '' ? "$th / $en" : ($th !== '' || empty($old['name']) ? $th . $en : ''),
