@@ -437,6 +437,21 @@ function request_apply_record($request, $task, $action, $body)
     return array($request, $sent);
 }
 
+/**
+ * A new vendor needs a code of its own: with one already in the register, the approval would write over that
+ * vendor. Asked again at every later step, as another request may have taken the code in between.
+ */
+function request_check_new_code($store, $request, $task)
+{
+    $vm = rule_field($request, 'vendorMaster', array());
+    if (!request_is_vendor($request) || rule_field($vm, 'action') !== 'create' || ($code = vendor_code_given($vm)) === '') return;
+    $owner = vendor_with_code($store, $code);
+    if ($owner === null) return;
+    $name = rule_field($owner, 'name');
+    throw new RequestRefused(400, "Vendor Code $code " . (is_string($name) && $name !== '' ? "เป็นของ \"$name\"" : 'มี') . ' ในทะเบียนอยู่แล้ว '
+        . ($task === 'vendor_approve' ? 'กรุณาส่งกลับผู้บันทึกเพื่อแก้รหัส' : 'กรุณาใช้รหัสอื่น'), 'code_taken');
+}
+
 /** The summary texts the web writes from the form's data. $all: the title too, and answers not sent are dropped. */
 function request_apply_texts($request, $body, $all)
 {
@@ -490,6 +505,7 @@ function request_decide($store, $request, $action, $body, $user, $person, $emplo
     list($request, $record) = request_apply_record($request, $task, $action, $body);
 
     if ($action === 'approve') {
+        request_check_new_code($store, $request, $task);
         // The summary texts change with what was recorded; the last Vendor step adds the Vendor Code to them
         if ($record !== null || $task === 'vendor_approve') $request = request_apply_texts($request, $body, false);
         $comment = $comment !== '' ? $comment : 'อนุมัติเรียบร้อย';

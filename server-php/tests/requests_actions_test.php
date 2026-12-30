@@ -388,6 +388,10 @@ test('actions: a note is deleted by its writer; the system\'s lines stay', funct
 
 test('actions: a problem in the vendor register does not undo the approval', function () {
     $w = rq_vendor_at(4);
+    // A change writes to an entry already there (a new vendor may not have its code)
+    $row = $w[0]->get('requests', 'r1');
+    $row['data']['vendorMaster']['action'] = 'change';
+    $w[0]->put('requests', $row);
     $w[0]->put('vendors', array('id' => 'supplier:C01N0009', 'data' => array('code' => array('broken'), 'name' => array(), 'branch' => array())));
     eq(rq_act($w, 'acc', 'r1', 'approve')[0], 200);
     eq(rq_row($w, 'r1')['status'], 'approved');

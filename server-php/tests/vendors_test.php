@@ -152,6 +152,38 @@ test('vendors: an approved request joins the register, only at approval', functi
     eq(ven_codes(vendors_match($w[0], array('nameEn' => 'NEW ONE company limited'))), array('C01N0009:possible'), 'found by the English name too');
 });
 
+test('vendors: a new vendor cannot take a code that is already in the register', function () {
+    $entry = function ($source, $code) {
+        return array('id' => vendor_id($source, $code), 'data' => vendor_item(array('source' => $source, 'code' => $code, 'name' => 'บริษัท เจ้าของเดิม จำกัด')));
+    };
+    $review = function ($code) {
+        return array('record' => array('review' => array('setup' => array('vendorCode' => $code, 'status' => 'Active'))));
+    };
+    $w = rq_vendor_at(3);
+    $w[0]->put('vendors', $entry('supplier', 'C01A0002'));
+    $w[0]->put('vendors', $entry('customer', 'D01A0003'));
+    foreach (array('C01A0002', ' c01a0002 ', 'D01A0003') as $code) {
+        list($status, $body) = rq_act($w, 'staff', 'r1', 'approve', $review($code));
+        eq(array($status, $body['reason']), array(400, 'code_taken'), $code);
+        ok(strpos($body['error'], 'บริษัท เจ้าของเดิม จำกัด') !== false, 'says whose code it is');
+        eq($w[0]->get('requests', 'r1')['data']['currentStepIndex'], 3, 'still at Accounting');
+    }
+    eq(rq_act($w, 'staff', 'r1', 'approve', $review('C01N0009'))[0], 200, 'a free code passes');
+    // Another request got the code while this one waited for the head of accounting
+    $w[0]->put('vendors', $entry('supplier', 'C01N0009'));
+    eq(rq_act($w, 'acc', 'r1', 'approve')[1]['reason'], 'code_taken');
+    eq($w[0]->get('vendors', 'supplier:C01N0009')['data']['name'], 'บริษัท เจ้าของเดิม จำกัด', 'the owner stays as it was');
+});
+
+test('vendors: a change may name any code', function () {
+    $w = rq_world();
+    rq_put($w, 'a', 'r1', rq_vendor(array('vendorMaster' => array('docNo' => 'VMR-2027-00001', 'action' => 'change', 'nameTh' => 'ทดสอบ', 'oldVendorCode' => 'C01A0002'))));
+    $w[0]->put('vendors', array('id' => 'supplier:C01A0002', 'data' => vendor_item(array('source' => 'supplier', 'code' => 'C01A0002', 'name' => 'ทดสอบ'))));
+    foreach (array(1 => 'head', 2 => 'comp') as $i => $who) rq_act($w, $who, 'r1', 'approve', rq_record($i));
+    eq(rq_act($w, 'staff', 'r1', 'approve', array('record' => array('review' => array('setup' => array('vendorCode' => 'C01A0002')))))[0], 200);
+    eq(rq_act($w, 'acc', 'r1', 'approve')[0], 200);
+});
+
 test('vendors: the payment term the requester gave is kept; Accounting is not asked for it again', function () {
     $store = memory_store();
     $r = ven_request('approved', array('paymentTerm' => '45 วัน'));

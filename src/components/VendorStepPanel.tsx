@@ -209,11 +209,12 @@ const ReviewForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   };
   const handleSave = () => {
     if (!setup.vendorCode.trim()) return setError('กรุณากรอก Vendor Code ที่บันทึกใน SunSystems');
+    setError('');
     const review: VendorReview = {
       remark: remark.trim(),
       setup: { vendorCode: setup.vendorCode.trim(), glCode: setup.glCode.trim(), status: vendorStatusAfter(data.action) },
     };
-    approveRequest(request.id, 'ตรวจสอบและบันทึก SunSystems แล้ว ส่งให้หัวหน้าบัญชี', undefined, { review });
+    approveRequest(request.id, 'ตรวจสอบและบันทึก SunSystems แล้ว ส่งให้หัวหน้าบัญชี', undefined, { review }, setError);
   };
 
   return (
@@ -279,6 +280,10 @@ const ApproveForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   const [mode, setMode] = useState<'decide' | 'decline' | 'return'>('decide');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const go = (to: typeof mode) => {
+    setError('');
+    setMode(to);
+  };
   const confirm = () => {
     if (!reason.trim()) return setError(mode === 'decline' ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติ' : 'กรุณาระบุรายการที่ต้องแก้ไข');
     if (mode === 'decline') void declineRequest(request.id, reason.trim());
@@ -308,26 +313,29 @@ const ApproveForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
               {mode === 'decline' ? <XCircle className="w-4 h-4" /> : <Undo2 className="w-4 h-4" />}
               {mode === 'decline' ? 'ยืนยันไม่อนุมัติ' : 'ยืนยันส่งกลับผู้บันทึก'}
             </button>
-            <button type="button" onClick={() => setMode('decide')} className={plainButton}>
+            <button type="button" onClick={() => go('decide')} className={plainButton}>
               ยกเลิก
             </button>
           </div>
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row items-center gap-3">
-          <button type="button" onClick={() => approveRequest(request.id, 'อนุมัติ', undefined, {})} className={primaryButton}>
-            <CheckCircle2 className="w-4 h-4" />
-            อนุมัติ
-          </button>
-          <button type="button" onClick={() => setMode('decline')} className={plainButton}>
-            <XCircle className="w-3.5 h-3.5" />
-            ไม่อนุมัติ
-          </button>
-          <button type="button" onClick={() => setMode('return')} className={returnButton}>
-            <Undo2 className="w-3.5 h-3.5" />
-            ส่งกลับผู้บันทึกแก้ไข
-          </button>
-        </div>
+        <>
+          <ErrorLine message={error} />
+          <div className="flex flex-col sm:flex-row items-center gap-3">
+            <button type="button" onClick={() => approveRequest(request.id, 'อนุมัติ', undefined, {}, setError)} className={primaryButton}>
+              <CheckCircle2 className="w-4 h-4" />
+              อนุมัติ
+            </button>
+            <button type="button" onClick={() => go('decline')} className={plainButton}>
+              <XCircle className="w-3.5 h-3.5" />
+              ไม่อนุมัติ
+            </button>
+            <button type="button" onClick={() => go('return')} className={returnButton}>
+              <Undo2 className="w-3.5 h-3.5" />
+              ส่งกลับผู้บันทึกแก้ไข
+            </button>
+          </div>
+        </>
       )}
     </Panel>
   );
