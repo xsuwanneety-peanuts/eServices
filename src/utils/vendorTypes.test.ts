@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VendorMasterData } from '../types';
 import {
   type VendorRequestFields,
+  englishOnly,
   validThaiId,
   vendorAnswers,
   vendorDocumentBoxes,
@@ -128,6 +129,20 @@ describe('vendorRequestError', () => {
     const docs = ['ใบแจ้งหนี้ / ใบเสนอราคา', 'หน้าบัญชีธนาคาร'];
     expect(vendorRequestError(foreign, docs)).toBe('ผู้ขายต่างประเทศต้องกรอก SWIFT / BIC Code');
     expect(vendorRequestError({ ...foreign, swiftCode: 'BKKBTHBK' }, docs)).toBe('');
+  });
+});
+
+describe('the English name', () => {
+  it('keeps English, digits and symbols, and drops other letters', () => {
+    expect(englishOnly('ACME (Thailand) Co., Ltd. 24/7 & Sons #1 @ 50% ฿')).toBe('ACME (Thailand) Co., Ltd. 24/7 & Sons #1 @ 50% ฿');
+    expect(englishOnly('Café Müller')).toBe('Café Müller');
+    expect(englishOnly('บริษัท ACME จำกัด ที่ ๑')).toBe(' ACME   ');
+    expect(englishOnly('中文 ABC')).toBe(' ABC');
+  });
+
+  it('refuses Thai kept in an older draft', () => {
+    const company = { ...base, vendorType: 'juristic' as const, vendorSubtype: 'partner' as const, nameEn: 'ทดสอบ Co', taxId: '0105555555555' };
+    expect(vendorRequestError(company, [])).toBe('ชื่อภาษาอังกฤษต้องเป็นตัวอักษรภาษาอังกฤษเท่านั้น');
   });
 });
 

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
+import { PersonSelect } from './PersonSelect';
 import { DepartmentId, UserPersona } from '../types';
 import { ROLE_LABELS, wouldCreateCycle } from '../utils/approvers';
 import { ADMIN_EMAILS } from '../lib/env';
@@ -299,21 +300,16 @@ export const EmployeeDirectoryView: React.FC = () => {
                       <span className="block text-[11px] text-slate-400">{dept?.nameTh}</span>
                     </td>
                     <td className="py-3 px-3">
-                      <select
+                      <PersonSelect
+                        people={managerOptions}
                         value={employee.reportsToId ?? ''}
-                        onChange={e => setReportsTo(employee, e.target.value)}
-                        aria-label={`Report to ของ ${employee.name}`}
+                        onChange={id => setReportsTo(employee, id)}
+                        ariaLabel={`Report to ของ ${employee.name}`}
                         className={`w-full px-2.5 py-1.5 border rounded-lg bg-white text-slate-800 focus:outline-hidden focus:border-red-500 ${
                           employee.reportsToId ? 'border-slate-300' : 'border-amber-300 bg-amber-50/50'
                         }`}
-                      >
-                        <option value="">— ยังไม่ได้ตั้ง —</option>
-                        {managerOptions.map(m => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} — {m.position}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="— ยังไม่ได้ตั้ง —"
+                      />
                     </td>
                     <td className="py-3 px-3 text-center">
                       {directReports > 0 ? (
@@ -402,21 +398,16 @@ export const EmployeeDirectoryView: React.FC = () => {
                   >
                     Report to
                   </label>
-                  <select
+                  <PersonSelect
+                    people={managerOptions}
                     id={`reports-to-${employee.id}`}
                     value={employee.reportsToId ?? ''}
-                    onChange={e => setReportsTo(employee, e.target.value)}
+                    onChange={id => setReportsTo(employee, id)}
                     className={`w-full px-2.5 py-2 border rounded-lg bg-white text-slate-800 focus:outline-hidden focus:border-red-500 ${
                       employee.reportsToId ? 'border-slate-300' : 'border-amber-300 bg-amber-50/50'
                     }`}
-                  >
-                    <option value="">— ยังไม่ได้ตั้ง —</option>
-                    {managerOptions.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} — {m.position}
-                      </option>
-                    ))}
-                  </select>
+                    emptyLabel="— ยังไม่ได้ตั้ง —"
+                  />
                 </div>
               </div>
             );
@@ -609,19 +600,14 @@ const EmployeeFormModal: React.FC<{ employee: UserPersona | null; onClose: () =>
             <label htmlFor="emp-reports-to" className="block font-semibold text-slate-700 mb-1">
               Report to (ผู้บังคับบัญชา)
             </label>
-            <select
+            <PersonSelect
+              people={managerOptions}
               id="emp-reports-to"
               value={reportsToId}
-              onChange={e => setReportsToId(e.target.value)}
+              onChange={setReportsToId}
               className={inputClass}
-            >
-              <option value="">— ยังไม่ได้ตั้ง —</option>
-              {managerOptions.map(m => (
-                <option key={m.id} value={m.id}>
-                  {m.name} — {m.position}
-                </option>
-              ))}
-            </select>
+              emptyLabel="— ยังไม่ได้ตั้ง —"
+            />
             <p className="mt-1 text-[11px] text-slate-400">
               ขั้นตอน "ผู้บังคับบัญชาของผู้ยื่น" ใน Flow อนุมัติจะส่งอีเมลถึงคนนี้
             </p>

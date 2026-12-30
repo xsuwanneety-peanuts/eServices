@@ -3,6 +3,10 @@ import { DepartmentId } from '../types';
 import { DEPT_ICONS } from '../utils/departmentIcons';
 import { Laptop } from 'lucide-react';
 import complianceLegal from '../assets/dept3d/compliance_legal.png';
+import executive from '../assets/dept3d/executive.svg';
+import president from '../assets/dept3d/president.svg';
+import internalAudit from '../assets/dept3d/internal_audit.svg';
+import claimsGeneral from '../assets/dept3d/claims_general.svg';
 import newVenture from '../assets/dept3d/new_venture.png';
 import it from '../assets/dept3d/it.png';
 import sales from '../assets/dept3d/sales.png';
@@ -17,12 +21,16 @@ import hr from '../assets/dept3d/hr.svg';
 // Departments without a picture fall back to their line icon.
 
 const DEPT_3D: Record<DepartmentId, string> = {
-  compliance_legal: complianceLegal,
+  executive,
+  compliance_legal: president,
+  internal_audit: internalAudit,
+  legal: complianceLegal, // the scales
   new_venture: newVenture,
   it,
   sales,
   underwriting,
   claims,
+  claims_general: claimsGeneral,
   finance_invest: financeInvest,
   accounting_tax: accountingTax,
   admin_procure: adminProcure,

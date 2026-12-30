@@ -11,6 +11,8 @@ import {
   VENDOR_TYPES,
   VendorKindType,
   VendorRequestFields,
+  englishOnly,
+  vendorDocLabel,
   vendorDocumentsFor,
   vendorFieldsForEdit,
   vendorFilesForEdit,
@@ -126,6 +128,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
   const busyFor = (slot: string) => (busy: boolean) =>
     setBusySlots(prev => (busy ? [...new Set([...prev, slot])] : prev.filter(s => s !== slot)));
   const [error, setError] = useState('');
+  /** Just typed or pasted something the English name does not take. */
+  const [englishHint, setEnglishHint] = useState(false);
 
   const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields(prev => ({ ...prev, [key]: value }));
   const text = (key: keyof Fields) => ({
@@ -538,7 +542,20 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                 <label htmlFor="vmr-nameEn" className={labelClass}>
                   ชื่อภาษาอังกฤษ {isForeign && <Required />}
                 </label>
-                <input {...text('nameEn')} />
+                <input
+                  {...text('nameEn')}
+                  onChange={e => {
+                    const value = englishOnly(e.target.value);
+                    setEnglishHint(value !== e.target.value);
+                    set('nameEn', value);
+                  }}
+                  onBlur={() => setEnglishHint(false)}
+                />
+                {englishHint && (
+                  <p role="status" className="mt-1 text-xs text-red-700">
+                    กรอกได้เฉพาะภาษาอังกฤษ ตัวเลข และสัญลักษณ์
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="vmr-taxId" className={labelClass}>
@@ -634,7 +651,7 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                       ) : (
                         <Circle className="w-4 h-4 text-slate-300 shrink-0" />
                       )}
-                      {doc === OTHER_SLOT ? 'อื่น ๆ' : doc}
+                      {vendorDocLabel(doc)}
                       {fields.action === 'create' && docSlots.some(d => d.name === doc && d.required) && <Required />}
                       {docSlots.find(d => d.name === doc)?.hint && (
                         <span className="text-slate-500">({docSlots.find(d => d.name === doc)?.hint})</span>

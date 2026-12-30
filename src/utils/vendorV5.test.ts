@@ -139,10 +139,17 @@ describe('head of department check (item 3)', () => {
     ]);
   });
 
+  it('shows a file saved under the old name of ภ.พ.20 with the new wording', () => {
+    const file = { label: 'ภ.พ.20 (ถ้าจด VAT)' };
+    expect(vendorDocumentRows({ documents: [file.label], otherDocument: '' }, [file])).toEqual([
+      { name: 'ภ.พ.20 (กรณีจด VAT)', files: [file] },
+    ]);
+  });
+
   it('lists a company\'s 13 items; a document it does not need is ไม่เกี่ยวข้อง', () => {
     const items = vendorHeadCheckItems(asData(company, ['หนังสือรับรองบริษัท']));
     expect(items).toHaveLength(13);
-    expect(items.find(i => i.label === 'เอกสาร: ภ.พ.20 (ถ้าจด VAT)')?.fixed).toBe('na');
+    expect(items.find(i => i.label === 'เอกสาร: ภ.พ.20 (กรณีจด VAT)')?.fixed).toBe('na');
     expect(items.find(i => i.label === 'เอกสาร: หนังสือรับรองบริษัท')?.fixed).toBeUndefined();
     expect(items.find(i => i.label === 'เอกสาร: ใบแจ้งหนี้ / ใบเสนอราคา')?.fixed).toBeUndefined();
   });

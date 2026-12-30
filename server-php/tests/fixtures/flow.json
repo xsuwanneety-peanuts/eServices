@@ -1,13 +1,17 @@
 {
  "departments": {
-  "compliance_legal": "Office of the President, Compliance & Legal",
-  "new_venture": "New Venture, Business Dev & Partnership",
+  "executive": "Executive Office",
+  "compliance_legal": "Office of the President",
+  "internal_audit": "Internal Audit",
+  "legal": "Legal",
+  "new_venture": "New Venture, Business Development & Partnership",
   "it": "Information Technology",
   "sales": "Sales & Intermediary Distribution",
   "underwriting": "Underwriting (Non-Motor)",
-  "claims": "Claims (Motor & Non-Motor)",
+  "claims": "Motor Claims",
+  "claims_general": "Non-Motor Claims",
   "finance_invest": "Finance & Investment",
-  "accounting_tax": "Accounting, Taxation, FP&A and Actuary",
+  "accounting_tax": "Accounting",
   "admin_procure": "Administrative & Procurement",
   "hr": "Human Resources"
  },

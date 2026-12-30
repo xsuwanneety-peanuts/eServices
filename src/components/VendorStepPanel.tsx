@@ -196,7 +196,7 @@ const ReviewForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   const data = request.vendorMaster!;
   const [remark, setRemark] = useState(data.review?.remark ?? '');
   const [setup, setSetup] = useState<VendorSetup>(
-    data.review?.setup ?? { vendorCode: data.oldVendorCode, glCode: '', status: '' }
+    data.review?.setup ?? { vendorCode: data.oldVendorCode, status: '' }
   );
   const [error, setError] = useState('');
   // The status follows from the request, so nobody types it
@@ -212,7 +212,7 @@ const ReviewForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
     setError('');
     const review: VendorReview = {
       remark: remark.trim(),
-      setup: { vendorCode: setup.vendorCode.trim(), glCode: setup.glCode.trim(), status: vendorStatusAfter(data.action) },
+      setup: { vendorCode: setup.vendorCode.trim(), status: vendorStatusAfter(data.action) },
     };
     approveRequest(request.id, 'ตรวจสอบและบันทึก SunSystems แล้ว ส่งให้หัวหน้าบัญชี', undefined, { review }, setError);
   };
