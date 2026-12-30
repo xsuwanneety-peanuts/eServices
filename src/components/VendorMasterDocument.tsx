@@ -12,7 +12,6 @@ import {
   VENDOR_SUBTYPES,
   VENDOR_TYPES,
   complianceLabel,
-  maskAccount,
   thaiIsoDate,
   vendorCodeOf,
   vendorCodeVisible,
@@ -22,6 +21,7 @@ import {
   vendorNeedsPurpose,
   vendorSigners,
 } from '../utils/vendorMaster';
+import { VendorApprovedSummary } from './VendorApprovedSummary';
 import companyLogo from '../assets/company-logo.png';
 
 // A4 at 96 dpi: the PDF cuts the image every 1123 px, so each page is exactly that tall
@@ -130,8 +130,6 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
     const review = v.review;
     const signers = vendorSigners(request.steps);
     const approved = signers.approvedBy?.status === 'approved';
-    // The last signature: the Checker on requests made before 2026-12-25, else the head of accounting
-    const finished = signers.checker?.status === 'approved' ? signers.checker : approved ? signers.approvedBy : undefined;
     const returned = request.status === 'returned';
     const declined = request.status === 'rejected';
     const docs = new Set(v.documents);
@@ -207,6 +205,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
               <Cell label="เลขบัตรประชาชน" value={v.taxId} />
               <Cell label="ที่อยู่ตามบัตรประชาชน" value={v.address} />
               <Cell label="ผู้ติดต่อ / โทรศัพท์" value={v.contact} />
+              <Cell label="Payment Term / เงื่อนไขชำระเงิน" value={v.paymentTerm} full />
               {v.quotationRef && <Cell label="เลขที่ใบแจ้งหนี้ / ใบเสนอราคา" value={v.quotationRef} full />}
             </div>
           ) : (
@@ -301,21 +300,26 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
 
           <Bar no="05" en="ACCOUNTING REVIEW" th="การตรวจสอบข้อมูล" />
           <div className="mt-1.5 space-y-1.5">
-            <div className="grid grid-cols-[auto_auto_auto_1fr] gap-x-4 gap-y-1.5 items-center">
-              {VENDOR_CHECKS.map(c => (
-                <React.Fragment key={c.key}>
-                  {VENDOR_CHECK_RESULTS.map(r => (
-                    <Box key={r.value} on={review?.checks[c.key] === r.value}>
-                      {r.label}
-                    </Box>
-                  ))}
-                  <span>{c.label}</span>
-                </React.Fragment>
-              ))}
-            </div>
-            <p>
-              หลักฐาน / วิธีการยืนยันบัญชีธนาคาร: <strong>{review?.bankEvidence || '-'}</strong>
-            </p>
+            {/* Ticked until 2026-12-30: an older request still shows its results */}
+            {Object.keys(review?.checks ?? {}).length > 0 && (
+              <div className="grid grid-cols-[auto_auto_auto_1fr] gap-x-4 gap-y-1.5 items-center">
+                {VENDOR_CHECKS.map(c => (
+                  <React.Fragment key={c.key}>
+                    {VENDOR_CHECK_RESULTS.map(r => (
+                      <Box key={r.value} on={review?.checks?.[c.key] === r.value}>
+                        {r.label}
+                      </Box>
+                    ))}
+                    <span>{c.label}</span>
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+            {review?.bankEvidence && (
+              <p>
+                หลักฐาน / วิธีการยืนยันบัญชีธนาคาร: <strong>{review.bankEvidence}</strong>
+              </p>
+            )}
             <p>
               หมายเหตุ / รายการที่ต้องแก้ไข: <strong>{review?.remark || '-'}</strong>
             </p>
@@ -323,10 +327,10 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
 
           <Bar no="06" en="MASTER DATA SETUP" th="ข้อมูลสำหรับบันทึกใน SunSystems" />
           <div className={GRID}>
-            {VENDOR_SETUP_FIELDS.filter(f => f.key !== 'effectiveDate').map(f => (
+            {VENDOR_SETUP_FIELDS.filter(f => f.key !== 'effectiveDate' && (!f.old || review?.setup[f.key])).map(f => (
               <Cell
                 key={f.key}
-                label={f.key === 'status' ? 'สถานะ Vendor / Effective Date' : f.label}
+                label={f.key === 'status' && review?.setup.effectiveDate ? 'สถานะ Vendor / Effective Date' : f.label}
                 value={
                   !review
                     ? ''
@@ -376,35 +380,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
           </p>
           <p className="mt-1.5 text-[9px] text-slate-600">{VENDOR_FOOTNOTE}</p>
 
-          {/* Once every step is done: the result to pass on to the requester and the vendor */}
-          {request.status === 'approved' && (
-            <div className="mt-3 border-2 border-emerald-600 rounded-md overflow-hidden">
-              <div className="px-2 py-1 bg-emerald-600 text-white font-bold text-[12px] flex justify-between">
-                <span>✓ อนุมัติแล้ว | สรุปข้อมูลผู้ขายสำหรับแจ้งต้นเรื่อง / ผู้ขาย</span>
-                <span className="font-semibold text-[10px]">
-                  {finished && `บันทึกเสร็จ ${stampParts(finished.timestamp).date}`}
-                </span>
-              </div>
-              <div className="px-3 py-2 grid grid-cols-[130px_1fr] gap-x-2 gap-y-0.5">
-                <span className="text-slate-600">Vendor Code</span>
-                <strong className="text-[14px] tracking-wide">{code || '-'}</strong>
-                <span className="text-slate-600">ชื่อผู้ขาย</span>
-                <strong>{[v.nameTh, v.nameEn].filter(Boolean).join(' / ')}</strong>
-                <span className="text-slate-600">เลขผู้เสียภาษี / สาขา</span>
-                <strong>{[v.taxId, v.branch].filter(Boolean).join(' / ') || '-'}</strong>
-                <span className="text-slate-600">Payment Term</span>
-                <strong>{review?.setup.paymentTerm || v.paymentTerm || '-'}</strong>
-                <span className="text-slate-600">บัญชีรับชำระเงิน</span>
-                <strong>
-                  {[v.bankName, v.bankAccountNo && maskAccount(v.bankAccountNo), v.currency].filter(Boolean).join(' · ') || '-'}
-                </strong>
-                <span className="text-slate-600">สถานะ / มีผลตั้งแต่</span>
-                <strong>
-                  {[review?.setup.status, thaiIsoDate(review?.setup.effectiveDate)].filter(Boolean).join(' / ') || '-'}
-                </strong>
-              </div>
-            </div>
-          )}
+          <VendorApprovedSummary request={request} viewerEmail={viewerEmail ?? currentUser.email} print />
         </Page>
       </div>
     );

@@ -41,7 +41,6 @@ export const DashboardView: React.FC = () => {
     setIsPrintModalOpen,
     currentUser,
     isMyRequest,
-    canApprove,
     approvalQueue,
     isLinkedAccount,
     setActiveTab,
@@ -122,8 +121,6 @@ export const DashboardView: React.FC = () => {
     });
   }, [scopedRequests, filterStatus, searchQuery]);
 
-  const showQueue = canApprove || approvalQueue.length > 0;
-
   // Five at a time; a page past the end (the list got shorter) falls back to the last one
   const listCount = showingDrafts ? filteredDrafts.length : filteredRequests.length;
   const listPageNow = Math.min(listPage, pageCount(listCount));
@@ -193,9 +190,8 @@ export const DashboardView: React.FC = () => {
 
       {/* On wide screens the approval queue sits on the left and the request list on the right */}
       {/* Both boxes take the height of a full page of five, so they stay the same size on a short last page */}
-      <div className={`grid grid-cols-1 gap-5 ${showQueue ? 'lg:grid-cols-5' : ''}`}>
-      {/* Approver queue: requests whose current step is waiting on this user */}
-      {showQueue && (
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+      {/* Approver queue: requests whose current step is waiting on this user; always there, empty when nothing waits */}
         <div className="lg:col-span-2 flex flex-col bg-white rounded-2xl p-5 sm:p-6 border border-amber-200 border-t-4 border-t-amber-400 shadow-sm space-y-3">
           <div className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-100">
             <span className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
@@ -243,10 +239,9 @@ export const DashboardView: React.FC = () => {
             <p className="text-xs text-slate-400">ไม่มีรายการ</p>
           )}
         </div>
-      )}
 
       {/* Main Section: Requests List */}
-      <div className={`${showQueue ? 'lg:col-span-3' : ''} min-w-0 flex flex-col lg:min-h-[47rem] bg-white rounded-2xl p-4 sm:p-6 border border-emerald-200 border-t-4 border-t-emerald-400 shadow-xs space-y-4`}>
+      <div className="lg:col-span-3 min-w-0 flex flex-col lg:min-h-[47rem] bg-white rounded-2xl p-4 sm:p-6 border border-emerald-200 border-t-4 border-t-emerald-400 shadow-xs space-y-4">
         {/* Controls Bar: title and search on one line, the filter tabs under them */}
         <div className="space-y-3 pb-3 border-b border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

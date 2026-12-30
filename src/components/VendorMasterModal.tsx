@@ -232,8 +232,8 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
       vendorType: kind.type,
       vendorSubtype: kind.subtype,
       purchaseCategory: fields.action === 'create' ? fields.purchaseCategory : undefined,
-      // A person has no VAT, branch, English name or payment term on this form
-      ...(isPerson ? { vatRegistered: false, nameEn: '', branch: '', paymentTerm: '' } : {}),
+      // A person has no VAT, branch or English name on this form
+      ...(isPerson ? { vatRegistered: false, nameEn: '', branch: '' } : {}),
       // Only a foreign vendor keeps SWIFT / IBAN
       swiftCode: isForeign ? trimmed.swiftCode?.replace(/\s/g, '').toUpperCase() ?? '' : '',
       iban: isForeign ? trimmed.iban?.replace(/\s/g, '').toUpperCase() ?? '' : '',
@@ -506,6 +506,12 @@ export const VendorMasterModal: React.FC<{ form: MenuItemPermission; onClose: ()
                   ผู้ติดต่อ / โทรศัพท์
                 </label>
                 <textarea rows={2} {...text('contact')} />
+              </div>
+              <div>
+                <label htmlFor="vmr-paymentTerm" className={labelClass}>
+                  Payment Term / เงื่อนไขชำระเงิน
+                </label>
+                <input placeholder="เช่น 30 วัน" {...text('paymentTerm')} />
               </div>
               </div>
             ) : (

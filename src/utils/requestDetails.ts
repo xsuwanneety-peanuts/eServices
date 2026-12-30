@@ -16,6 +16,7 @@ import {
   thaiIsoDate,
   complianceLabel,
   headResultLabel,
+  vendorDocumentRows,
   vendorHeadCheckItems,
   purchaseCategoryLabel,
   vendorCodeOf,
@@ -35,6 +36,8 @@ export interface DetailField {
 export interface DetailSection {
   title?: string;
   fields: DetailField[];
+  /** Documents with their files, shown in place of the list of attachments. */
+  documents?: { name: string; files: NonNullable<DocumentRequest['attachments']> }[];
 }
 
 const URGENCY_LABELS: Record<DocumentRequest['urgency'], string> = {
@@ -59,7 +62,7 @@ const field = (label: string, value: string | undefined, wide?: boolean): Detail
 const clean = (sections: DetailSection[]): DetailSection[] =>
   sections
     .map(section => ({ ...section, fields: section.fields.filter(f => f.value.trim()) }))
-    .filter(section => section.fields.length > 0);
+    .filter(section => section.fields.length > 0 || !!section.documents?.length);
 
 /**
  * What a request says, grouped for reading: every kind of form (memo, IT & Request Form,
@@ -242,6 +245,7 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
                 field('เลขบัตรประชาชน', v.taxId, false),
                 field('ที่อยู่ตามบัตรประชาชน', v.address, true),
                 field('ผู้ติดต่อ / โทรศัพท์', v.contact),
+                field('Payment Term', v.paymentTerm, false),
               ]
             : [
                 field('ประเภทผู้ขาย', `${vendorKindLabel(v)} · VAT ${v.vatRegistered ? 'จดทะเบียน' : 'ไม่จดทะเบียน'}`, false),
@@ -274,7 +278,8 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
       },
       {
         title: '04 เอกสารประกอบ',
-        fields: [field('', [...v.documents, v.otherDocument && `อื่น ๆ: ${v.otherDocument}`].filter(Boolean).join('\n'), true)],
+        fields: [],
+        documents: vendorDocumentRows(v, request.attachments ?? []),
       },
       ...(v.headCheck
         ? [
@@ -302,7 +307,7 @@ export const requestDetailSections = (request: DocumentRequest, viewerEmail = ''
             {
               title: '05 การตรวจสอบข้อมูล (ฝ่ายบัญชี)',
               fields: [
-                ...VENDOR_CHECKS.map(c => field(c.label, checkResultLabel(review.checks[c.key]), true)),
+                ...VENDOR_CHECKS.map(c => field(c.label, checkResultLabel(review.checks?.[c.key]), true)),
                 field('หลักฐาน / วิธีการยืนยันบัญชีธนาคาร', review.bankEvidence, true),
                 field('หมายเหตุ / รายการที่ต้องแก้ไข', review.remark, true),
               ],

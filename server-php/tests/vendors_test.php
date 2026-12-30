@@ -152,6 +152,26 @@ test('vendors: an approved request joins the register, only at approval', functi
     eq(ven_codes(vendors_match($w[0], array('nameEn' => 'NEW ONE company limited'))), array('C01N0009:possible'), 'found by the English name too');
 });
 
+test('vendors: the payment term the requester gave is kept; Accounting is not asked for it again', function () {
+    $store = memory_store();
+    $r = ven_request('approved', array('paymentTerm' => '45 วัน'));
+    unset($r['vendorMaster']['review']['setup']['paymentTerm']);
+    vendors_on_approved($store, $r);
+    eq($store->get('vendors', 'supplier:C01N0009')['data']['paymentTerm'], '45 วัน');
+});
+
+test('vendors: changing a suspended vendor does not open it again', function () {
+    $store = memory_store();
+    $r = ven_request('approved', array('action' => 'suspend'));
+    $r['vendorMaster']['review']['setup']['status'] = 'Suspended';
+    vendors_on_approved($store, $r);
+    $r = ven_request('approved', array('action' => 'change', 'address' => 'ใหม่'));
+    $r['vendorMaster']['review']['setup']['status'] = '';
+    vendors_on_approved($store, $r);
+    $v = $store->get('vendors', 'supplier:C01N0009')['data'];
+    eq(array($v['address'], $v['status']), array('ใหม่', 'Suspended'));
+});
+
 test('vendors: a change updates the old code and keeps what the request left blank', function () {
     $store = memory_store();
     vendors_import($store, ven_items());
