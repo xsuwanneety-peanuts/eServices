@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { closeOnBackdrop } from './backdrop';
 import { useApp } from '../context/AppContext';
 import { ProgressThread } from './ProgressThread';
 import { ItStepPanel } from './ItStepPanel';
 import { VendorMasterModal } from './VendorMasterModal';
+import { VendorApprovedSummary } from './VendorApprovedSummary';
 import { VendorStepPanel } from './VendorStepPanel';
 import { VENDOR_FORM } from '../utils/vendorMaster';
+import { downloadSupplierExcel } from '../utils/vendorExcel';
 import { RequestDetails } from './RequestDetails';
 import { isIncidentRequest } from '../utils/incident';
 import { ForwardPanel } from './ForwardPanel';
@@ -14,6 +15,7 @@ import {
   X,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
   Printer,
   ShieldCheck,
   Stamp,
@@ -51,13 +53,11 @@ export const RequestDetailModal: React.FC = () => {
   // One comment box for the approver, used whether they approve or send the request back
   const [decisionComment, setDecisionComment] = useState('');
   // On an IT & Request Form task step the work form shows first; this switches to sending it back
-  const [isRejecting, setIsRejecting] = useState(false);
   // Ticket Request: handing the step to someone else instead of deciding it
   const [isForwarding, setIsForwarding] = useState(false);
   // A comment typed for one request is not carried over to the next one opened
   useEffect(() => {
     setDecisionComment('');
-    setIsRejecting(false);
     setIsForwarding(false);
     setIsFixingVendor(false);
   }, [activeRequest?.id]);
@@ -138,7 +138,6 @@ export const RequestDetailModal: React.FC = () => {
     }
     if (!(await rejectRequest(activeRequest.id, decisionComment.trim()))) return;
     setDecisionComment('');
-    setIsRejecting(false);
   };
   // The IT work and acceptance steps, and Accounting's Vendor Master steps, approve through their own form above
   // The requester's head has nothing to fill in: the plain approve / return box, as on every other form
@@ -149,7 +148,7 @@ export const RequestDetailModal: React.FC = () => {
     return <VendorMasterModal form={vendorForm} returned={activeRequest} onClose={() => setIsFixingVendor(false)} />;
 
   return (
-    <div {...closeOnBackdrop(() => setActiveRequestId(null))}
+    <div
       className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Header */}
@@ -179,7 +178,7 @@ export const RequestDetailModal: React.FC = () => {
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+        <div className="relative flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-6">
           {/* Top Status & Summary Card */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="min-w-0">
@@ -227,7 +226,7 @@ export const RequestDetailModal: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex items-center space-x-2 shrink-0">
+            <div className="flex flex-col items-stretch gap-2 shrink-0">
               <button
                 onClick={() => setIsPrintModalOpen(true)}
                 className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 shadow-xs transition-colors cursor-pointer"
@@ -235,8 +234,20 @@ export const RequestDetailModal: React.FC = () => {
                 <Printer className="w-4 h-4 text-slate-600" />
                 <span>{isIncident ? 'รายงาน / PDF' : 'ใบคำร้อง / PDF'}</span>
               </button>
+              {isApproved && activeRequest.vendorMaster && (
+                <button
+                  onClick={() => downloadSupplierExcel(activeRequest.vendorMaster!)}
+                  title="ข้อมูลผู้ขายตามคอลัมน์ของไฟล์ Database Supplier"
+                  className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 shadow-xs transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                  <span>สร้าง Excel</span>
+                </button>
+              )}
             </div>
           </div>
+
+          <VendorApprovedSummary request={activeRequest} viewerEmail={currentUser.email} />
 
           {/* Where the request is waiting now */}
           {isPending && currentStep && (
@@ -248,157 +259,17 @@ export const RequestDetailModal: React.FC = () => {
 
           <RequestDetails request={activeRequest} />
 
-          {/* Approval history */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-blue-600" />
-                <span>ประวัติการอนุมัติ</span>
-              </h4>
-
-            </div>
-
-            <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-              {activeRequest.steps.map((st, idx) => {
-                const isStepApproved = st.status === 'approved';
-                const isStepPending = st.status === 'pending';
-                const isStepRejected = st.status === 'rejected';
-
-                return (
-                  <div key={idx} className="relative group">
-                    {/* Circle icon on the vertical line */}
-                    <div
-                      className={`absolute -left-6 top-1 w-5 h-5 rounded-full flex items-center justify-center ring-4 ring-white ${
-                        isStepApproved
-                          ? 'bg-emerald-500 text-white'
-                          : isStepPending
-                          ? 'bg-amber-500 text-white animate-pulse'
-                          : isStepRejected
-                          ? 'bg-rose-500 text-white'
-                          : 'bg-slate-200 text-slate-400'
-                      }`}
-                    >
-                      {isStepApproved ? (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      ) : isStepPending ? (
-                        <Clock className="w-3 h-3" />
-                      ) : (
-                        <span className="text-[10px] font-bold">{idx + 1}</span>
-                      )}
-                    </div>
-
-                    {/* Step Card Content */}
-                    <div
-                      className={`p-3.5 rounded-xl border text-xs transition-all ${
-                        isStepApproved
-                          ? 'bg-emerald-50/40 border-emerald-200'
-                          : isStepPending
-                          ? 'bg-amber-50/50 border-amber-300 shadow-xs'
-                          : isStepRejected
-                          ? 'bg-rose-50/40 border-rose-200'
-                          : 'bg-slate-50 border-slate-200 opacity-60'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1">
-                        <div className="flex items-center space-x-2">
-                          <span className="font-bold text-slate-900">{st.stepTitle}</span>
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                              isStepApproved
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : isStepPending
-                                ? 'bg-amber-100 text-amber-800'
-                                : isStepRejected
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-slate-200 text-slate-600'
-                            }`}
-                          >
-                            {isStepApproved
-                              ? 'ประทับตราแล้ว'
-                              : isStepPending
-                              ? 'รอพิจารณา'
-                              : isStepRejected
-                              ? 'ส่งคืน / ตีกลับ'
-                              : 'รอคิว'}
-                          </span>
-                        </div>
-
-                        {st.timestamp && (
-                          <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                            <Calendar className="w-3 h-3" />
-                            {st.timestamp}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="text-slate-600 mt-1">
-                        ผู้อนุมัติ: <strong className="text-slate-800">{st.approverName}</strong> ({st.approverRole})
-                      </div>
-
-                      {/* Hand-overs of this step, oldest first */}
-                      {st.forwards?.map((fw, i) => (
-                        <div
-                          key={i}
-                          className="mt-2 p-2 rounded-lg bg-indigo-50/70 border border-indigo-100 text-slate-700"
-                        >
-                          <div className="flex flex-wrap items-center gap-1 text-indigo-900">
-                            <Forward className="w-3 h-3 shrink-0" />
-                            <span>ส่งต่อจาก</span>
-                            <strong>{fw.fromName}</strong>
-                            <span>ถึง</span>
-                            <strong>{fw.toName}</strong>
-                            <span className="text-[11px] text-slate-400">· {fw.at}</span>
-                          </div>
-                          {fw.reason && <p className="mt-0.5 pl-4 italic">"{fw.reason}"</p>}
-                        </div>
-                      ))}
-
-                      {st.comment && (
-                        <div className="mt-2 p-2 rounded-lg bg-white/80 border border-slate-200 text-slate-700 italic">
-                          "{st.comment}"
-                        </div>
-                      )}
-
-                      {/* Official Digital Signature Hash Stamp */}
-                      {st.digitalSignatureHash && (
-                        <div className="mt-2 pt-1.5 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                          <span className="flex items-center gap-1 text-emerald-700 font-semibold">
-                            <Stamp className="w-3 h-3" />
-                            ประทับตราดิจิทัลสมบูรณ์
-                          </span>
-                          <span className="truncate max-w-[200px]">{st.digitalSignatureHash}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <RequestHistory key={activeRequest.id} request={activeRequest} />
-          </div>
-
-          {/* Progress notes from the team handling it, written here like comments */}
-          {(canUpdateProgress(activeRequest) || (activeRequest.progressUpdates ?? []).some(u => !u.system)) && (
-            <ProgressThread
-              updates={activeRequest.progressUpdates ?? []}
-              target={{ kind: 'request', id: activeRequest.id }}
-              canWrite={canUpdateProgress(activeRequest)}
-              canChange={isPending}
-              showSystem={false}
-            />
-          )}
-
           {/* Quick Action Area — shown only to the approver of the current step */}
-          {isPending && canDecide && activeRequest.itRequest && currentStep?.task && !isRejecting && (
-            <ItStepPanel request={activeRequest} onReturn={() => setIsRejecting(true)} />
+          {isPending && canDecide && activeRequest.itRequest && currentStep?.task && (
+            <ItStepPanel request={activeRequest} />
           )}
-          {isPending && canDecide && activeRequest.vendorMaster && currentStep?.task && !isRejecting && (
-            <VendorStepPanel request={activeRequest} onReturn={() => setIsRejecting(true)} />
+          {isPending && canDecide && activeRequest.vendorMaster && currentStep?.task && (
+            <VendorStepPanel request={activeRequest} />
           )}
           {isPending && canForward && isForwarding && (
             <ForwardPanel request={activeRequest} onCancel={() => setIsForwarding(false)} />
           )}
-          {isPending && canDecide && !isForwarding && !(isItTaskStep && !isRejecting) && (
+          {isPending && canDecide && !isForwarding && !isItTaskStep && (
             <div inert={saving} className="p-4 rounded-xl border-2 border-red-200 bg-red-50/30 space-y-3 inert:opacity-60">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-red-950 flex items-center gap-1.5">
@@ -414,16 +285,14 @@ export const RequestDetailModal: React.FC = () => {
                 <label htmlFor="decision-comment" className="block text-xs font-semibold text-slate-700 mb-1">
                   ความเห็น{' '}
                   <span className="font-normal text-slate-500">
-                    {isItTaskStep ? '(บอกผู้ยื่นว่าต้องแก้ไขอะไร)' : '(ไม่บังคับเมื่ออนุมัติ / ต้องกรอกเมื่อตีกลับ)'}
+                    (ไม่บังคับเมื่ออนุมัติ / ต้องกรอกเมื่อตีกลับ)
                   </span>
                 </label>
                 <textarea
                   id="decision-comment"
                   value={decisionComment}
                   onChange={e => setDecisionComment(e.target.value)}
-                  placeholder={
-                    isItTaskStep ? 'เช่น ข้อมูลไม่ครบ ขอเลขทะเบียนเครื่อง' : 'เช่น เห็นชอบ / ขอให้แนบใบเสนอราคาเพิ่ม'
-                  }
+                  placeholder="เช่น เห็นชอบ / ขอให้แนบใบเสนอราคาเพิ่ม"
                   rows={3}
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-red-500 bg-white"
                 />
@@ -433,22 +302,13 @@ export const RequestDetailModal: React.FC = () => {
               </div>
 
               <div className="flex flex-col sm:flex-row items-center gap-3">
-                {isItTaskStep ? (
-                  <button
-                    onClick={() => setIsRejecting(false)}
-                    className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-white text-slate-700 font-semibold text-xs border border-slate-300 hover:bg-slate-100 cursor-pointer"
-                  >
-                    กลับไปที่แบบฟอร์ม
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleApprove}
-                    className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>ประทับตราอนุมัติ (Digital Approve)</span>
-                  </button>
-                )}
+                <button
+                  onClick={handleApprove}
+                  className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>ประทับตราอนุมัติ (Digital Approve)</span>
+                </button>
                 {canForward && (
                   <button
                     onClick={() => setIsForwarding(true)}
@@ -460,7 +320,7 @@ export const RequestDetailModal: React.FC = () => {
                 )}
                 <button
                   onClick={handleReject}
-                  className="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-semibold text-xs border border-slate-300 cursor-pointer"
+                  className="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-300 cursor-pointer"
                 >
                   ตีกลับแก้ไข
                 </button>
@@ -590,6 +450,148 @@ export const RequestDetailModal: React.FC = () => {
             )}
           </div>
         )}
+
+          {/* Where each step stands now */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-blue-600" />
+                <span>สถานะแต่ละขั้น</span>
+              </h4>
+
+            </div>
+
+            <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+              {activeRequest.steps.map((st, idx) => {
+                const isStepApproved = st.status === 'approved';
+                const isStepPending = st.status === 'pending';
+                const isStepRejected = st.status === 'rejected';
+
+                return (
+                  <div key={idx} className="relative group">
+                    {/* Circle icon on the vertical line */}
+                    <div
+                      className={`absolute -left-6 top-1 w-5 h-5 rounded-full flex items-center justify-center ring-4 ring-white ${
+                        isStepApproved
+                          ? 'bg-emerald-500 text-white'
+                          : isStepPending
+                          ? 'bg-amber-500 text-white animate-pulse'
+                          : isStepRejected
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-slate-200 text-slate-400'
+                      }`}
+                    >
+                      {isStepApproved ? (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      ) : isStepPending ? (
+                        <Clock className="w-3 h-3" />
+                      ) : (
+                        <span className="text-[10px] font-bold">{idx + 1}</span>
+                      )}
+                    </div>
+
+                    {/* Step Card Content */}
+                    <div
+                      className={`p-3.5 rounded-xl border text-xs transition-all ${
+                        isStepApproved
+                          ? 'bg-emerald-50/40 border-emerald-200'
+                          : isStepPending
+                          ? 'bg-amber-50/50 border-amber-300 shadow-xs'
+                          : isStepRejected
+                          ? 'bg-rose-50/40 border-rose-200'
+                          : 'bg-slate-50 border-slate-200 opacity-60'
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1">
+                        <div className="flex items-center space-x-2">
+                          <span className="font-bold text-slate-900">{st.stepTitle}</span>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                              isStepApproved
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : isStepPending
+                                ? 'bg-amber-100 text-amber-800'
+                                : isStepRejected
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {isStepApproved
+                              ? 'ประทับตราแล้ว'
+                              : isStepPending
+                              ? 'รอพิจารณา'
+                              : isStepRejected
+                              ? 'ส่งคืน / ตีกลับ'
+                              : 'รอคิว'}
+                          </span>
+                        </div>
+
+                        {st.timestamp && (
+                          <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            {st.timestamp}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-slate-600 mt-1">
+                        ผู้อนุมัติ: <strong className="text-slate-800">{st.approverName}</strong> ({st.approverRole})
+                      </div>
+
+                      {/* Hand-overs of this step, oldest first */}
+                      {st.forwards?.map((fw, i) => (
+                        <div
+                          key={i}
+                          className="mt-2 p-2 rounded-lg bg-indigo-50/70 border border-indigo-100 text-slate-700"
+                        >
+                          <div className="flex flex-wrap items-center gap-1 text-indigo-900">
+                            <Forward className="w-3 h-3 shrink-0" />
+                            <span>ส่งต่อจาก</span>
+                            <strong>{fw.fromName}</strong>
+                            <span>ถึง</span>
+                            <strong>{fw.toName}</strong>
+                            <span className="text-[11px] text-slate-400">· {fw.at}</span>
+                          </div>
+                          {fw.reason && <p className="mt-0.5 pl-4 italic">"{fw.reason}"</p>}
+                        </div>
+                      ))}
+
+                      {st.comment && (
+                        <div className="mt-2 p-2 rounded-lg bg-white/80 border border-slate-200 text-slate-700 italic">
+                          "{st.comment}"
+                        </div>
+                      )}
+
+                      {/* Official Digital Signature Hash Stamp */}
+                      {st.digitalSignatureHash && (
+                        <div className="mt-2 pt-1.5 border-t border-slate-200/60 flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                          <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                            <Stamp className="w-3 h-3" />
+                            ประทับตราดิจิทัลสมบูรณ์
+                          </span>
+                          <span className="truncate max-w-[200px]">{st.digitalSignatureHash}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Progress notes from the team handling it, written here like comments */}
+          {(canUpdateProgress(activeRequest) || (activeRequest.progressUpdates ?? []).some(u => !u.system)) && (
+            <ProgressThread
+              updates={activeRequest.progressUpdates ?? []}
+              target={{ kind: 'request', id: activeRequest.id }}
+              canWrite={canUpdateProgress(activeRequest)}
+              canChange={isPending}
+              showSystem={false}
+            />
+          )}
+
+          {/* Everything that happened, oldest first */}
+          <RequestHistory key={activeRequest.id} request={activeRequest} />
         </div>
 
         {/* Modal Footer */}

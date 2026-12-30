@@ -206,6 +206,16 @@ export const vendorFieldsForEdit = (data: VendorMasterData): VendorRequestFields
   return { ...typed, vendorType: kind.type, vendorSubtype: kind.subtype };
 };
 
+/** Section 04 to read: each document with its files, then a file whose document is not in the list. */
+export const vendorDocumentRows = <F extends { label?: string }>(
+  { documents, otherDocument }: Pick<VendorMasterData, 'documents' | 'otherDocument'>,
+  files: F[]
+): { name: string; files: F[] }[] => {
+  const names = [...documents, ...(otherDocument ? [`${VENDOR_OTHER_SLOT} (${otherDocument})`] : [])];
+  const nameOf = (f: F) => f.label || VENDOR_OTHER_SLOT;
+  return [...new Set([...names, ...files.map(nameOf)])].map(name => ({ name, files: files.filter(f => nameOf(f) === name) }));
+};
+
 /** Its files, each back in its slot of section 04; one whose slot no longer exists goes to อื่น ๆ. */
 export const vendorFilesForEdit = <F extends { label?: string }>(files: F[], slots: string[]): F[] =>
   files.map(f => ({ ...f, label: f.label && slots.includes(f.label) ? f.label : VENDOR_OTHER_SLOT }));
@@ -258,7 +268,7 @@ export const vendorRequestError = (fields: VendorRequestFields, attached: string
   }
   return '';
 };
-/** Section 05: Accounting's checks, in the order printed on the form. */
+/** Section 05: what Accounting ticked until 2026-12-30, in the order printed on the form. */
 export const VENDOR_CHECKS: { key: string; label: string }[] = [
   { key: 'duplicate', label: 'ตรวจสอบ Vendor ซ้ำ (ชื่อ / Tax ID / สาขา / บัญชีธนาคาร)' },
   { key: 'documents', label: 'ตรวจสอบความครบถ้วนของเอกสารและข้อมูลภาษี' },
@@ -271,17 +281,20 @@ export const VENDOR_CHECK_RESULTS: { value: VendorCheckResult; label: string }[]
   { value: 'fail', label: 'ไม่ผ่าน' },
   { value: 'na', label: 'ไม่เกี่ยวข้อง' },
 ];
-/** Section 06, in the order printed on the form. */
-export const VENDOR_SETUP_FIELDS: { key: keyof VendorSetup; label: string; type?: 'date' }[] = [
+/** The vendor's status once the request is approved; '' for a change, which leaves it as it is. */
+export const vendorStatusAfter = (action: VendorAction): string =>
+  action === 'suspend' ? 'Suspended' : action === 'change' ? '' : 'Active';
+/** Section 06, in the order printed on the form. `old`: no longer asked, shown where a request has it. */
+export const VENDOR_SETUP_FIELDS: { key: keyof VendorSetup; label: string; type?: 'date'; old?: true }[] = [
   { key: 'vendorCode', label: 'Vendor Code' },
-  { key: 'vendorGroup', label: 'Vendor Group' },
+  { key: 'vendorGroup', label: 'Vendor Group', old: true },
   { key: 'glCode', label: 'Accounting Code / GL (ถ้ามี)' },
-  { key: 'analysisCode', label: 'Analysis Code (ถ้ามี)' },
-  { key: 'vatCode', label: 'VAT Code / Tax Status' },
-  { key: 'whtCode', label: 'WHT Code / Tax Type' },
-  { key: 'paymentTerm', label: 'Payment Term' },
+  { key: 'analysisCode', label: 'Analysis Code (ถ้ามี)', old: true },
+  { key: 'vatCode', label: 'VAT Code / Tax Status', old: true },
+  { key: 'whtCode', label: 'WHT Code / Tax Type', old: true },
+  { key: 'paymentTerm', label: 'Payment Term', old: true },
   { key: 'status', label: 'สถานะ Vendor' },
-  { key: 'effectiveDate', label: 'Effective Date', type: 'date' },
+  { key: 'effectiveDate', label: 'Effective Date', type: 'date', old: true },
 ];
 export const VENDOR_FOOTNOTE =
   'หมายเหตุ: ผู้บันทึกไม่ควรเป็นผู้อนุมัติหรือตรวจสอบรายการของตนเอง และให้จัดเก็บคำขอพร้อมหลักฐานในพื้นที่ที่จำกัดสิทธิการเข้าถึง';

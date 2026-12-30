@@ -6,6 +6,7 @@ import {
   complianceLabel,
   vendorComplianceError,
   type VendorRequestFields,
+  vendorDocumentRows,
   vendorDocumentsFor,
   vendorHeadCheckItems,
   vendorFieldsForEdit,
@@ -13,6 +14,7 @@ import {
   vendorResubmitted,
   vendorRequestError,
   vendorSelfApproval,
+  vendorStatusAfter,
 } from './vendorMaster';
 
 const company: VendorRequestFields = {
@@ -44,6 +46,35 @@ const company: VendorRequestFields = {
   otherDocument: '',
 };
 const companyDocs = ['หนังสือรับรองบริษัท', 'ใบแจ้งหนี้ / ใบเสนอราคา', 'หน้าบัญชีธนาคาร'];
+
+describe('section 04 as read', () => {
+  const file = (name: string, label?: string) => ({ name, label });
+  const rows = (documents: string[], otherDocument: string, files: { name: string; label?: string }[]) =>
+    vendorDocumentRows({ documents, otherDocument }, files).map(r => [r.name, r.files.map(f => f.name)]);
+
+  it('puts each file beside its document, the named other one included', () => {
+    expect(rows(['บอจ.5', 'หน้าบัญชีธนาคาร'], 'สัญญา', [file('b', 'หน้าบัญชีธนาคาร'), file('c', 'อื่น ๆ (สัญญา)'), file('a', 'บอจ.5'), file('a2', 'บอจ.5')])).toEqual([
+      ['บอจ.5', ['a', 'a2']],
+      ['หน้าบัญชีธนาคาร', ['b']],
+      ['อื่น ๆ (สัญญา)', ['c']],
+    ]);
+  });
+
+  it('loses neither a document without a file nor a file without a document', () => {
+    expect(rows(['บอจ.5'], 'สัญญา', [file('x'), file('y', 'บัตรประชาชน')])).toEqual([
+      ['บอจ.5', []],
+      ['อื่น ๆ (สัญญา)', []],
+      ['อื่น ๆ', ['x']],
+      ['บัตรประชาชน', ['y']],
+    ]);
+  });
+});
+
+describe('status in the register', () => {
+  it('follows from what was asked; a change leaves it as it is', () => {
+    expect((['create', 'reactivate', 'suspend', 'change'] as const).map(vendorStatusAfter)).toEqual(['Active', 'Active', 'Suspended', '']);
+  });
+});
 
 describe('purchase category (item 2)', () => {
   it('is required for a new vendor', () => {

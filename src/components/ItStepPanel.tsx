@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { RETURN_REASON_MISSING, ReturnReason } from './ReturnReason';
 import { DocumentRequest, ItAcceptance, ItWorkRecord } from '../types';
 import {
   IT_ACTIONS,
@@ -35,8 +36,8 @@ const ErrorLine: React.FC<{ message: string }> = ({ message }) =>
   ) : null;
 
 /** Part 2 (and the hand-over details of part 3): IT records the diagnosis and the work done. */
-const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest, currentUser, saving } = useApp();
+const ItWorkForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const { approveRequest, rejectRequest, currentUser, saving } = useApp();
   const [urgency, setUrgency] = useState<ItWorkRecord['urgency']>('can_wait');
   const [waitDays, setWaitDays] = useState('1');
   const [impacts, setImpacts] = useState<string[]>([]);
@@ -57,6 +58,12 @@ const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
   const num = (value: string) => Math.max(0, Number(value) || 0);
   const validTimes = !!startAt && !!endAt && new Date(endAt) >= new Date(startAt);
 
+  const [reason, setReason] = useState('');
+  const handleReturn = () => {
+    if (!reason.trim()) return setError(RETURN_REASON_MISSING);
+    setError('');
+    void rejectRequest(request.id, reason.trim());
+  };
   const handleSave = () => {
     if (!solution.trim()) return setError('กรุณากรอก "สาเหตุ / แนวทางแก้ไข / การดำเนินการ"');
     if (actions.length === 0) return setError('กรุณาเลือกประเภทการดำเนินการอย่างน้อย 1 อย่าง');
@@ -255,6 +262,7 @@ const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
         </div>
       </div>
 
+      <ReturnReason id="itw-reason" value={reason} onChange={setReason} />
       <ErrorLine message={error} />
 
       <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -268,8 +276,8 @@ const ItWorkForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
         </button>
         <button
           type="button"
-          onClick={onReturn}
-          className="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-semibold text-xs border border-slate-300 cursor-pointer"
+          onClick={handleReturn}
+          className="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-300 cursor-pointer"
         >
           ตีกลับแก้ไข
         </button>
@@ -357,9 +365,9 @@ const ItAcceptanceForm: React.FC<{ request: DocumentRequest }> = ({ request }) =
 };
 
 /** What the person acting on a recording step fills in, in place of the plain approve button. */
-export const ItStepPanel: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
+export const ItStepPanel: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   const task = request.steps[request.currentStepIndex]?.task;
-  if (task === 'it_work') return <ItWorkForm request={request} onReturn={onReturn} />;
+  if (task === 'it_work') return <ItWorkForm request={request} />;
   if (task === 'acceptance') return <ItAcceptanceForm request={request} />;
   return null;
 };

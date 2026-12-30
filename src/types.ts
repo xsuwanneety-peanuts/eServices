@@ -451,24 +451,25 @@ export type VendorCheckResult = 'pass' | 'fail' | 'na';
 /** Section 06: what Accounting keys into SunSystems. */
 export interface VendorSetup {
   vendorCode: string;
-  vendorGroup: string;
   glCode: string;
-  analysisCode: string;
-  vatCode: string;
-  whtCode: string;
-  paymentTerm: string;
-  /** สถานะ Vendor, e.g. Active / Suspended */
+  /** สถานะ Vendor: Active / Suspended, or '' when it stays as it was (vendorStatusAfter) */
   status: string;
+  // Only on requests keyed in before 2026-12-30 (VAT and Payment Term are in section 02)
+  vendorGroup?: string;
+  analysisCode?: string;
+  vatCode?: string;
+  whtCode?: string;
+  paymentTerm?: string;
   /** yyyy-mm-dd */
-  effectiveDate: string;
+  effectiveDate?: string;
 }
 
 /** Section 05: Accounting's checks, plus section 06. */
 export interface VendorReview {
-  /** One result per VENDOR_CHECKS key. */
-  checks: Record<string, VendorCheckResult>;
-  /** หลักฐาน / วิธีการยืนยันบัญชีธนาคาร */
-  bankEvidence: string;
+  /** One result per VENDOR_CHECKS key: only on requests reviewed before 2026-12-30. */
+  checks?: Record<string, VendorCheckResult>;
+  /** หลักฐาน / วิธีการยืนยันบัญชีธนาคาร: only on requests reviewed before 2026-12-30. */
+  bankEvidence?: string;
   /** หมายเหตุ / รายการที่ต้องแก้ไข */
   remark: string;
   setup: VendorSetup;

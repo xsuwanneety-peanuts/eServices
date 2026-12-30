@@ -360,7 +360,7 @@ ${currentEmail.stepTitle}
                         {/* Return/Reject Button */}
                         <button
                           onClick={() => setShowRejectInput(true)}
-                          className="w-full sm:w-auto py-3 px-4 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-semibold text-xs border border-slate-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="w-full sm:w-auto py-3 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <XCircle className="w-4 h-4" />
                           <span>ตีกลับพร้อมเหตุผล</span>

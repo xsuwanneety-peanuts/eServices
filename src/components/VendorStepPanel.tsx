@@ -1,26 +1,23 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { VendorDuplicateNotice, useVendorMatches } from './VendorDuplicateNotice';
+import { RETURN_REASON_MISSING, ReturnReason } from './ReturnReason';
 import { otherMatches } from '../utils/vendorRegister';
-import { DocumentRequest, VendorCheckResult, VendorMasterData, VendorReview, VendorSetup } from '../types';
+import { DocumentRequest, VendorMasterData, VendorReview, VendorSetup } from '../types';
 import {
-  VENDOR_CHECKS,
-  VENDOR_CHECK_RESULTS,
   VENDOR_SETUP_FIELDS,
-  checkResultLabel,
   VENDOR_COMPLIANCE_NATURES,
   complianceLabel,
   vendorComplianceError,
-  thaiIsoDate,
   vendorCodeOf,
   vendorDutyConflict,
+  vendorStatusAfter,
   vendorSummaryLines,
 } from '../utils/vendorMaster';
 import {
   AlertTriangle,
   BadgeCheck,
   CheckCircle2,
-  ClipboardCheck,
   Database,
   ShieldAlert,
   ShieldCheck,
@@ -33,8 +30,11 @@ const inputClass =
 const labelClass = 'block font-semibold text-slate-700 mb-1';
 const primaryButton =
   'w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 cursor-pointer';
-const returnButton =
+const plainButton =
   'w-full sm:w-auto py-2.5 px-4 rounded-xl bg-white hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-semibold text-xs border border-slate-300 cursor-pointer inline-flex items-center justify-center gap-1.5';
+/** Sends it back: light red at every step. */
+const returnButton =
+  'w-full sm:w-auto py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-300 cursor-pointer inline-flex items-center justify-center gap-1.5';
 
 const today = () => {
   const d = new Date();
@@ -83,15 +83,21 @@ const VendorSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
 };
 
 /** Compliance: is the vendor related to the company, and how. Checked once per request. */
-const ComplianceForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest } = useApp();
+const ComplianceForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const { approveRequest, rejectRequest } = useApp();
   const saved = request.vendorMaster!.compliance;
   const [related, setRelated] = useState<boolean | undefined>(saved?.related);
   const [detail, setDetail] = useState(saved?.detail ?? '');
   const [natures, setNatures] = useState<string[]>(saved?.natures ?? []);
   const [otherNature, setOtherNature] = useState(saved?.otherNature ?? '');
   const [persons, setPersons] = useState(saved?.persons ?? '');
+  const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const handleReturn = () => {
+    if (!reason.trim()) return setError(RETURN_REASON_MISSING);
+    setError('');
+    void rejectRequest(request.id, reason.trim());
+  };
   const toggleNature = (n: string) => setNatures(prev => (prev.includes(n) ? prev.filter(x => x !== n) : [...prev, n]));
   const handlePass = () => {
     const compliance =
@@ -168,13 +174,14 @@ const ComplianceForm: React.FC<{ request: DocumentRequest; onReturn: () => void 
           </div>
         </div>
       )}
+      <ReturnReason id="vc-reason" value={reason} onChange={setReason} />
       <ErrorLine message={error} />
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <button type="button" onClick={handlePass} className={primaryButton}>
           <CheckCircle2 className="w-4 h-4" />
           ผ่าน ส่งต่อฝ่ายบัญชี
         </button>
-        <button type="button" onClick={onReturn} className={returnButton}>
+        <button type="button" onClick={handleReturn} className={returnButton}>
           <Undo2 className="w-3.5 h-3.5" />
           ส่งกลับแก้ไข
         </button>
@@ -184,125 +191,58 @@ const ComplianceForm: React.FC<{ request: DocumentRequest; onReturn: () => void 
 };
 
 /** Sections 05 and 06: Accounting checks the request and fills in the SunSystems data. */
-const ReviewForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest } = useApp();
+const ReviewForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const { approveRequest, rejectRequest } = useApp();
   const data = request.vendorMaster!;
-  const [checks, setChecks] = useState<Record<string, VendorCheckResult>>(data.review?.checks ?? {});
-  const [bankEvidence, setBankEvidence] = useState(data.review?.bankEvidence ?? '');
   const [remark, setRemark] = useState(data.review?.remark ?? '');
   const [setup, setSetup] = useState<VendorSetup>(
-    data.review?.setup ?? {
-      vendorCode: data.oldVendorCode,
-      vendorGroup: '',
-      glCode: '',
-      analysisCode: '',
-      vatCode: data.vatRegistered ? 'VAT 7%' : 'Non-VAT',
-      whtCode: '',
-      paymentTerm: data.paymentTerm,
-      status: data.action === 'suspend' ? 'Suspended' : 'Active',
-      effectiveDate: data.neededBy || today(),
-    }
+    data.review?.setup ?? { vendorCode: data.oldVendorCode, glCode: '', status: '' }
   );
   const [error, setError] = useState('');
-  const failed = VENDOR_CHECKS.filter(c => checks[c.key] === 'fail');
+  // The status follows from the request, so nobody types it
+  const setupFields = VENDOR_SETUP_FIELDS.filter(f => !f.old && f.key !== 'status');
 
+  const handleReturn = () => {
+    if (!remark.trim()) return setError(RETURN_REASON_MISSING);
+    setError('');
+    void rejectRequest(request.id, remark.trim());
+  };
   const handleSave = () => {
-    const missing = VENDOR_CHECKS.filter(c => !checks[c.key]);
-    if (missing.length) return setError(`กรุณาเลือกผลตรวจให้ครบ (${missing.length} ข้อที่ยังไม่ได้เลือก)`);
-    if (failed.length) return setError('มีข้อที่ไม่ผ่าน กรุณาส่งกลับแก้ไขพร้อมระบุรายการที่ต้องแก้');
-    if (!bankEvidence.trim() && (data.action === 'create' || data.action === 'change'))
-      return setError('กรุณาระบุหลักฐาน / วิธีการยืนยันบัญชีธนาคาร');
     if (!setup.vendorCode.trim()) return setError('กรุณากรอก Vendor Code ที่บันทึกใน SunSystems');
     const review: VendorReview = {
-      checks,
-      bankEvidence: bankEvidence.trim(),
       remark: remark.trim(),
-      setup: Object.fromEntries(Object.entries(setup).map(([k, v]) => [k, v.trim()])) as unknown as VendorSetup,
+      setup: { vendorCode: setup.vendorCode.trim(), glCode: setup.glCode.trim(), status: vendorStatusAfter(data.action) },
     };
     approveRequest(request.id, 'ตรวจสอบและบันทึก SunSystems แล้ว ส่งให้หัวหน้าบัญชี', undefined, { review });
   };
 
   return (
-    <Panel icon={<ClipboardCheck className="w-4 h-4 text-red-600" />} title="05 การตรวจสอบข้อมูล และ 06 ข้อมูลสำหรับ SunSystems">
-      <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
-        {VENDOR_CHECKS.map(check => (
-          <div key={check.key} className="p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span className="text-slate-800">{check.label}</span>
-            <div className="flex gap-1.5 shrink-0" role="radiogroup" aria-label={check.label}>
-              {VENDOR_CHECK_RESULTS.map(r => (
-                <button
-                  key={r.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={checks[check.key] === r.value}
-                  onClick={() => setChecks(prev => ({ ...prev, [check.key]: r.value }))}
-                  className={`px-2.5 h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                    checks[check.key] === r.value
-                      ? r.value === 'fail'
-                        ? 'bg-rose-600 border-rose-600 text-white'
-                        : 'bg-red-600 border-red-600 text-white'
-                      : 'bg-white border-slate-300 text-slate-600 hover:border-red-400'
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
+    <Panel icon={<Database className="w-4 h-4 text-red-600" />} title="ฝ่ายบัญชี: ข้อมูลสำหรับบันทึกใน SunSystems">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {setupFields.map(f => (
+          <div key={f.key}>
+            <label htmlFor={`vr-${f.key}`} className={labelClass}>
+              {f.label}
+            </label>
+            <input
+              id={`vr-${f.key}`}
+              type={f.type ?? 'text'}
+              value={setup[f.key] ?? ''}
+              onChange={e => setSetup(prev => ({ ...prev, [f.key]: e.target.value }))}
+              className={inputClass}
+            />
           </div>
         ))}
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="vr-evidence" className={labelClass}>
-            หลักฐาน / วิธีการยืนยันบัญชีธนาคาร
-          </label>
-          <textarea id="vr-evidence" rows={2} value={bankEvidence} onChange={e => setBankEvidence(e.target.value)} className={inputClass} />
-        </div>
-        <div>
-          <label htmlFor="vr-remark" className={labelClass}>
-            หมายเหตุ / รายการที่ต้องแก้ไข
-          </label>
-          <textarea id="vr-remark" rows={2} value={remark} onChange={e => setRemark(e.target.value)} className={inputClass} />
-        </div>
-      </div>
-
-      <div>
-        <p className="font-bold text-slate-800 mb-2 flex items-center gap-1.5">
-          <Database className="w-4 h-4 text-red-600" />
-          06 ข้อมูลสำหรับบันทึกใน SunSystems
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {VENDOR_SETUP_FIELDS.map(f => (
-            <div key={f.key}>
-              <label htmlFor={`vr-${f.key}`} className={labelClass}>
-                {f.label}
-              </label>
-              <input
-                id={`vr-${f.key}`}
-                type={f.type ?? 'text'}
-                value={setup[f.key]}
-                onChange={e => setSetup(prev => ({ ...prev, [f.key]: e.target.value }))}
-                className={inputClass}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {failed.length > 0 && (
-        <p className="text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-2">
-          ไม่ผ่าน {failed.length} ข้อ: ส่งกลับให้ผู้ร้องขอแก้ไข แล้วระบุรายการที่ต้องแก้ในความเห็น
-        </p>
-      )}
+      <ReturnReason id="vr-remark" value={remark} onChange={setRemark} />
       <ErrorLine message={error} />
 
       <div className="flex flex-col sm:flex-row items-center gap-3">
-        <button type="button" onClick={handleSave} disabled={failed.length > 0} className={primaryButton}>
+        <button type="button" onClick={handleSave} className={primaryButton}>
           <CheckCircle2 className="w-4 h-4" />
           บันทึก SunSystems แล้ว ส่งให้หัวหน้าบัญชี
         </button>
-        <button type="button" onClick={onReturn} className={returnButton}>
+        <button type="button" onClick={handleReturn} className={returnButton}>
           <Undo2 className="w-3.5 h-3.5" />
           ส่งกลับแก้ไข
         </button>
@@ -311,23 +251,20 @@ const ReviewForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> =
   );
 };
 
-/** What Accounting's approver sees before deciding: the checks and the data to be keyed in. */
+/** What Accounting's approver sees before deciding: the Vendor Code and status. */
 const ReviewSummary: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   const review = request.vendorMaster?.review;
   if (!review) return null;
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
-      {VENDOR_CHECKS.map(c => (
-        <p key={c.key} className="flex justify-between gap-3">
-          <span className="text-slate-600">{c.label}</span>
-          <strong className={review.checks[c.key] === 'fail' ? 'text-rose-700' : 'text-slate-800'}>
-            {checkResultLabel(review.checks[c.key])}
-          </strong>
-        </p>
-      ))}
-      <p className="pt-1.5 border-t border-slate-100 text-slate-700">
-        Vendor Code: <strong>{vendorCodeOf(request.vendorMaster!) || '—'}</strong> · Effective{' '}
-        <strong>{thaiIsoDate(review.setup.effectiveDate) || '—'}</strong>
+      <p className="text-slate-700">
+        Vendor Code: <strong>{vendorCodeOf(request.vendorMaster!) || '—'}</strong>
+        {review.setup.status && (
+          <>
+            {' '}
+            · สถานะ: <strong>{review.setup.status}</strong>
+          </>
+        )}
       </p>
     </div>
   );
@@ -371,7 +308,7 @@ const ApproveForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
               {mode === 'decline' ? <XCircle className="w-4 h-4" /> : <Undo2 className="w-4 h-4" />}
               {mode === 'decline' ? 'ยืนยันไม่อนุมัติ' : 'ยืนยันส่งกลับผู้บันทึก'}
             </button>
-            <button type="button" onClick={() => setMode('decide')} className={returnButton}>
+            <button type="button" onClick={() => setMode('decide')} className={plainButton}>
               ยกเลิก
             </button>
           </div>
@@ -382,7 +319,7 @@ const ApproveForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
             <CheckCircle2 className="w-4 h-4" />
             อนุมัติ
           </button>
-          <button type="button" onClick={() => setMode('decline')} className={returnButton}>
+          <button type="button" onClick={() => setMode('decline')} className={plainButton}>
             <XCircle className="w-3.5 h-3.5" />
             ไม่อนุมัติ
           </button>
@@ -397,11 +334,16 @@ const ApproveForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
 };
 
 /** Maker: keys the vendor into SunSystems and confirms the Vendor Code. */
-const MakerForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest } = useApp();
+const MakerForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const { approveRequest, rejectRequest } = useApp();
   const [vendorCode, setVendorCode] = useState(vendorCodeOf(request.vendorMaster!));
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const handleReturn = () => {
+    if (!note.trim()) return setError(RETURN_REASON_MISSING);
+    setError('');
+    void rejectRequest(request.id, note.trim());
+  };
   const handleSave = () => {
     if (!vendorCode.trim()) return setError('กรุณากรอก Vendor Code ที่บันทึกใน SunSystems');
     approveRequest(request.id, 'บันทึกข้อมูลใน SunSystems แล้ว', undefined, {
@@ -431,7 +373,7 @@ const MakerForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = 
           <CheckCircle2 className="w-4 h-4" />
           บันทึกใน SunSystems แล้ว
         </button>
-        <button type="button" onClick={onReturn} className={returnButton}>
+        <button type="button" onClick={handleReturn} className={returnButton}>
           <Undo2 className="w-3.5 h-3.5" />
           ส่งกลับ
         </button>
@@ -441,10 +383,16 @@ const MakerForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = 
 };
 
 /** Checker: checks what the maker keyed in and sends the result back to the requester. */
-const CheckerForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
-  const { approveRequest } = useApp();
+const CheckerForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
+  const { approveRequest, rejectRequest } = useApp();
   const [notifiedDate, setNotifiedDate] = useState(today());
   const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const handleReturn = () => {
+    if (!note.trim()) return setError(RETURN_REASON_MISSING);
+    setError('');
+    void rejectRequest(request.id, note.trim());
+  };
   const handleSave = () =>
     approveRequest(request.id, 'ตรวจสอบหลังบันทึกแล้ว แจ้งผลต้นเรื่อง', undefined, {
       checker: { notifiedDate, note: note.trim() },
@@ -469,12 +417,13 @@ const CheckerForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> 
           <input id="vc-note" value={note} onChange={e => setNote(e.target.value)} className={inputClass} />
         </div>
       </div>
+      <ErrorLine message={error} />
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <button type="button" onClick={handleSave} className={primaryButton}>
           <CheckCircle2 className="w-4 h-4" />
           ตรวจสอบแล้ว แจ้งผลต้นเรื่อง
         </button>
-        <button type="button" onClick={onReturn} className={returnButton}>
+        <button type="button" onClick={handleReturn} className={returnButton}>
           <Undo2 className="w-3.5 h-3.5" />
           ส่งกลับ
         </button>
@@ -504,18 +453,18 @@ const RegisterCheck: React.FC<{ data: VendorMasterData; onlyFound?: boolean }> =
  * What Compliance and Accounting fill in at their steps of a Vendor Master Request, in place of the plain
  * approve button. The requester's head uses that button, and sees here only a vendor already there.
  */
-export const VendorStepPanel: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) =>
+export const VendorStepPanel: React.FC<{ request: DocumentRequest }> = ({ request }) =>
   request.vendorMaster ? (
     <div>
       <RegisterCheck
         data={request.vendorMaster}
         onlyFound={request.steps[request.currentStepIndex]?.task === 'vendor_head_check'}
       />
-      <StepForm request={request} onReturn={onReturn} />
+      <StepForm request={request} />
     </div>
   ) : null;
 
-const StepForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = ({ request, onReturn }) => {
+const StepForm: React.FC<{ request: DocumentRequest }> = ({ request }) => {
   const { currentUser } = useApp();
   const task = request.steps[request.currentStepIndex]?.task;
   if (!request.vendorMaster || !task) return null;
@@ -535,10 +484,10 @@ const StepForm: React.FC<{ request: DocumentRequest; onReturn: () => void }> = (
       </div>
     );
   }
-  if (task === 'vendor_compliance') return <ComplianceForm request={request} onReturn={onReturn} />;
-  if (task === 'vendor_review') return <ReviewForm request={request} onReturn={onReturn} />;
+  if (task === 'vendor_compliance') return <ComplianceForm request={request} />;
+  if (task === 'vendor_review') return <ReviewForm request={request} />;
   if (task === 'vendor_approve') return <ApproveForm request={request} />;
-  if (task === 'vendor_maker') return <MakerForm request={request} onReturn={onReturn} />;
-  if (task === 'vendor_checker') return <CheckerForm request={request} onReturn={onReturn} />;
+  if (task === 'vendor_maker') return <MakerForm request={request} />;
+  if (task === 'vendor_checker') return <CheckerForm request={request} />;
   return null;
 };
