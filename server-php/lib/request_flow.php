@@ -12,17 +12,44 @@ define('FLOW_UNASSIGNED', 'ยังไม่ได้กำหนดผู้�
 function flow_department_names()
 {
     return array(
-        'compliance_legal' => 'Office of the President, Compliance & Legal',
-        'new_venture' => 'New Venture, Business Dev & Partnership',
+        'executive' => 'Executive Office',
+        'compliance_legal' => 'Office of the President',
+        'internal_audit' => 'Internal Audit',
+        'legal' => 'Legal',
+        'new_venture' => 'New Venture, Business Development & Partnership',
         'it' => 'Information Technology',
         'sales' => 'Sales & Intermediary Distribution',
         'underwriting' => 'Underwriting (Non-Motor)',
-        'claims' => 'Claims (Motor & Non-Motor)',
+        'claims' => 'Motor Claims',
+        'claims_general' => 'Non-Motor Claims',
         'finance_invest' => 'Finance & Investment',
-        'accounting_tax' => 'Accounting, Taxation, FP&A and Actuary',
+        'accounting_tax' => 'Accounting',
         'admin_procure' => 'Administrative & Procurement',
         'hr' => 'Human Resources',
     );
+}
+
+/** "English (Thai)" as written on documents (the web's departmentLabel()); null for an unknown department. */
+function flow_department_label($id)
+{
+    $thai = array(
+        'executive' => 'ผู้บริหาร',
+        'compliance_legal' => 'สำนักกรรมการผู้จัดการ',
+        'internal_audit' => 'สำนักตรวจสอบภายใน',
+        'legal' => 'ฝ่ายกฎหมาย',
+        'new_venture' => 'New Venture & BD',
+        'it' => 'ฝ่ายเทคโนโลยีสารสนเทศ',
+        'sales' => 'ฝ่ายพาณิชย์และพันธมิตรธุรกิจ',
+        'underwriting' => 'ฝ่ายรับประกันภัยทั่วไป',
+        'claims' => 'ฝ่ายสินไหมรถยนต์',
+        'claims_general' => 'ฝ่ายสินไหมทั่วไป',
+        'finance_invest' => 'ฝ่ายการเงินและการลงทุน',
+        'accounting_tax' => 'ฝ่ายบัญชี',
+        'admin_procure' => 'ฝ่ายธุรการ',
+        'hr' => 'ฝ่ายทรัพยากรบุคคล',
+    );
+    $names = flow_department_names();
+    return is_string($id) && isset($names[$id]) ? $names[$id] . ' (' . $thai[$id] . ')' : null;
 }
 
 /** The request has the same steps as the flow now (count and tasks); one made on an older flow keeps the plain rules. */

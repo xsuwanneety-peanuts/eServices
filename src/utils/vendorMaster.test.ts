@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApprovalAuditEntry, VendorMasterData } from '../types';
 import {
+  VENDOR_SETUP_FIELDS,
   VENDOR_WORKFLOW,
   complianceLabel,
   vendorAnswers,
@@ -110,4 +111,9 @@ describe('vendorDutyConflict for the accounting staff step', () => {
   it('other accounting staff may', () => {
     expect(vendorDutyConflict('vendor_review', steps, 'staff@x')).toBe('');
   });
+});
+
+it('Accounting is asked for the Vendor Code only; an older GL code still has its label', () => {
+  expect(VENDOR_SETUP_FIELDS.filter(f => !f.old).map(f => f.key)).toEqual(['vendorCode', 'status']);
+  expect(VENDOR_SETUP_FIELDS.some(f => f.key === 'glCode')).toBe(true);
 });

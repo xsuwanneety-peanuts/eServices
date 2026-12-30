@@ -86,6 +86,8 @@ const DOC_BANK = 'หน้าบัญชีธนาคาร';
 const DOC_COMPANY = 'หนังสือรับรองบริษัท';
 const DOC_PP20 = 'ภ.พ.20 (ถ้าจด VAT)';
 const DOC_BOJ5 = 'บอจ.5';
+/** A document's name as shown. The names above are saved on requests and drafts, so they stay as they are. */
+export const vendorDocLabel = (name: string): string => (name === DOC_PP20 ? 'ภ.พ.20 (กรณีจด VAT)' : name);
 
 /**
  * Section 04 for a type: the documents to attach, and which are required for a new vendor. บอจ.5 goes
@@ -154,7 +156,7 @@ export const vendorHeadCheckItems = (data: VendorMasterData): { key: string; lab
         ];
   const docs = vendorDocumentsFor(kind, data.vatRegistered, data.limitedCompany).map(d => ({
     key: `doc:${d.name}`,
-    label: `เอกสาร: ${d.name}`,
+    label: `เอกสาร: ${vendorDocLabel(d.name)}`,
     ...((!d.required || data.action !== 'create') && !data.documents.includes(d.name) ? { fixed: 'na' as const } : {}),
   }));
   // Change / suspend / reactivate may leave data out: what the requester left blank is not checked
@@ -213,7 +215,10 @@ export const vendorDocumentRows = <F extends { label?: string }>(
 ): { name: string; files: F[] }[] => {
   const names = [...documents, ...(otherDocument ? [`${VENDOR_OTHER_SLOT} (${otherDocument})`] : [])];
   const nameOf = (f: F) => f.label || VENDOR_OTHER_SLOT;
-  return [...new Set([...names, ...files.map(nameOf)])].map(name => ({ name, files: files.filter(f => nameOf(f) === name) }));
+  return [...new Set([...names, ...files.map(nameOf)])].map(name => ({
+    name: vendorDocLabel(name),
+    files: files.filter(f => nameOf(f) === name),
+  }));
 };
 
 /** Its files, each back in its slot of section 04; one whose slot no longer exists goes to อื่น ๆ. */
@@ -249,6 +254,7 @@ export const vendorRequestError = (fields: VendorRequestFields, attached: string
     if (!validThaiId(fields.taxId)) return 'เลขบัตรประชาชนไม่ถูกต้อง';
   } else {
     if (!t(fields.nameTh) && !t(fields.nameEn)) return 'กรุณากรอกชื่อผู้ขาย (ภาษาไทยหรือภาษาอังกฤษ)';
+    if (englishOnly(fields.nameEn) !== fields.nameEn) return 'ชื่อภาษาอังกฤษต้องเป็นตัวอักษรภาษาอังกฤษเท่านั้น';
     if (kind.subtype !== 'foreign' && !/^\d{13}$/.test(fields.taxId.replace(/[-\s]/g, '')))
       return 'เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก';
   }
@@ -264,7 +270,7 @@ export const vendorRequestError = (fields: VendorRequestFields, attached: string
     const missing = vendorDocumentsFor(kind, fields.vatRegistered, fields.limitedCompany).find(
       d => d.required && !attached.includes(d.name)
     );
-    if (missing) return `กรุณาแนบ "${missing.name}"`;
+    if (missing) return `กรุณาแนบ "${vendorDocLabel(missing.name)}"`;
   }
   return '';
 };
@@ -288,7 +294,7 @@ export const vendorStatusAfter = (action: VendorAction): string =>
 export const VENDOR_SETUP_FIELDS: { key: keyof VendorSetup; label: string; type?: 'date'; old?: true }[] = [
   { key: 'vendorCode', label: 'Vendor Code' },
   { key: 'vendorGroup', label: 'Vendor Group', old: true },
-  { key: 'glCode', label: 'Accounting Code / GL (ถ้ามี)' },
+  { key: 'glCode', label: 'Accounting Code / GL (ถ้ามี)', old: true },
   { key: 'analysisCode', label: 'Analysis Code (ถ้ามี)', old: true },
   { key: 'vatCode', label: 'VAT Code / Tax Status', old: true },
   { key: 'whtCode', label: 'WHT Code / Tax Type', old: true },
@@ -469,6 +475,8 @@ export const complianceLabel = (c?: VendorMasterData['compliance']): string => {
 };
 
 /** Short title for lists: what is asked, and the vendor's name. */
+/** What may stand in the English name: Latin letters, digits and symbols. Thai and other scripts are dropped. */
+export const englishOnly = (value: string): string => value.replace(/\p{Script=Thai}|(?!\p{Script=Latin})\p{L}/gu, '');
 export const vendorTitle = (data: Pick<VendorMasterData, 'action' | 'nameTh' | 'nameEn'>): string =>
   `${actionLabel(data.action)}ผู้ขาย: ${data.nameTh || data.nameEn}`;
 

@@ -1,16 +1,20 @@
 import type { JSONContent } from '@tiptap/react';
 
 export type DepartmentId =
-  | 'compliance_legal' // Office of the President, Compliance & Legal (สำนักกรรมการผู้จัดการ - 6 HC)
-  | 'new_venture'      // New Venture, Business Dev & Partnership (New Venture & BD - 4 HC)
-  | 'it'               // Information Technology (เทคโนโลยีสารสนเทศ - 5 HC)
-  | 'sales'            // Sales & Intermediary Distribution (พาณิชย์และพันธมิตร - 5 HC)
-  | 'underwriting'     // Underwriting (Non-Motor) (รับประกันภัยทั่วไป - 6 HC)
-  | 'claims'           // Claims (Motor & Non-Motor) (สินไหมรถยนต์ + ทั่วไป - 17 HC)
-  | 'finance_invest'   // Finance & Investment (การเงินและการลงทุน - 5 HC)
-  | 'accounting_tax'   // Accounting, Taxation, FP&A and Actuary (บัญชีและภาษี - 7 HC)
-  | 'admin_procure'    // Administrative & Procurement (ธุรการ - 4 HC)
-  | 'hr';              // Human Resources (ทรัพยากรบุคคล - 1 HC)
+  | 'executive' // Executive Office (ผู้บริหาร): "ประจำบริษัท" in the HR list
+  | 'compliance_legal' // Office of the President (สำนักกรรมการผู้จัดการ)
+  | 'internal_audit' // Internal Audit (สำนักตรวจสอบภายใน)
+  | 'legal' // Legal (ฝ่ายกฎหมาย)
+  | 'new_venture' // New Venture, Business Development & Partnership (New Venture & BD)
+  | 'it' // Information Technology (ฝ่ายเทคโนโลยีสารสนเทศ)
+  | 'sales' // Sales & Intermediary Distribution (ฝ่ายพาณิชย์และพันธมิตรธุรกิจ)
+  | 'underwriting' // Underwriting (Non-Motor) (ฝ่ายรับประกันภัยทั่วไป)
+  | 'claims' // Motor Claims (ฝ่ายสินไหมรถยนต์)
+  | 'claims_general' // Non-Motor Claims (ฝ่ายสินไหมทั่วไป)
+  | 'finance_invest' // Finance & Investment (ฝ่ายการเงินและการลงทุน)
+  | 'accounting_tax' // Accounting (ฝ่ายบัญชี)
+  | 'admin_procure' // Administrative & Procurement (ฝ่ายธุรการ)
+  | 'hr'; // Human Resources (ฝ่ายทรัพยากรบุคคล)
 
 export interface DepartmentInfo {
   id: DepartmentId;
@@ -19,6 +23,8 @@ export interface DepartmentInfo {
   headcount: number;
   shortName: string;
   iconName: string;
+  /** People can belong to it, but it is not listed in the หน่วยงาน menu. */
+  hiddenInMenu?: boolean;
 }
 
 export type ItilCategory = 'service_request' | 'incident' | 'change_request' | 'problem_rca';
@@ -451,10 +457,10 @@ export type VendorCheckResult = 'pass' | 'fail' | 'na';
 /** Section 06: what Accounting keys into SunSystems. */
 export interface VendorSetup {
   vendorCode: string;
-  glCode: string;
   /** สถานะ Vendor: Active / Suspended, or '' when it stays as it was (vendorStatusAfter) */
   status: string;
   // Only on requests keyed in before 2026-12-30 (VAT and Payment Term are in section 02)
+  glCode?: string;
   vendorGroup?: string;
   analysisCode?: string;
   vatCode?: string;

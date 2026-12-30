@@ -173,6 +173,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
   const canSeeDashboard = canAccessTab(DASHBOARD_TAB);
   const isDashboardActive = activeTab === DASHBOARD_TAB;
   const isDeptActive = activeTab === DEPARTMENT_TAB;
+  const menuDepartments = departments.filter(d => !d.hiddenInMenu);
   const activeDept = isDeptActive ? departments.find(d => d.id === activeDeptFilter) : undefined;
   const isKbActive = activeTab === 'knowledge_base';
   const isAssistActive = activeTab === 'assistance';
@@ -292,10 +293,10 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
                 <div className="relative rounded-2xl bg-white border border-slate-200 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.25),0_4px_12px_-4px_rgba(15,23,42,0.08)] overflow-hidden">
                   <div className="px-4 pt-3 pb-2 bg-gradient-to-b from-slate-50 to-white border-b border-slate-100 flex items-baseline justify-between">
                     <span className="text-xs font-bold text-slate-700">{DEPT_GROUP_LABEL}</span>
-                    <span className="text-[11px] text-slate-400">{departments.length} หน่วยงาน</span>
+                    <span className="text-[11px] text-slate-400">{menuDepartments.length} หน่วยงาน</span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 p-2.5 max-h-[70vh] overflow-y-auto">
-                    {departments.map(dept => {
+                    {menuDepartments.map(dept => {
                       const isActive = isDeptActive && activeDept?.id === dept.id;
                       return (
                         <button
@@ -689,7 +690,7 @@ export const Navbar: React.FC<NavbarProps> = ({ scrolled = false }) => {
           </button>
           {mobileSection === 'org' && (
             <div className="pl-3 pb-1 space-y-0.5">
-              {departments.map(dept => {
+              {menuDepartments.map(dept => {
                 const isActive = isDeptActive && activeDept?.id === dept.id;
                 return (
                   <button

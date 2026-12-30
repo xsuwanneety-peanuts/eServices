@@ -133,7 +133,7 @@ test('create: the server fills in who, when, the steps, history and the alert', 
     eq($status, 200);
     $d = $body['row']['data'];
     ok(!isset($d['access']), 'access is not sent');
-    eq(array($d['requestorEmail'], $d['requestorId'], $d['requestorName'], $d['requestorDepartment']), array('a@x.co', 'ea', 'A', 'Dept it'));
+    eq(array($d['requestorEmail'], $d['requestorId'], $d['requestorName'], $d['requestorDepartment']), array('a@x.co', 'ea', 'A', 'Information Technology (ฝ่ายเทคโนโลยีสารสนเทศ)'));
     eq(array($d['status'], $d['currentStepIndex'], $d['createdAt'], $d['category']), array('in_review', 1, request_stamp(DA_T0 + 1000), 'T f-vendor'));
     eq(array_column($d['steps'], 'status'), array('approved', 'pending', 'waiting', 'waiting', 'waiting'));
     eq(array($d['steps'][0]['approverEmail'], $d['steps'][0]['timestamp']), array('a@x.co', request_stamp(DA_T0 + 1000)));
@@ -148,6 +148,16 @@ test('create: the server fills in who, when, the steps, history and the alert', 
     $n = rq_notes($w, 'r1');
     eq(count($n), 1);
     eq(array($n[0]['recipientEmail'], $n[0]['requestCode'], $n[0]['stepTitle'], $n[0]['read']), array('head@x.co', $d['code'], 'หัวหน้าแผนก', false));
+});
+
+test('create: a person saved under an old department name is written with the name of today', function () {
+    $w = rq_world();
+    $row = $w[0]->get('employees', 'e-staff')['data'];
+    $row['departmentName'] = 'Accounting, Taxation, FP&A and Actuary (บัญชีและภาษี)';
+    $w[0]->put('employees', array('id' => 'e-staff', 'data' => $row));
+    list($status, $body) = rq_put($w, 'staff', 'r1', rq_vendor());
+    eq($status, 200);
+    eq($body['row']['data']['requestorDepartment'], 'Accounting (ฝ่ายบัญชี)');
 });
 
 test('create: the stamp is Thai time', function () {

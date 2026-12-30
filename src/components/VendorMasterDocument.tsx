@@ -15,6 +15,7 @@ import {
   thaiIsoDate,
   vendorCodeOf,
   vendorCodeVisible,
+  vendorDocLabel,
   vendorDocumentBoxes,
   vendorHeadCheckItems,
   vendorKind,
@@ -239,7 +240,7 @@ export const VendorMasterDocument = forwardRef<HTMLDivElement, VendorMasterDocum
           <p className={ROW}>
             {vendorDocumentBoxes(v).map(doc => (
               <Box key={doc} on={docs.has(doc)}>
-                {doc}
+                {vendorDocLabel(doc)}
               </Box>
             ))}
             <Box on={!!v.otherDocument}>อื่น ๆ {v.otherDocument && <strong>{v.otherDocument}</strong>}</Box>

@@ -72,12 +72,14 @@ function request_person($user, $employees)
         $v = rule_field($e, $field);
         return is_string($v) && $v !== '' ? $v : $else;
     };
+    $label = flow_department_label(rule_field($e, 'departmentId'));
     return array(
         'id' => $e === null ? '' : (string) $user['employeeId'],
         'name' => $text('name', $user['email']),
         'email' => $text('email', $user['email']),
         'position' => $text('position', $e === null ? 'ผู้ดูแลระบบ' : ''),
-        'department' => $text('departmentName', ''),
+        // The name of today, not the one saved on the person when they were added
+        'department' => $label !== null ? $label : $text('departmentName', ''),
     );
 }
 

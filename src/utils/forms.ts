@@ -19,12 +19,16 @@ export const checkedOptions = (answer: string): string[] =>
 
 /** Prefix for form codes such as HR-FORM-01. */
 export const FORM_CODE_PREFIX: Record<DepartmentId, string> = {
+  executive: 'EXE',
   compliance_legal: 'LEG',
+  internal_audit: 'IA',
+  legal: 'LAW',
   new_venture: 'NVB',
   it: 'IT',
   sales: 'SAL',
   underwriting: 'UW',
   claims: 'CLM',
+  claims_general: 'CLG',
   finance_invest: 'FIN',
   accounting_tax: 'ACC',
   admin_procure: 'GA',

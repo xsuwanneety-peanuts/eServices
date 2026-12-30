@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="side" cx="0.4" cy="0.15" r="1"><stop offset="0" stop-color="#ff9c8c"/><stop offset="0.55" stop-color="#ea433d"/><stop offset="1" stop-color="#ad1c1f"/></radialGradient>
+    <radialGradient id="mid" cx="0.4" cy="0.1" r="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffd0c8"/></radialGradient>
+    <linearGradient id="pole" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#eef3fa"/><stop offset="1" stop-color="#8fa2c0"/></linearGradient>
+    <linearGradient id="hook" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d99255"/><stop offset="1" stop-color="#8a4a1d"/></linearGradient>
+  </defs>
+  <rect x="122" y="14" width="12" height="24" rx="6" fill="url(#pole)"/>
+  <rect x="122" y="110" width="12" height="84" fill="url(#pole)"/>
+  <path d="M128 182 V208 A20 20 0 0 1 88 208 V202" fill="none" stroke="url(#hook)" stroke-width="16" stroke-linecap="round"/>
+  <path d="M18 138 C18 74 66 30 128 30 C190 30 238 74 238 138 C238 146 230 147 226 141 C214 125 186 125 174 141 C170 146 166 146 162 141 C150 125 106 125 94 141 C90 146 86 146 82 141 C70 125 42 125 30 141 C26 147 18 146 18 138 Z" fill="url(#side)"/>
+  <path d="M88 143 C86 100 100 54 128 30 C156 54 170 100 168 143 C166 145 164 143 162 141 C150 125 106 125 94 141 C92 143 90 145 88 143 Z" fill="url(#mid)"/>
+  <path d="M38 108 C46 82 62 64 84 54" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="9" stroke-linecap="round"/>
+</svg>

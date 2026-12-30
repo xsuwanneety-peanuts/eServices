@@ -13,7 +13,7 @@ const vendor = {
   address: '9/197 ชั้นที่ 4B อาคารตัวอย่าง ถนนรัชดาภิเษก แขวงจตุจักร เขตจตุจักร กรุงเทพมหานคร 10900',
   paymentTerm: '30 วัน',
   oldVendorCode: '',
-  review: { remark: '', setup: { vendorCode: 'C01N0009', glCode: '', status: 'Active' } },
+  review: { remark: '', setup: { vendorCode: 'C01N0009', status: 'Active' } },
 } as unknown as VendorMasterData;
 const asObject = (v: Partial<VendorMasterData> = {}) => {
   const row = supplierRow({ ...vendor, ...v } as VendorMasterData);

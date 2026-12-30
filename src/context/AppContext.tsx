@@ -85,6 +85,7 @@ import { AddedStep, isOfferedForm, nextRequestCodeFor } from '../utils/forms';
 import { isArray, usePersistentState } from '../utils/persistentState';
 import { DEV_ACT_AS, readDevActAs, writeDevActAs } from '../utils/devActAs';
 import { showSuccess } from '../components/ConfirmDialog';
+import { currentDepartmentName, departmentLabel, withSplitAccess } from '../utils/departments';
 import { reachedServer, seedCollectionsOnce, useDataCollection, whenSaved } from '../utils/dataCollection';
 import { requestAction, type RequestActionBody } from '../utils/requestActions';
 import { useAuth } from '../components/AuthGate';
@@ -422,7 +423,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Shared through the DeskOS server: every device sees the same data
-  const [employees, setEmployees, employeesLoaded] = useDataCollection<UserPersona>('employees', handleWriteError);
+  const [savedEmployees, setEmployees, employeesLoaded] = useDataCollection<UserPersona>('employees', handleWriteError);
+  const employees = useMemo(() => savedEmployees.map(currentDepartmentName), [savedEmployees]);
 
   // Each account is one employee: the directory entry with the same email as the sign-in
   const directoryEntry = employees.find(e => e.email.toLowerCase() === accountEmail);
@@ -525,10 +527,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     handleWriteError
   );
 
-  const [menuPermissions, setMenuPermissions, permissionsLoaded] = useDataCollection<MenuItemPermission>(
+  const [savedPermissions, setMenuPermissions, permissionsLoaded] = useDataCollection<MenuItemPermission>(
     'menuPermissions',
     handleWriteError
   );
+  const menuPermissions = useMemo(() => savedPermissions.map(withSplitAccess), [savedPermissions]);
   const [workflows, setWorkflows, workflowsLoaded] = useDataCollection<WorkflowDefinition>(
     'workflows',
     handleWriteError
@@ -610,11 +613,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [isAdminLogin, employeesLoaded]);
 
   // ---- Employee Directory ----
-  const departmentLabel = (deptId: DepartmentId) => {
-    const dept = CORPORATE_DEPARTMENTS.find(d => d.id === deptId);
-    return dept ? `${dept.nameEn} (${dept.nameTh})` : deptId;
-  };
-
   const addEmployee = (employee: Omit<UserPersona, 'id' | 'avatar' | 'departmentName'>) => {
     const newEmployee: UserPersona = {
       ...employee,

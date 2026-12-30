@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="gold" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#fff0a0"/><stop offset="0.5" stop-color="#fcc62e"/><stop offset="1" stop-color="#df8d0c"/></linearGradient>
+    <radialGradient id="ball" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#fff6c4"/><stop offset="1" stop-color="#eda51b"/></radialGradient>
+    <radialGradient id="ruby" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#ff9a8c"/><stop offset="1" stop-color="#c02324"/></radialGradient>
+  </defs>
+  <path d="M30 86 Q28 76 38 81 L84 116 L121 51 Q128 42 135 51 L172 116 L218 81 Q228 76 226 86 L208 184 H48 Z" fill="url(#gold)" stroke="#e9a21a" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="42" y="176" width="172" height="34" rx="12" fill="url(#gold)"/>
+  <circle cx="30" cy="78" r="15" fill="url(#ball)"/><circle cx="128" cy="44" r="17" fill="url(#ball)"/><circle cx="226" cy="78" r="15" fill="url(#ball)"/>
+  <circle cx="128" cy="193" r="11" fill="url(#ruby)"/><circle cx="82" cy="193" r="8" fill="url(#ruby)"/><circle cx="174" cy="193" r="8" fill="url(#ruby)"/>
+</svg>
